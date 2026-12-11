@@ -105,10 +105,14 @@ import {
 import { PatientBarcodeCard } from '@/components/patients/PatientBarcodeCard';
 import { PatientBarcodeCardDialog } from '@/components/patients/PatientBarcodeCardDialog';
 import { PatientBarcodeScanDialog } from '@/components/patients/PatientBarcodeScanDialog';
+import { useSearchParams } from 'react-router-dom';
 import {
   DEFAULT_HOSPITAL_NAME,
   encodePatientBarcodeValue,
+  extractHardwarePatientBarcode,
   isTempOrUnsavedPatientId,
+  lookupPatientByScannedValue,
+  PatientBarcodeLookupError,
   resolveInternalPatientId,
 } from '@/utils/patientBarcode';
 
@@ -137,7 +141,11 @@ function PatientGenderAvatar({ gender, className }: { gender: string; className?
 }
 
 function displayName(p: PatientApi) {
-  const rawName = `${p.first_name || ''} ${p.last_name || ''}`.trim();
+  const rawName =
+    `${p.first_name || ''} ${p.last_name || ''}`.trim() ||
+    p.full_name ||
+    p.name ||
+    '';
   if (!rawName) return '';
   return rawName
     .toLowerCase()
@@ -181,6 +189,16 @@ function ageFromDob(dob?: string): number {
   const m = today.getMonth() - birth.getMonth();
   if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
   return Math.max(0, age);
+}
+
+function displayAge(patient: Pick<PatientApi, 'dob' | 'age'> | null | undefined): string | number {
+  if (!patient) return '—';
+  if (patient.dob) {
+    const fromDob = ageFromDob(patient.dob);
+    if (fromDob > 0) return fromDob;
+  }
+  if (patient.age != null && Number.isFinite(Number(patient.age))) return Number(patient.age);
+  return '—';
 }
 
 function formatDate(iso?: string) {
@@ -588,9 +606,14 @@ function normalizePatientStatusValue(rawStatus: unknown): string {
 }
 
 function normalizePatientRecord(raw: any): PatientApi | null {
-  const patient = extractPatientRecord(raw) ?? (raw && typeof raw === 'object' && (raw.id != null || raw.patient_id != null || raw.first_name) ? raw : null);
+  const patient = extractPatientRecord(raw) ?? (raw && typeof raw === 'object' && (raw.id != null || raw.patient_id != null || raw.first_name || raw.patient_name || raw.barcode_number) ? raw : null);
   if (!patient) return null;
   const resolvedId = patient.id ?? patient.patient_id ?? raw?.id ?? raw?.patient_id;
+  const display =
+    String(patient.patient_name || patient.full_name || patient.name || '').trim();
+  const nameParts = display.split(/\s+/).filter(Boolean);
+  const firstName = patient.first_name || nameParts[0] || '';
+  const lastName = patient.last_name || (nameParts.length > 1 ? nameParts.slice(1).join(' ') : '');
   const bedHistory = Array.isArray(patient.bed_history)
     ? patient.bed_history
     : Array.isArray(raw?.bed_history)
@@ -599,6 +622,16 @@ function normalizePatientRecord(raw: any): PatientApi | null {
   return {
     ...patient,
     id: resolvedId,
+    first_name: firstName,
+    last_name: lastName,
+    name: display || `${firstName} ${lastName}`.trim() || patient.name,
+    full_name: display || `${firstName} ${lastName}`.trim() || patient.full_name,
+    phone: patient.phone || patient.mobile_number || '',
+    barcode_number: patient.barcode_number,
+    age: patient.age,
+    hospital_id: patient.hospital_id,
+    hospital_name: patient.hospital_name,
+    created_at: patient.created_at || patient.registration_date,
     status: normalizePatientStatusValue(patient.status ?? patient.assignment_status ?? 'active'),
     condition_status: patient.condition_status ?? patient.patient_status ?? undefined,
     patient_status: patient.patient_status ?? undefined,
@@ -1624,8 +1657,11 @@ export function PatientsPage() {
   const [barcodeCardPatient, setBarcodeCardPatient] = useState<PatientApi | null>(null);
   const [barcodeCardFromCreate, setBarcodeCardFromCreate] = useState(false);
   const [scanPatientOpen, setScanPatientOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
   const ignoreSheetCloseUntilRef = useRef(0);
   const openDrawerFromScanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const patientsForScanRef = useRef<PatientApi[]>([]);
+  patientsForScanRef.current = [...patients, ...allPatients];
 
   const documentInputRef = useRef<HTMLInputElement>(null);
 
@@ -3366,7 +3402,17 @@ export function PatientsPage() {
 
       if (detailRes) {
         const detail = normalizePatientRecord(detailRes.data ?? detailRes);
-        if (detail) setPatientDetail(detail);
+        if (detail) {
+          setPatientDetail({
+            ...seeded,
+            ...detail,
+            barcode_number: detail.barcode_number || seeded?.barcode_number,
+            hospital_name: detail.hospital_name || seeded?.hospital_name,
+            hospital_id: detail.hospital_id ?? seeded?.hospital_id,
+            age: detail.age ?? seeded?.age,
+            phone: detail.phone || seeded?.phone || '',
+          });
+        }
       } else if (!seeded) {
         showToast('Unable to load this patient\'s details.', 'error');
       }
@@ -3389,6 +3435,70 @@ export function PatientsPage() {
       setDrawerLoading(false);
     }
   };
+
+  const openPatientDrawerRef = useRef(openPatientDrawer);
+  openPatientDrawerRef.current = openPatientDrawer;
+
+  const handleScannedPatient = useCallback((patient: PatientApi) => {
+    const internalId = resolveInternalPatientId(patient as PatientApi & Record<string, unknown>);
+    if (internalId == null) {
+      showToast('Patient found, but the record has no internal ID so details cannot be opened.', 'error');
+      return;
+    }
+    setScanPatientOpen(false);
+    if (openDrawerFromScanTimerRef.current != null) {
+      window.clearTimeout(openDrawerFromScanTimerRef.current);
+      openDrawerFromScanTimerRef.current = null;
+    }
+    ignoreSheetCloseUntilRef.current = Date.now() + 1500;
+    void openPatientDrawerRef.current(internalId, patient);
+  }, [showToast]);
+
+  useEffect(() => {
+    const extracted = extractHardwarePatientBarcode(searchQuery);
+    if (!extracted) return;
+    const timer = window.setTimeout(() => {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        if (next.get('barcode')?.toUpperCase() === extracted) return prev;
+        next.set('barcode', extracted);
+        next.set('t', String(Date.now()));
+        return next;
+      }, { replace: true });
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery, setSearchParams]);
+
+  useEffect(() => {
+    const barcode = String(searchParams.get('barcode') || '').trim();
+    if (!barcode) return;
+    let cancelled = false;
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('barcode');
+      next.delete('t');
+      return next;
+    }, { replace: true });
+    setSearchQuery((current) => (extractHardwarePatientBarcode(current) ? '' : current));
+
+    void (async () => {
+      try {
+        const patient = await lookupPatientByScannedValue(barcode, patientsForScanRef.current);
+        if (cancelled) return;
+        handleScannedPatient(patient);
+      } catch (error) {
+        if (cancelled) return;
+        const message = error instanceof PatientBarcodeLookupError
+          ? error.message
+          : 'No patient was found for this barcode.';
+        showToast(message, 'error');
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [handleScannedPatient, searchParams, setSearchParams, showToast]);
 
   const refreshDrawerData = async (id: number) => {
     const [detailRes, docsRes, familyRes, historyRes] = await Promise.all([
@@ -4204,21 +4314,7 @@ export function PatientsPage() {
         open={scanPatientOpen}
         localPatients={[...patients, ...allPatients]}
         onOpenChange={setScanPatientOpen}
-        onPatientFound={(patient) => {
-          const internalId = resolveInternalPatientId(patient as PatientApi & Record<string, unknown>);
-          if (internalId == null) {
-            showToast('Patient found, but the record has no internal ID so details cannot be opened.', 'error');
-            return;
-          }
-          if (openDrawerFromScanTimerRef.current != null) {
-            window.clearTimeout(openDrawerFromScanTimerRef.current);
-          }
-          ignoreSheetCloseUntilRef.current = Date.now() + 500;
-          openDrawerFromScanTimerRef.current = setTimeout(() => {
-            ignoreSheetCloseUntilRef.current = Date.now() + 400;
-            void openPatientDrawer(internalId, patient);
-          }, 220);
-        }}
+        onPatientFound={(patient) => handleScannedPatient(patient)}
       />
 
       {offlineCacheNotice && (
@@ -4491,7 +4587,7 @@ export function PatientsPage() {
           </SheetHeader>
           <SheetBody className="flex flex-col gap-5 px-4 sm:px-6 min-w-0">
 
-            {drawerLoading && (
+            {drawerLoading && !selectedPatient && (
               <div className="flex justify-center py-12 gap-2 text-neutral-400">
                 <Loader2 className="animate-spin" size={20} />
                 <span className="text-sm">{t('patientsPage.drawer.loadingProfile')}</span>
@@ -4504,8 +4600,14 @@ export function PatientsPage() {
               </p>
             )}
 
-            {!drawerLoading && selectedPatient && !showAppointmentsView && (
+            {selectedPatient && !showAppointmentsView && (
               <DetailViewBody showClose={false}>
+                {drawerLoading && (
+                  <div className="flex items-center gap-2 text-cyan-700 dark:text-cyan-300 text-xs font-semibold">
+                    <Loader2 className="animate-spin" size={14} />
+                    {t('patientsPage.drawer.loadingProfile')}
+                  </div>
+                )}
                 <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 bg-neutral-50 dark:bg-[#0b0f19]/50 p-3 sm:p-4 rounded-2xl border border-neutral-100 dark:border-white/10 min-w-0">
                   <img
                     src={`https://ui-avatars.com/api/?name=${encodeURIComponent(displayName(selectedPatient))}&background=e0f2fe&color=0369a1`}
@@ -4515,8 +4617,8 @@ export function PatientsPage() {
                   <div className="min-w-0 flex-1">
                     <h2 className="text-base sm:text-lg font-bold text-neutral-900 dark:text-white break-words">{displayName(selectedPatient)}</h2>
                     <p className="text-xs text-neutral-500 dark:text-neutral-400 break-words">
-                      {selectedPatient.patient_code ?? `#${selectedPatient.id}`} · Age{' '}
-                      {ageFromDob(selectedPatient.dob)} · {selectedPatient.gender}
+                      {selectedPatient.barcode_number || selectedPatient.patient_code || `#${selectedPatient.id}`} · Age{' '}
+                      {displayAge(selectedPatient)} · {selectedPatient.gender}
                     </p>
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                       <Badge variant={statusBadgeVariant(selectedPatient.status)}>
@@ -4562,11 +4664,15 @@ export function PatientsPage() {
                     variant="badge"
                     badgeActive={String(selectedPatient.status || '').toLowerCase() === 'active'}
                   />
+                  <DetailViewField label="Barcode" value={selectedPatient.barcode_number} variant="mono" />
+                  <DetailViewField label="Patient ID" value={selectedPatient.patient_code || selectedPatient.id} variant="mono" />
+                  <DetailViewField label="Hospital" value={selectedPatient.hospital_name || currentUser?.hospitalName} />
                   <DetailViewField label={t('patientsPage.drawer.fields.bloodGroup')} value={selectedPatient.blood_group && selectedPatient.blood_group !== 'null' ? selectedPatient.blood_group : null} />
                   <DetailViewField label={t('patientsPage.drawer.fields.maritalStatus')} value={selectedPatient.marital_status} />
                   <DetailViewField label={t('patientsPage.drawer.fields.preferredLanguage')} value={selectedPatient.preferred_language} />
                   <DetailViewField label={t('patientsPage.drawer.fields.dateOfBirth')} value={selectedPatient.dob} variant="mono" />
                   <DetailViewField label={t('patientsPage.drawer.fields.gender')} value={selectedPatient.gender} />
+                  <DetailViewField label="Age" value={displayAge(selectedPatient)} />
                 </DetailViewGrid>
 
                 {/* Contact Info */}

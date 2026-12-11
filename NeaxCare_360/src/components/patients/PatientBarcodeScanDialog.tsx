@@ -91,7 +91,7 @@ export function PatientBarcodeScanDialog({
     try {
       const patient = await lookupPatientByScannedValue(trimmed, localPatients);
       setStatus('idle');
-      setMessage('Patient found. Opening profile…');
+      setMessage('Patient found. Opening patient view…');
       setHardwareValue('');
       await stopCamera();
       onOpenChange(false);
@@ -184,7 +184,7 @@ export function PatientBarcodeScanDialog({
               ref={hardwareInputRef}
               value={hardwareValue}
               autoComplete="off"
-              placeholder="Scan or type Patient ID, then press Enter"
+              placeholder="Scan or type barcode (e.g. NXH0000087)"
               onChange={(event) => setHardwareValue(event.target.value)}
               className="font-mono"
             />

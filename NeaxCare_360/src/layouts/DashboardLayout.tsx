@@ -10,6 +10,7 @@ import { useApp } from '@/context/AppContext';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { Button } from '@/components/ui/button';
 import { useRegisterScrollLockRoot } from '@/hooks/useRegisterScrollLockRoot';
+import { HidPatientBarcodeListener } from '@/components/patients/HidPatientBarcodeListener';
 
 export function DashboardLayout() {
   const { theme } = useApp();
@@ -27,6 +28,7 @@ export function DashboardLayout() {
         theme === 'dark' ? 'bg-[#030712] text-neutral-100' : 'bg-neutral-100 text-neutral-900'
       }`}
     >
+      <HidPatientBarcodeListener />
       {!isMobile && <Sidebar onOpenAI={() => setAiSheetOpen(true)} />}
       {isMobile && (
         <Sheet open={mobileNav} onOpenChange={setMobileNav}>
