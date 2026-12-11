@@ -2934,6 +2934,17 @@
       "noLogsSearch": "No sharing logs match your search.",
       "noLogsEmpty": "Sharing logs for this session will appear here after you transmit a report."
     },
+    "filterByReport": "Filter by report",
+    "allReportsHistory": "All Approved Reports",
+    "logFilters": {
+      "all": "All",
+      "sent": "Sent",
+      "unsent": "Unsent",
+      "failed": "Failed"
+    },
+    "shareStatuses": {
+      "sentCount": "Sent ({{count}})"
+    },
     "table": {
       "srNo": "Sr. No",
       "reportId": "Report ID",
@@ -2941,11 +2952,16 @@
       "diagnosticTest": "Diagnostic Test",
       "approvedDate": "Approved Date",
       "approvedBy": "Approved By",
+      "shareStatus": "Share Status",
       "actions": "Actions",
       "transmitResults": "Transmit Results",
+      "history": "History",
+      "send": "Send",
+      "view": "View",
       "shareId": "Share ID",
       "recipient": "Recipient",
       "method": "Method",
+      "details": "Subject / Message",
       "sharedDate": "Shared Date",
       "sharedBy": "Shared By",
       "logisticsStatus": "Logistics Status"
@@ -2958,6 +2974,8 @@
     "deliveryStatuses": {
       "Delivered": "Delivered",
       "Sent": "Sent",
+      "Pending": "Pending",
+      "Unsent": "Unsent",
       "Failed": "Failed"
     },
     "modal": {
@@ -2973,7 +2991,20 @@
       "mobilePlaceholder": "Enter mobile number",
       "portalNotice": "This will publish the diagnostic report directly to the patient's secure portal dashboard. The patient will be notified automatically.",
       "cancel": "Cancel",
-      "submit": "Send / Publish"
+      "submit": "Send / Publish",
+      "sending": "Sending...",
+      "shareHistoryTitle": "Share History",
+      "loadingHistory": "Loading share history...",
+      "noHistory": "No previous sharing records found for this report."
+    },
+    "responseModal": {
+      "title": "Sharing Response Details",
+      "refreshing": "Refreshing response details...",
+      "contact": "Email / Contact",
+      "subject": "Subject",
+      "message": "Message",
+      "sharingResponse": "Sharing Response",
+      "close": "Close"
     },
     "toasts": {
       "shareSuccess": "Results shared successfully via {{method}}!",

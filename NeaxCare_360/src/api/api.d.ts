@@ -2301,6 +2301,65 @@ export declare const verifyLabReportDoctorApi: (
   payload: { doctor_remarks?: string; approved?: boolean; }
 ) => Promise<ApiResponse<LabReport>>;
 
+export interface LabReportShareHistoryItem {
+  id?: number | string;
+  share_id?: string | number;
+  report_id?: number | string;
+  report_number?: string;
+  patient_id?: number | string;
+  patient_code?: string;
+  patient_name?: string;
+  recipient_name?: string;
+  recipient?: string;
+  recipient_details?: string;
+  email?: string;
+  recipient_email?: string;
+  to_email?: string;
+  mobile_number?: string;
+  phone?: string;
+  subject?: string;
+  message?: string;
+  body?: string;
+  method?: string;
+  sharing_method?: string;
+  share_method?: string;
+  channel?: string;
+  shared_at?: string;
+  sent_at?: string;
+  created_at?: string;
+  shared_date?: string;
+  shared_by?: string | number;
+  shared_by_name?: string;
+  shared_by_email?: string;
+  sent_by?: string;
+  sent_by_name?: string;
+  delivery_status?: string;
+  status?: string;
+}
+
+export declare const sendLabReportEmailApi: (
+  id: number | string,
+  payload: {
+    email: string;
+    subject: string;
+    message: string;
+  }
+) => Promise<ApiResponse<Record<string, unknown>>>;
+
+export declare const getLabReportShareHistoryApi: (
+  id: number | string,
+  params?: Record<string, unknown>
+) => Promise<ApiResponse<LabReportShareHistoryItem[] | {
+  items?: LabReportShareHistoryItem[];
+  history?: LabReportShareHistoryItem[];
+  share_history?: LabReportShareHistoryItem[];
+  data?: LabReportShareHistoryItem[] | {
+    items?: LabReportShareHistoryItem[];
+    history?: LabReportShareHistoryItem[];
+    share_history?: LabReportShareHistoryItem[];
+  };
+}>>;
+
 export declare const downloadLabReportApi: (
   id: number | string
 ) => Promise<Blob>;

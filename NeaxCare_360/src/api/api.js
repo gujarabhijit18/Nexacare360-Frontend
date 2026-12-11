@@ -5717,6 +5717,29 @@ export const verifyLabReportTechnicianApi = async (id, payload) =>
 export const verifyLabReportDoctorApi = async (id, payload) =>
   handleApiRequest(() => api.patch(`/lab/reports/${id}/verify-doctor`, payload));
 
+export const sendLabReportEmailApi = async (id, payload) => {
+  const reportId = requirePositiveLabId(id, "A valid lab report ID is required.");
+  clearApiCache("/lab/reports");
+  clearApiCache(`/lab/reports/${reportId}/share-history`);
+  return handleApiRequest(() =>
+    api.post(`/lab/reports/${reportId}/send-email`, {
+      email: payload?.email,
+      subject: payload?.subject,
+      message: payload?.message,
+    })
+  );
+};
+
+export const getLabReportShareHistoryApi = async (id, params = {}) => {
+  const reportId = requirePositiveLabId(id, "A valid lab report ID is required.");
+  return handleApiRequest(() =>
+    api.get(`/lab/reports/${reportId}/share-history`, {
+      params,
+      headers: { "Cache-Control": "no-cache" },
+    })
+  );
+};
+
 export const downloadLabReportApi = async (id) => {
   try {
     const response = await api.get(`/lab/reports/${id}/download`, {
