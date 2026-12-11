@@ -32,6 +32,7 @@ import { PrescriptionManagementPage } from '@/pages/PrescriptionManagementPage';
 import { MedicalRecordsPage } from '@/pages/MedicalRecordsPage';
 import { LabReportsPage } from '@/pages/LabReportsPage';
 import { DoctorNurseManagementPage } from '@/pages/DoctorNurseManagementPage';
+import { NurseManagementPage } from '@/pages/NurseManagementPage';
 import { PatientAIAssistantPage } from '@/pages/PatientAIAssistantPage';
 import { AIVoiceReminderPage } from '@/pages/ai/AIVoiceReminderPage';
 import { AIMessageReminderPage } from '@/pages/ai/AIMessageReminderPage';
@@ -110,6 +111,12 @@ import { EmergencyTriagePage } from '@/pages/EmergencyTriagePage';
 import { RadiologyModulePage } from '@/pages/RadiologyModulePage';
 import { PharmacyDispensePage } from '@/pages/PharmacyDispensePage';
 import { BoraHospitalPage } from '../../Hospitals Apppoitment Pages/Bora Hospital';
+
+function NurseManagementRoute() {
+  const { activeRole } = useApp();
+  if (activeRole === 'admin') return <NurseManagementPage />;
+  return <DoctorNurseManagementPage />;
+}
 
 function RoleDashboard() {
   const { activeRole } = useApp();
@@ -254,7 +261,12 @@ export function AppRoutes() {
         <Route path="prescription-management" element={<PrescriptionManagementPage />} />
         <Route path="medical-records" element={<MedicalRecordsPage />} />
         <Route path="lab-reports" element={<LabReportsPage />} />
-        <Route path="nurse-management" element={<DoctorNurseManagementPage />} />
+        <Route
+          path="nurse-management"
+          element={
+            <NurseManagementRoute />
+          }
+        />
         <Route path="lab-patient-test-management" element={<LabPatientTestManagementPage />} />
         <Route path="lab-test-orders" element={<LabTestOrderManagementPage />} />
         <Route path="lab-samples" element={<LabSampleCollectionPage />} />

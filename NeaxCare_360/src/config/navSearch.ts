@@ -92,7 +92,7 @@ const PAGE_KEYWORDS: Partial<Record<PageId | string, string[]>> = {
   'prescription-management': ['prescription', 'medicine', 'rx'],
   'medical-records': ['medical', 'record', 'history'],
   'lab-reports': ['lab', 'test', 'report'],
-  'nurse-management': ['nurse', 'management', 'communication', 'emergency', 'alerts'],
+  'nurse-management': ['nurse', 'management', 'task', 'assign', 'patient', 'communication', 'emergency', 'alerts'],
   notifications: ['notification', 'alert'],
   profile: ['profile', 'account'],
   settings: ['settings', 'preference'],

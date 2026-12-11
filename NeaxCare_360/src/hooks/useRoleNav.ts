@@ -32,6 +32,7 @@ export const ROLE_NAV_ITEMS: Record<UserRole, PageId[]> = {
     'doctor-management',
     'department-management',
     'staff-management',
+    'nurse-management',
     'reports',
     'notifications',
     'profile',
