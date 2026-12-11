@@ -3016,7 +3016,7 @@ export function NurseMedicationsPage() {
                       </tr>
                     ) : filteredSchedules.length === 0 ? (
                       <tr>
-                        <td colSpan={12} className="py-12 px-4 text-center">
+                        <td colSpan={13} className="py-12 px-4 text-center">
                           <div className="flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
                             <Pill size={28} className="text-neutral-300 dark:text-slate-600" />
                             <p className="font-semibold text-neutral-600 dark:text-slate-300 text-xs">
