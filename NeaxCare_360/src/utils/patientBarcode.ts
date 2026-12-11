@@ -3,7 +3,9 @@ import QRCode from 'qrcode';
 import {
   extractPatientRecord,
   getApiErrorMessage,
+  getPatientByBarcodeApi,
   getPatientByIdApi,
+  mapBarcodeScanPatient,
   searchPatientsApi,
   type Patient,
 } from '@/api/api';
@@ -45,16 +47,31 @@ export function getPatientDisplayName(patient: Pick<Patient, 'first_name' | 'las
     .join(' ');
 }
 
-export function getPatientSafeIdentifier(patient: Pick<Patient, 'id' | 'patient_code'>): string {
+export function getPatientSafeIdentifier(patient: Pick<Patient, 'id' | 'patient_code' | 'barcode_number'>): string {
+  const barcode = String(patient.barcode_number || '').trim();
+  if (barcode) return barcode;
   const code = String(patient.patient_code || '').trim();
   if (code) return code;
   if (patient.id != null && String(patient.id).trim() !== '') return String(patient.id);
   return '';
 }
 
-export function encodePatientBarcodeValue(patient: Pick<Patient, 'id' | 'patient_code'>): string {
+export function formatHospitalBarcodeNumber(patientId: number | string): string {
+  const numeric = Number(String(patientId).replace(/\D/g, ''));
+  if (!Number.isFinite(numeric) || numeric <= 0) return '';
+  return `NXH${String(Math.trunc(numeric)).padStart(7, '0')}`;
+}
+
+export function encodePatientBarcodeValue(
+  patient: Pick<Patient, 'id' | 'patient_code' | 'barcode_number' | 'patient_id'>,
+): string {
+  const explicit = String(patient.barcode_number || '').trim();
+  if (explicit) return explicit;
+  const numericId = resolveInternalPatientId(patient as Patient & Record<string, unknown>);
+  if (numericId != null) return formatHospitalBarcodeNumber(numericId);
   const identifier = getPatientSafeIdentifier(patient);
   if (!identifier) return '';
+  if (/^NXH\d+$/i.test(identifier)) return identifier.toUpperCase();
   return `${PATIENT_BARCODE_PREFIX}${identifier}`;
 }
 
@@ -90,6 +107,7 @@ export function resolveInternalPatientId(patient: Partial<Patient> & Record<stri
 
 function patientIdentifierValues(patient: Partial<Patient> & Record<string, unknown>): string[] {
   return [
+    patient.barcode_number,
     patient.id,
     patient.patient_id,
     patient.patient_code,
@@ -134,18 +152,21 @@ export async function generateQrCodeDataUrl(value: string): Promise<string> {
 }
 
 function normalizeLookupPatient(raw: unknown): Patient | null {
-  const extracted = extractPatientRecord(raw) as (Patient & Record<string, unknown>) | null;
+  const mapped = mapBarcodeScanPatient(raw);
+  const extracted = (mapped || extractPatientRecord(raw)) as (Patient & Record<string, unknown>) | null;
   const source = (extracted || (raw && typeof raw === 'object' ? raw : null)) as
     | (Partial<Patient> & Record<string, unknown>)
     | null;
   if (!source) return null;
   const numericId = resolveInternalPatientId(source);
   const code = String(source.patient_code || source.patientCode || source.uhid || '').trim();
-  if (numericId == null && !code && !source.first_name) return null;
+  const barcode = String(source.barcode_number || '').trim();
+  if (numericId == null && !code && !barcode && !source.first_name && !source.patient_name) return null;
   return {
     ...(source as Patient),
     id: numericId ?? (source.id as number),
     patient_code: code || source.patient_code,
+    barcode_number: barcode || source.barcode_number,
   };
 }
 
@@ -201,6 +222,33 @@ function lookupErrorFromUnknown(error: unknown): PatientBarcodeLookupError {
   return new PatientBarcodeLookupError('api', getApiErrorMessage(error) || 'Unable to load the patient record.');
 }
 
+async function hydratePatientRecord(patient: Patient, barcodeNumber?: string): Promise<Patient> {
+  const barcode = barcodeNumber || String(patient.barcode_number || '').trim();
+  const matchedId = resolveInternalPatientId(patient as Patient & Record<string, unknown>);
+  if (matchedId == null) {
+    return barcode ? { ...patient, barcode_number: barcode } : patient;
+  }
+  try {
+    const detailRes = await getPatientByIdApi(matchedId);
+    const detailed = normalizeLookupPatient(detailRes);
+    if (detailed) {
+      return {
+        ...patient,
+        ...detailed,
+        barcode_number: barcode || detailed.barcode_number || patient.barcode_number,
+        age: detailed.age ?? patient.age,
+        hospital_name: detailed.hospital_name || patient.hospital_name,
+        hospital_id: detailed.hospital_id ?? patient.hospital_id,
+      };
+    }
+  } catch (error) {
+    if (isNetworkFailureError(error)) {
+      throw lookupErrorFromUnknown(error);
+    }
+  }
+  return barcode ? { ...patient, barcode_number: barcode } : patient;
+}
+
 export async function lookupPatientByScannedValue(
   rawValue: string,
   localPatients: Patient[] = [],
@@ -210,15 +258,50 @@ export async function lookupPatientByScannedValue(
     throw new PatientBarcodeLookupError('invalid', 'This barcode is invalid or is not a patient identifier.');
   }
 
+  const barcodeCandidates = Array.from(
+    new Set(
+      [
+        String(rawValue || '').trim(),
+        identifier,
+        /^NXH\d+$/i.test(identifier) ? identifier.toUpperCase() : '',
+        /^\d+$/.test(identifier) ? formatHospitalBarcodeNumber(identifier) : '',
+      ].filter(Boolean),
+    ),
+  );
+
+  if (!isBrowserOffline()) {
+    let lastBarcodeError: unknown;
+    for (const barcode of barcodeCandidates) {
+      try {
+        const barcodeRes = await getPatientByBarcodeApi(barcode);
+        const scanned = normalizeLookupPatient(barcodeRes);
+        if (scanned) {
+          return hydratePatientRecord(scanned, String((scanned as Patient).barcode_number || barcode));
+        }
+      } catch (error) {
+        lastBarcodeError = error;
+        const status = Number(
+          (error as { status?: number; response?: { status?: number } })?.status
+            ?? (error as { response?: { status?: number } })?.response?.status,
+        );
+        if (status === 401 || status === 403) throw lookupErrorFromUnknown(error);
+        if (status && status !== 404 && status !== 422) {
+          throw lookupErrorFromUnknown(error);
+        }
+      }
+    }
+    if (lastBarcodeError && barcodeCandidates.length === 1 && !/^[A-Za-z0-9]/.test(identifier)) {
+      throw lookupErrorFromUnknown(lastBarcodeError);
+    }
+  }
+
   const localMatch = localPatients
     .map((patient) => normalizeLookupPatient(patient))
     .find((patient) => patient && identifiersMatch(patient, identifier));
   const localId = localMatch ? resolveInternalPatientId(localMatch as Patient & Record<string, unknown>) : null;
   if (localMatch && localId != null) {
     try {
-      const detailRes = await getPatientByIdApi(localId);
-      const detailed = normalizeLookupPatient(detailRes);
-      if (detailed) return detailed;
+      return await hydratePatientRecord(localMatch, identifier);
     } catch (error) {
       if (isNetworkFailureError(error)) {
         throw lookupErrorFromUnknown(error);
@@ -259,14 +342,7 @@ export async function lookupPatientByScannedValue(
   const matched = searchMatches[0];
   const matchedId = matched ? resolveInternalPatientId(matched as Patient & Record<string, unknown>) : null;
   if (matched && matchedId != null) {
-    try {
-      const detailRes = await getPatientByIdApi(matchedId);
-      const detailed = normalizeLookupPatient(detailRes);
-      if (detailed) return detailed;
-    } catch (error) {
-      throw lookupErrorFromUnknown(error);
-    }
-    return matched;
+    return hydratePatientRecord(matched, identifier);
   }
   if (matched) return matched;
 
@@ -275,7 +351,7 @@ export async function lookupPatientByScannedValue(
       const detailRes = await getPatientByIdApi(identifier);
       const detailed = normalizeLookupPatient(detailRes);
       if (detailed && (identifiersMatch(detailed, identifier) || resolveInternalPatientId(detailed as Patient & Record<string, unknown>) != null)) {
-        return detailed;
+        return hydratePatientRecord(detailed, formatHospitalBarcodeNumber(identifier) || identifier);
       }
     } catch (error) {
       throw lookupErrorFromUnknown(error);
@@ -292,4 +368,23 @@ export function formatPatientRegistrationDate(iso?: string): string {
   } catch {
     return iso;
   }
+}
+
+/** USB scanners should only auto-open patient records, not medicine/SKU barcodes. */
+export function isHardwarePatientBarcode(raw: string): boolean {
+  return Boolean(extractHardwarePatientBarcode(raw));
+}
+
+export function extractHardwarePatientBarcode(raw: string): string | null {
+  const value = String(raw || '')
+    .replace(/[\u0000-\u001F\u007F\u200B-\u200D\uFEFF]/g, '')
+    .trim();
+  if (!value) return null;
+  const nxh = value.match(/NXH\d{7,}/i);
+  if (nxh?.[0]) return nxh[0].toUpperCase();
+  const identifier = parseScannedPatientIdentifier(value);
+  if (identifier && /^(NXH\d{3,}|PAT[-_][A-Za-z0-9._-]+)$/i.test(identifier)) {
+    return identifier;
+  }
+  return null;
 }
