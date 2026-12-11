@@ -1098,7 +1098,7 @@ function InteractiveSpotlightCard({
             whileHover={reduced ? undefined : { y: -2 }}
             whileTap={reduced ? undefined : { scale: 0.99 }}
             onClick={onClick}
-            className={`group relative overflow-hidden flex items-start gap-3.5 rounded-xl border p-4 text-left transition-all duration-200 ${isSelected
+            className={`group relative overflow-hidden flex w-full min-w-0 items-start gap-3.5 rounded-xl border p-4 text-left transition-all duration-200 ${isSelected
                 ? 'border-[#2cb5b0] bg-[#2cb5b0]/8 ring-2 ring-[#2cb5b0]/25 shadow-sm dark:border-[#2cb5b0] dark:bg-[#2cb5b0]/15'
                 : 'border-slate-200 bg-white hover:border-[#2cb5b0]/60 hover:shadow-sm dark:border-white/10 dark:bg-slate-900/70 dark:hover:border-[#2cb5b0]/50'
                 }`}
@@ -1118,7 +1118,7 @@ function InteractiveSpotlightCard({
 }
 
 const INPUT_BASE_CLASS =
-    'w-full min-h-[44px] rounded-xl border border-[#e2e8f0] dark:border-white/15 bg-[#f8fafc] dark:bg-slate-900 px-3.5 py-2.5 text-[14px] font-normal text-[#334155] dark:text-white placeholder:text-[#94a3b8] transition-all focus:border-[#2cb5b0] focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2cb5b0]/20 disabled:cursor-not-allowed disabled:opacity-60';
+    'w-full min-w-0 max-w-full min-h-[44px] rounded-xl border border-[#e2e8f0] dark:border-white/15 bg-[#f8fafc] dark:bg-slate-900 px-3.5 py-2.5 text-[14px] font-normal text-[#334155] dark:text-white placeholder:text-[#94a3b8] transition-all focus:border-[#2cb5b0] focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2cb5b0]/20 disabled:cursor-not-allowed disabled:opacity-60';
 const ERROR_TEXT_CLASS =
     'mt-1.5 flex items-center gap-1.5 text-[12px] font-medium text-rose-600 dark:text-rose-400';
 
@@ -1716,55 +1716,56 @@ export function BoraHospitalPage() {
             ref={scrollContainerRef}
             className="relative h-full min-h-0 w-full overflow-y-auto overflow-x-hidden bg-white text-[#2d3748] dark:bg-[#0b1118] dark:text-slate-100"
         >
-            {/* Scroll Progress Indicator */}
-            <motion.div
-                style={{ scaleX: smoothScrollProgress }}
-                className="fixed inset-x-0 top-0 z-50 h-[3px] origin-left bg-gradient-to-r from-[#ef5b11] to-[#2cb5b0]"
-            />
+            <div className="flex min-h-full flex-col">
+                {/* Scroll Progress Indicator */}
+                <motion.div
+                    style={{ scaleX: smoothScrollProgress }}
+                    className="fixed inset-x-0 top-0 z-50 h-[3px] origin-left bg-gradient-to-r from-[#ef5b11] to-[#2cb5b0]"
+                />
 
-            {/* Sticky Clean Hospital Header (Matching Bora Hospital Logo & Header) */}
-            <header className="sticky top-0 z-30 border-b-2 border-[#67737e]/25 bg-[#f8f9fa]/95 backdrop-blur-md dark:border-white/10 dark:bg-[#0f1722]/95">
-                <div className="mx-auto flex w-full max-w-[1440px] items-center justify-between gap-2.5 px-4 py-3 sm:px-6 lg:px-10">
-                    <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-                        <BoraLogoMark className="h-8 sm:h-9 w-auto shrink-0" />
-                        <span className="truncate text-[18px] sm:text-[22px] font-extrabold tracking-[0.02em] uppercase leading-none text-[#f36d21]">
-                            BORA HOSPITAL
-                        </span>
-                    </div>
+                {/* Sticky Clean Hospital Header (Matching Bora Hospital Logo & Header) */}
+                <header className="sticky top-0 z-30 shrink-0 border-b-2 border-[#67737e]/25 bg-[#f8f9fa]/95 backdrop-blur-md dark:border-white/10 dark:bg-[#0f1722]/95">
+                    <div className="mx-auto flex w-full max-w-[1440px] items-center justify-between gap-2 px-3 py-2.5 sm:gap-2.5 sm:px-6 sm:py-3 lg:px-10">
+                        <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+                            <BoraLogoMark className="h-7 min-[360px]:h-8 sm:h-9 w-auto shrink-0" />
+                            <span className="truncate text-[15px] min-[360px]:text-[17px] sm:text-[22px] font-extrabold tracking-[0.02em] uppercase leading-none text-[#f36d21]">
+                                BORA HOSPITAL
+                            </span>
+                        </div>
 
-                    <div className="flex shrink-0 items-center gap-2">
-                        {(activeHospital.emergency_phone || activeHospital.phone) && (
-                            <a
-                                href={`tel:${(activeHospital.emergency_phone || activeHospital.phone || '').replace(/\s+/g, '')}`}
-                                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-[#f8fafc] px-3 py-1.5 text-[13px] font-semibold text-[#2d3748] hover:border-[#2cb5b0] hover:text-[#2cb5b0] dark:border-white/15 dark:bg-slate-900 dark:text-slate-200 transition-colors"
-                            >
-                                <PhoneCall className="h-3.5 w-3.5 text-[#ef5b11]" />
-                                <span className="hidden sm:inline">Call Hospital</span>
-                            </a>
-                        )}
-                        <motion.button
-                            type="button"
-                            whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
-                            onClick={() => void handleCopyUrl()}
-                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[13px] font-semibold text-[#2d3748] hover:border-[#2cb5b0] hover:text-[#2cb5b0] dark:border-white/15 dark:bg-slate-900 dark:text-slate-200 transition-colors"
-                        >
-                            {copiedUrl ? (
-                                <>
-                                    <Check className="h-3.5 w-3.5 text-[#2cb5b0]" />
-                                    <span className="hidden sm:inline">Copied</span>
-                                </>
-                            ) : (
-                                <>
-                                    <Copy className="h-3.5 w-3.5 text-[#64748b]" />
-                                    <span className="hidden sm:inline">Share Link</span>
-                                </>
+                        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                            {(activeHospital.emergency_phone || activeHospital.phone) && (
+                                <a
+                                    href={`tel:${(activeHospital.emergency_phone || activeHospital.phone || '').replace(/\s+/g, '')}`}
+                                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-[#f8fafc] px-2.5 sm:px-3 py-1.5 text-[13px] font-semibold text-[#2d3748] hover:border-[#2cb5b0] hover:text-[#2cb5b0] dark:border-white/15 dark:bg-slate-900 dark:text-slate-200 transition-colors"
+                                >
+                                    <PhoneCall className="h-3.5 w-3.5 text-[#ef5b11]" />
+                                    <span className="hidden sm:inline">Call Hospital</span>
+                                </a>
                             )}
-                        </motion.button>
+                            <motion.button
+                                type="button"
+                                whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
+                                onClick={() => void handleCopyUrl()}
+                                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 sm:px-3 py-1.5 text-[13px] font-semibold text-[#2d3748] hover:border-[#2cb5b0] hover:text-[#2cb5b0] dark:border-white/15 dark:bg-slate-900 dark:text-slate-200 transition-colors"
+                            >
+                                {copiedUrl ? (
+                                    <>
+                                        <Check className="h-3.5 w-3.5 text-[#2cb5b0]" />
+                                        <span className="hidden sm:inline">Copied</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Copy className="h-3.5 w-3.5 text-[#64748b]" />
+                                        <span className="hidden sm:inline">Share Link</span>
+                                    </>
+                                )}
+                            </motion.button>
+                        </div>
                     </div>
-                </div>
-            </header>
+                </header>
 
-            <main className="relative z-10 bg-gradient-to-b from-[#67737e]/95 via-[#5c6873] to-[#f8fafc] px-4 py-8 pb-32 sm:px-6 sm:py-10 lg:px-10 lg:pb-12 dark:from-[#0f1722] dark:via-[#0b1118] dark:to-[#0b1118]">
+                <main className="relative z-10 flex-1 bg-gradient-to-b from-[#67737e]/95 via-[#5c6873] to-[#f8fafc] px-3 py-5 sm:px-6 sm:py-8 lg:px-10 lg:py-10 dark:from-[#0f1722] dark:via-[#0b1118] dark:to-[#0b1118]">
                 <div className="mx-auto w-full max-w-[1440px] space-y-5 sm:space-y-6">
                     {loadError && (
                         <div
@@ -1800,9 +1801,9 @@ export function BoraHospitalPage() {
                                 exit={prefersReducedMotion ? undefined : { opacity: 0, y: -8 }}
                                 className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#2cb5b0]/40 bg-white px-4 py-3.5 text-[#2d3748] shadow-md dark:border-[#2cb5b0]/40 dark:bg-[#0f1722] dark:text-slate-100"
                             >
-                                <div className="flex items-start gap-3">
+                                <div className="flex min-w-0 flex-1 items-start gap-3">
                                     <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#2cb5b0]" />
-                                    <div className="space-y-0.5 text-[13px] sm:text-[14px]">
+                                    <div className="min-w-0 space-y-0.5 text-[13px] sm:text-[14px]">
                                         <p className="font-bold text-[#2d3748] dark:text-white">
                                             Appointment Booked — {lastBookedNotice.payload.patient_name}
                                             {lastBookedNotice.appointment_number
@@ -1840,7 +1841,7 @@ export function BoraHospitalPage() {
                         initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.35, ease: EASE_CURVE }}
-                        className="w-full rounded-xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-xl shadow-slate-900/10 dark:border-white/10 dark:bg-[#0f1722] space-y-6 text-left"
+                        className="w-full rounded-xl border border-slate-200/80 bg-white p-4 sm:p-6 md:p-8 shadow-xl shadow-slate-900/10 dark:border-white/10 dark:bg-[#0f1722] space-y-6 text-left"
                     >
                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4 dark:border-white/10">
                             <div>
@@ -1864,7 +1865,7 @@ export function BoraHospitalPage() {
                                 className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-[13px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200"
                             >
                                 <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
-                                <div>
+                                <div className="min-w-0 flex-1">
                                     <p className="font-semibold">Booking Failed</p>
                                     <p className="mt-0.5 text-[12px]">{submitError}</p>
                                 </div>
@@ -1913,7 +1914,7 @@ export function BoraHospitalPage() {
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                                 <div
-                                    className="space-y-1.5"
+                                    className="min-w-0 space-y-1.5"
                                     data-field-error={Boolean(errors.patient_mobile_number)}
                                 >
                                     <label
@@ -1946,7 +1947,7 @@ export function BoraHospitalPage() {
                                     )}
                                 </div>
 
-                                <div className="space-y-1.5" data-field-error={Boolean(errors.age)}>
+                                <div className="min-w-0 space-y-1.5" data-field-error={Boolean(errors.age)}>
                                     <label
                                         htmlFor="bora-age"
                                         className="text-[13px] font-semibold text-[#475569] dark:text-slate-300 block"
@@ -2024,7 +2025,7 @@ export function BoraHospitalPage() {
                             </span>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                                <div className="space-y-1.5">
+                                <div className="min-w-0 space-y-1.5">
                                     <label
                                         htmlFor="bora-hospital-id"
                                         className="text-[13px] font-semibold text-[#475569] dark:text-slate-300 block"
@@ -2040,7 +2041,7 @@ export function BoraHospitalPage() {
                                     />
                                 </div>
 
-                                <div className="space-y-1.5" data-field-error={Boolean(errors.department_id)}>
+                                <div className="min-w-0 space-y-1.5" data-field-error={Boolean(errors.department_id)}>
                                     <label
                                         htmlFor="bora-department"
                                         className="text-[13px] font-semibold text-[#475569] dark:text-slate-300 block"
@@ -2070,7 +2071,7 @@ export function BoraHospitalPage() {
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                                <div className="space-y-1.5">
+                                <div className="min-w-0 space-y-1.5">
                                     <label
                                         htmlFor="bora-doctor-search"
                                         className="text-[13px] font-semibold text-[#475569] dark:text-slate-300 block"
@@ -2100,7 +2101,7 @@ export function BoraHospitalPage() {
                                     </div>
                                 </div>
 
-                                <div className="space-y-1.5" data-field-error={Boolean(errors.doctor_id)}>
+                                <div className="min-w-0 space-y-1.5" data-field-error={Boolean(errors.doctor_id)}>
                                     <div className="flex items-center justify-between gap-2">
                                         <label
                                             htmlFor="bora-doctor"
@@ -2145,7 +2146,7 @@ export function BoraHospitalPage() {
 
                             {/* Interactive Spotlight Doctor Cards */}
                             {initialLoading && allDoctors.length === 0 ? (
-                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 pt-1">
+                                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 pt-1">
                                     {[0, 1].map((sk) => (
                                         <div
                                             key={sk}
@@ -2160,7 +2161,7 @@ export function BoraHospitalPage() {
                                     ))}
                                 </div>
                             ) : visibleDoctors.length > 0 ? (
-                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 pt-1">
+                                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 pt-1">
                                     {visibleDoctors.map((doc) => {
                                         const isSelected = formValues.doctor_id === String(doc.id);
                                         return (
@@ -2243,7 +2244,7 @@ export function BoraHospitalPage() {
 
                             <div className="space-y-3" data-field-error={Boolean(errors.appointment_date)}>
                                 <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:items-end">
-                                    <div className="space-y-1.5">
+                                    <div className="min-w-0 space-y-1.5">
                                         <label
                                             htmlFor="bora-date"
                                             className="text-[13px] font-semibold text-[#475569] dark:text-slate-300 block"
@@ -2276,7 +2277,7 @@ export function BoraHospitalPage() {
                                         const { weekday, dayNum, month, isToday } = formatShortChipDate(item.date);
                                         const isSelected = formValues.appointment_date === item.date;
                                         return (
-                                            <motion.button
+                                                <motion.button
                                                 key={item.date}
                                                 type="button"
                                                 disabled={!item.isWorking}
@@ -2284,20 +2285,20 @@ export function BoraHospitalPage() {
                                                     item.isWorking && !prefersReducedMotion ? { scale: 0.94 } : undefined
                                                 }
                                                 onClick={() => handleDateChange(item.date)}
-                                                className={`flex min-w-[68px] shrink-0 snap-start flex-col items-center rounded-xl border px-2 py-2.5 text-center transition-all sm:min-w-0 ${!item.isWorking
+                                                className={`flex min-w-[68px] shrink-0 snap-start flex-col items-center rounded-xl border px-1.5 py-2.5 text-center transition-all sm:min-w-0 md:px-2 ${!item.isWorking
                                                     ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-50 dark:border-white/5 dark:bg-slate-900/40 dark:text-slate-600'
                                                     : isSelected
                                                         ? 'border-[#2cb5b0] bg-[#2cb5b0] text-white shadow-md shadow-[#2cb5b0]/25'
                                                         : 'border-slate-200 bg-white text-[#2d3748] hover:border-[#2cb5b0] hover:bg-[#2cb5b0]/5 dark:border-white/10 dark:bg-slate-900 dark:text-slate-200'
                                                     }`}
                                             >
-                                                <span className="text-[11px] font-semibold uppercase">
+                                                <span className="text-[13px] font-semibold uppercase leading-tight">
                                                     {isToday ? 'Today' : weekday}
                                                 </span>
                                                 <span className="mt-0.5 text-[16px] font-bold leading-none">
                                                     {dayNum}
                                                 </span>
-                                                <span className="mt-0.5 text-[11px] opacity-85">{month}</span>
+                                                <span className="mt-0.5 text-[13px] opacity-85 leading-tight">{month}</span>
                                             </motion.button>
                                         );
                                     })}
@@ -2374,7 +2375,7 @@ export function BoraHospitalPage() {
                             </span>
 
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                                <div className="space-y-1.5">
+                                <div className="min-w-0 space-y-1.5">
                                     <label
                                         htmlFor="bora-appt-type"
                                         className="text-[13px] font-semibold text-[#475569] dark:text-slate-300 block"
@@ -2395,7 +2396,7 @@ export function BoraHospitalPage() {
                                     </select>
                                 </div>
 
-                                <div className="space-y-1.5">
+                                <div className="min-w-0 space-y-1.5">
                                     <label
                                         htmlFor="bora-consult-type"
                                         className="text-[13px] font-semibold text-[#475569] dark:text-slate-300 block"
@@ -2416,7 +2417,7 @@ export function BoraHospitalPage() {
                                     </select>
                                 </div>
 
-                                <div className="space-y-1.5">
+                                <div className="min-w-0 space-y-1.5">
                                     <label
                                         htmlFor="bora-booking-source"
                                         className="text-[13px] font-semibold text-[#475569] dark:text-slate-300 block"
@@ -2492,18 +2493,18 @@ export function BoraHospitalPage() {
                 activeHospital.email ||
                 activeHospital.website ||
                 activeHospital.timings) && (
-                    <section className="border-b border-slate-100 bg-white dark:border-white/5 dark:bg-[#0f1722]">
-                        <div className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-10">
-                            <div className="grid grid-cols-1 divide-y divide-slate-200 rounded-xl border border-slate-200/90 bg-white shadow-sm sm:grid-cols-3 sm:divide-y-0 sm:divide-x dark:divide-white/10 dark:border-white/10 dark:bg-[#0b1118]">
+                    <section className="shrink-0 border-b border-slate-100 bg-white dark:border-white/5 dark:bg-[#0f1722]">
+                        <div className="mx-auto w-full max-w-[1440px] px-3 py-5 sm:px-6 sm:py-6 lg:px-10">
+                            <div className="grid grid-cols-1 divide-y divide-slate-200 rounded-xl border border-slate-200/90 bg-white shadow-sm sm:grid-flow-col sm:auto-cols-fr sm:divide-y-0 sm:divide-x dark:divide-white/10 dark:border-white/10 dark:bg-[#0b1118]">
                                 {(activeHospital.address || activeHospital.city) && (
-                                    <div className="flex flex-col items-center justify-center p-5 text-center">
+                                    <div className="flex min-w-0 flex-col items-center justify-center p-4 md:p-5 text-center">
                                         <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-[#2cb5b0]/12 text-[#2cb5b0]">
                                             <MapPin className="h-5 w-5" />
                                         </div>
                                         <p className="text-[15px] font-bold text-[#2d3748] dark:text-white">
                                             Our Location
                                         </p>
-                                        <p className="mt-1 text-[13px] font-normal leading-relaxed text-[#64748b] dark:text-slate-400">
+                                        <p className="mt-1 max-w-full break-words text-[13px] font-normal leading-relaxed text-[#64748b] dark:text-slate-400">
                                             {[
                                                 activeHospital.address,
                                                 activeHospital.city,
@@ -2516,7 +2517,7 @@ export function BoraHospitalPage() {
                                     </div>
                                 )}
                                 {(activeHospital.phone || activeHospital.emergency_phone) && (
-                                    <div className="flex flex-col items-center justify-center p-5 text-center">
+                                    <div className="flex min-w-0 flex-col items-center justify-center p-4 md:p-5 text-center">
                                         <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-[#2cb5b0]/12 text-[#2cb5b0]">
                                             <Phone className="h-5 w-5" />
                                         </div>
@@ -2524,19 +2525,19 @@ export function BoraHospitalPage() {
                                             Phone Number
                                         </p>
                                         {activeHospital.phone && (
-                                            <p className="mt-1 text-[13px] font-medium text-[#2d3748] dark:text-slate-200">
+                                            <p className="mt-1 max-w-full break-words text-[13px] font-medium text-[#2d3748] dark:text-slate-200">
                                                 {activeHospital.phone}
                                             </p>
                                         )}
                                         {activeHospital.emergency_phone && (
-                                            <p className="text-[12px] text-[#64748b] dark:text-slate-400">
+                                            <p className="max-w-full break-words text-[12px] text-[#64748b] dark:text-slate-400">
                                                 ER: {activeHospital.emergency_phone}
                                             </p>
                                         )}
                                     </div>
                                 )}
                                 {(activeHospital.email || activeHospital.website || activeHospital.timings) && (
-                                    <div className="flex flex-col items-center justify-center p-5 text-center">
+                                    <div className="flex min-w-0 flex-col items-center justify-center p-4 md:p-5 text-center">
                                         <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-[#2cb5b0]/12 text-[#2cb5b0]">
                                             {activeHospital.email ? (
                                                 <Mail className="h-5 w-5" />
@@ -2554,7 +2555,7 @@ export function BoraHospitalPage() {
                                                     : 'Timings'}
                                         </p>
                                         {activeHospital.email ? (
-                                            <p className="mt-1 truncate max-w-full text-[13px] font-medium text-[#2d3748] dark:text-slate-200">
+                                            <p className="mt-1 max-w-full break-words [overflow-wrap:anywhere] text-[13px] font-medium text-[#2d3748] dark:text-slate-200">
                                                 {activeHospital.email}
                                             </p>
                                         ) : activeHospital.website ? (
@@ -2566,12 +2567,12 @@ export function BoraHospitalPage() {
                                                 }
                                                 target="_blank"
                                                 rel="noreferrer"
-                                                className="mt-1 block truncate max-w-full text-[13px] font-medium text-[#2cb5b0] hover:underline"
+                                                className="mt-1 block max-w-full break-words [overflow-wrap:anywhere] text-[13px] font-medium text-[#2cb5b0] hover:underline"
                                             >
                                                 {activeHospital.website}
                                             </a>
                                         ) : (
-                                            <p className="mt-1 text-[13px] font-normal text-[#64748b] dark:text-slate-300">
+                                            <p className="mt-1 max-w-full break-words text-[13px] font-normal text-[#64748b] dark:text-slate-300">
                                                 {activeHospital.timings}
                                             </p>
                                         )}
@@ -2583,16 +2584,16 @@ export function BoraHospitalPage() {
                 )}
 
             {/* Website Teal Footer Strip */}
-            <footer className="bg-[#2cb5b0]" style={{ color: '#ffffff' }}>
+            <footer className="shrink-0 bg-[#2cb5b0]" style={{ color: '#ffffff' }}>
                 <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 py-3.5 text-[13px] font-medium sm:px-6 lg:px-10">
                     <span style={{ color: '#ffffff' }}>Copyright © {new Date().getFullYear()} | {activeHospital.name}</span>
                     <span style={{ color: 'rgba(255, 255, 255, 0.92)' }}>Quality Healthcare &amp; Online Appointments</span>
                 </div>
             </footer>
 
-            {/* Mobile App Sticky Bottom Action Bar */}
-            <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-3.5 py-2.5 pb-[calc(0.65rem+env(safe-area-inset-bottom))] backdrop-blur-xl lg:hidden dark:border-white/10 dark:bg-[#0f1722]/95">
-                <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
+            {/* Mobile & Tablet Sticky Bottom Action Bar */}
+            <div className="sticky bottom-0 z-40 shrink-0 border-t border-slate-200 bg-white/95 px-4 py-2.5 pb-[calc(0.65rem+env(safe-area-inset-bottom))] backdrop-blur-xl lg:hidden dark:border-white/10 dark:bg-[#0f1722]/95 sm:px-6">
+                <div className="mx-auto flex w-full max-w-[1440px] items-center justify-between gap-3">
                     <div className="min-w-0 flex-1">
                         <p className="truncate text-[13px] font-bold text-[#2d3748] dark:text-white">
                             {selectedDoctor ? selectedDoctor.name : activeHospital.name}
@@ -2626,6 +2627,7 @@ export function BoraHospitalPage() {
                         )}
                     </motion.button>
                 </div>
+            </div>
             </div>
         </div>
     );
