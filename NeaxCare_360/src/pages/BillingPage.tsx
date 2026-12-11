@@ -4590,20 +4590,6 @@ export const BillingPage: React.FC = () => {
                         <h3 className="font-extrabold text-lg text-neutral-900 dark:text-neutral-100 font-mono">
                           {billNumDisplay}
                         </h3>
-                        {selectedBillDetail && (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {getBillItemTypeLabels(selectedBillDetail).map((typeLabel) => (
-                              <span
-                                key={typeLabel}
-                                className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border ${getItemTypeBadgeClass(typeLabel)}`}
-                              >
-                                {typeLabel === 'Consultation'
-                                  ? t('billingPage.billTypes.consultation', 'Consultation')
-                                  : getTranslatedBillType(typeLabel)}
-                              </span>
-                            ))}
-                          </div>
-                        )}
                       </div>
                     </div>
                   );
