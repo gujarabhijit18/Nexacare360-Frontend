@@ -6,7 +6,7 @@ import { Pagination } from '@/components/ui/Pagination';
 export interface TableColumn<T> {
   key: keyof T | string;
   label: string;
-  render?: (row: T) => React.ReactNode;
+  render?: (row: T, index: number) => React.ReactNode;
 }
 
 interface AISmartTableProps<T extends object> {
@@ -77,7 +77,7 @@ export function AISmartTable<T extends object>({
               >
                 {columns.map((c) => (
                   <td key={String(c.key)} className="px-6 py-3 text-neutral-300">
-                    {c.render ? c.render(row) : String(row[c.key as keyof T] ?? '')}
+                    {c.render ? c.render(row, (clampedPage - 1) * internalPageSize + i) : String(row[c.key as keyof T] ?? '')}
                   </td>
                 ))}
                 {aiBadgeKey && (

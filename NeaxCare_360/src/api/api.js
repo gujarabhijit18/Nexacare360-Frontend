@@ -1207,7 +1207,7 @@ export const searchPatientsApi = async (params = {}) => {
 
 export const filterPatientsApi = async (params = {}) => {
   const cleanParams = {};
-  const allowedKeys = ["gender", "blood_group", "city", "state", "status", "page", "size"];
+  const allowedKeys = ["gender", "blood_group", "city", "state", "status", "page", "size", "doctor_id"];
   Object.keys(params).forEach((key) => {
     if (!allowedKeys.includes(key)) return;
     const val = params[key];
@@ -7377,6 +7377,55 @@ export const downloadMedicalRecordReportApi = async (id) => {
     });
     return response.data;
   } catch (error) {
+    const data = error.response?.data;
+    throw data ? { ...data, status: error.response?.status } : { message: getApiErrorMessage(error) };
+  }
+};
+
+export const viewMedicalRecordReportApi = async (recordId) => {
+  try {
+    const response = await api.get("/doctors/medical-records/view", {
+      params: { record_id: Number(recordId) || recordId },
+      responseType: "blob",
+    });
+    const blob = response.data;
+    const contentType = (response.headers?.["content-type"] || blob?.type || "").toLowerCase();
+    if (contentType.includes("application/json")) {
+      const text = await blob.text();
+      let parsed = null;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        parsed = null;
+      }
+      if (
+        typeof parsed === "string" &&
+        (parsed.startsWith("http") || parsed.startsWith("/") || parsed.startsWith("data:"))
+      ) {
+        return { url: parsed, blob: null, filename: null };
+      }
+      const url =
+        parsed?.url ||
+        parsed?.file_url ||
+        parsed?.view_url ||
+        parsed?.data?.url ||
+        parsed?.data?.file_url ||
+        (typeof parsed?.data === "string" ? parsed.data : null);
+      if (url) {
+        return { url, blob: null, filename: null };
+      }
+      throw { ...(parsed || {}), message: parsed?.message || "Document content unavailable to view" };
+    }
+    return {
+      blob,
+      filename: extractFilenameFromDisposition(response.headers) || null,
+      url: null,
+    };
+  } catch (error) {
+    if (error?.response?.data instanceof Blob) {
+      throw await parseBlobApiError(error);
+    }
+    if (error?.message) throw error;
     const data = error.response?.data;
     throw data ? { ...data, status: error.response?.status } : { message: getApiErrorMessage(error) };
   }
