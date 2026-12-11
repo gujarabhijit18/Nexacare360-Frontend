@@ -72,6 +72,8 @@ import {
   formatMedicationLogStatus,
   matchesMedicationLogFilters,
   sortMedicationLogsDesc,
+  formatMedicationFrequencyPattern,
+  deriveTimeSlotsFromFrequency,
 } from '../services/nurseMedicationLogRules';
 
 
@@ -709,58 +711,6 @@ export function NurseMedicationsPage() {
     return medIdStr ? `Medicine #${medIdStr}` : 'Prescribed Medicine';
   }, [medicinesMap, isIdLike]);
 
-  // Helper to format frequency into easily understandable dosing times per day
-  const formatFrequencyDetails = useCallback((freq: string) => {
-    const f = String(freq || '').toLowerCase().trim();
-    if (f.includes('twice') || f.includes('bd') || f.includes('12')) {
-      return {
-        label: 'Twice Daily (BD)',
-        countBadge: '2 times / day',
-        badgeCls: 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800',
-      };
-    }
-    if (f.includes('three') || f.includes('tds') || f.includes('8') || f.includes('tid')) {
-      return {
-        label: 'Three Times Daily (TDS)',
-        countBadge: '3 times / day',
-        badgeCls: 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800',
-      };
-    }
-    if (f.includes('four') || f.includes('q6h') || f.includes('qid')) {
-      return {
-        label: '4 Times Daily (Q6H)',
-        countBadge: '4 times / day',
-        badgeCls: 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
-      };
-    }
-    if (f.includes('once') || f.includes('od') || f.includes('daily') || f.includes('24')) {
-      return {
-        label: 'Once Daily (OD)',
-        countBadge: '1 time / day',
-        badgeCls: 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800',
-      };
-    }
-    if (f.includes('prn') || f.includes('need') || f.includes('sos')) {
-      return {
-        label: 'As Needed (PRN)',
-        countBadge: 'PRN (As Needed)',
-        badgeCls: 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
-      };
-    }
-    if (f.includes('week')) {
-      return {
-        label: 'Weekly',
-        countBadge: '1 time / week',
-        badgeCls: 'bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800',
-      };
-    }
-    return {
-      label: freq || 'Once Daily',
-      countBadge: '1 time / day',
-      badgeCls: 'bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-300 border-neutral-200 dark:border-slate-700',
-    };
-  }, []);
-
   // Synchronous refs so fetchPrescriptionsAndSchedules can resolve names without re-triggering effect loops
   const assignedPatientsRef = useRef(assignedPatients);
   assignedPatientsRef.current = assignedPatients;
@@ -805,18 +755,7 @@ export function NurseMedicationsPage() {
       // Determine time slots
       let slots: string[] = Array.isArray(p.time_of_day) && p.time_of_day.length > 0 ? p.time_of_day : [];
       if (slots.length === 0) {
-        const freqLower = String(p.frequency || '').toLowerCase();
-        if (freqLower.includes('twice') || freqLower.includes('12') || freqLower.includes('bd')) {
-          slots = ['Morning', 'Night'];
-        } else if (freqLower.includes('three') || freqLower.includes('8') || freqLower.includes('tds')) {
-          slots = ['Morning', 'Afternoon', 'Night'];
-        } else if (freqLower.includes('four') || freqLower.includes('6') || freqLower.includes('q6h')) {
-          slots = ['Morning', 'Afternoon', 'Evening', 'Night'];
-        } else if (freqLower.includes('need') || freqLower.includes('prn')) {
-          slots = ['As Needed'];
-        } else {
-          slots = ['Morning'];
-        }
+        slots = deriveTimeSlotsFromFrequency(p.frequency);
       }
 
       const defaultTimes: Record<string, string> = {
@@ -1820,7 +1759,8 @@ export function NurseMedicationsPage() {
       formatMealTiming(m.meal_timing).toLowerCase().includes(q) ||
       String(m.start_date || '').toLowerCase().includes(q) ||
       formatDisplayDate(m.start_date).toLowerCase().includes(q) ||
-      (m.frequency || '').toLowerCase().includes(q);
+      (m.frequency || '').toLowerCase().includes(q) ||
+      formatMedicationFrequencyPattern(m.frequency, m.time_of_day_slot).toLowerCase().includes(q);
 
     const matchFilter = filter === 'All' || getDoseDisplayStatus(m) === filter;
     const matchDoctor =
@@ -1846,6 +1786,8 @@ export function NurseMedicationsPage() {
         formatMealTiming(m.meal_timing).toLowerCase().includes(q) ||
         String(m.start_date || '').toLowerCase().includes(q) ||
         formatDisplayDate(m.start_date).toLowerCase().includes(q) ||
+        (m.frequency || '').toLowerCase().includes(q) ||
+        formatMedicationFrequencyPattern(m.frequency, m.time_of_day).toLowerCase().includes(q) ||
         logStatus.toLowerCase().includes(q) ||
         displayStatus.toLowerCase().includes(q);
 
@@ -2731,7 +2673,7 @@ export function NurseMedicationsPage() {
   // Helper string generator for instructions
   const getMedInstructionString = (med: any) => {
     const dosage = med.dosage || '';
-    const freq = med.frequency || '';
+    const freq = formatMedicationFrequencyPattern(med.frequency, med.time_of_day);
 
     let mealStr = '';
     if (med.meal_timing) {
@@ -3026,21 +2968,22 @@ export function NurseMedicationsPage() {
                       <th className="py-3 px-3 text-center w-14 whitespace-nowrap">Sr. No.</th>
                       <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thPatient}</th>
                       <th className="py-3 px-3 whitespace-nowrap">{t('nurse.medications.thDoctorName', 'Doctor Name')}</th>
-                      <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thMedicineDosage}</th>
+                      <th className="py-3 px-3 whitespace-nowrap">{t('nurse.medications.thMedicine', 'Medicine')}</th>
+                      <th className="py-3 px-3 whitespace-nowrap">{t('nurse.medications.thDose', 'Dose')}</th>
                       <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thFrequency || 'FREQUENCY'}</th>
                       <th className="py-3 px-3 text-center whitespace-nowrap">{t('nurse.medications.thTimeOfDay', 'Time of Day')}</th>
                       <th className="py-3 px-3 text-center whitespace-nowrap">{t('nurse.medications.thMealTiming', 'Meal Timing')}</th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap">{t('nurse.medications.thLogStatus', 'Log Status')}</th>
                       <th className="py-3 px-3 whitespace-nowrap">{t('nurse.medications.thStartDate', 'Start Date')}</th>
                       <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thGivenBy}</th>
                       <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thGivenTime}</th>
-                      <th className="py-3 px-3 text-center whitespace-nowrap">{t('nurse.medications.thLogStatus', 'Log Status')}</th>
                       <th className="py-3 px-3 text-right whitespace-nowrap">{nt.medications.thActions}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100 dark:divide-slate-800/80 text-neutral-700 dark:text-slate-200">
                     {loading && filteredSchedules.length === 0 ? (
                       <tr>
-                        <td colSpan={12} className="py-12 px-4 text-center">
+                        <td colSpan={13} className="py-12 px-4 text-center">
                           <div className="flex items-center justify-center gap-2 text-neutral-500 dark:text-slate-400 text-xs">
                             <Loader2 size={16} className="animate-spin text-cyan-600 dark:text-cyan-400" />
                             <span>Loading medication schedule...</span>
@@ -3049,7 +2992,7 @@ export function NurseMedicationsPage() {
                       </tr>
                     ) : filteredSchedules.length === 0 ? (
                       <tr>
-                        <td colSpan={12} className="py-12 px-4 text-center">
+                        <td colSpan={13} className="py-12 px-4 text-center">
                           <div className="flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
                             <Pill size={28} className="text-neutral-300 dark:text-slate-600" />
                             <p className="font-semibold text-neutral-600 dark:text-slate-300 text-xs">
@@ -3093,24 +3036,14 @@ export function NurseMedicationsPage() {
                               <Pill size={12} className="text-cyan-500 shrink-0" />
                               <span className="truncate" title={cleanMedName}>{cleanMedName}</span>
                             </div>
-                            <div className="text-[10px] text-neutral-400 dark:text-slate-500 truncate">Dosage: {row.dosage}</div>
+                          </td>
+                          <td className="py-3 px-3 whitespace-nowrap font-medium text-neutral-700 dark:text-slate-300">
+                            {row.dosage || '—'}
                           </td>
                           <td className="py-3 px-3 whitespace-nowrap">
-                            {(() => {
-                              const details = formatFrequencyDetails(row.frequency);
-                              return (
-                                <div>
-                                  <div className="font-semibold text-neutral-800 dark:text-slate-200 text-xs">
-                                    {details.label}
-                                  </div>
-                                  <div className="mt-0.5">
-                                    <span className={cn('inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border', details.badgeCls)}>
-                                      {details.countBadge}
-                                    </span>
-                                  </div>
-                                </div>
-                              );
-                            })()}
+                            <span className="font-mono font-semibold text-neutral-800 dark:text-slate-200 text-xs">
+                              {formatMedicationFrequencyPattern(row.frequency, row.time_of_day_slot)}
+                            </span>
                           </td>
                           <td className="py-3 px-3 text-center whitespace-nowrap">
                             <span className="px-2.5 py-1 rounded-full bg-cyan-50 dark:bg-cyan-950/50 border border-cyan-200 dark:border-cyan-800/80 text-cyan-800 dark:text-cyan-300 font-bold text-[11px] whitespace-nowrap">
@@ -3126,18 +3059,6 @@ export function NurseMedicationsPage() {
                               <span className="text-neutral-400 dark:text-slate-500">—</span>
                             )}
                           </td>
-                          <td className="py-3 px-3 whitespace-nowrap font-mono text-[11px] font-semibold text-neutral-700 dark:text-slate-300">
-                            {formatDisplayDate(row.start_date)}
-                          </td>
-                          <td className="py-3 px-3 max-w-[140px] min-w-0 text-neutral-600 dark:text-slate-300">
-                            {row.nurse_name !== '—' ? (
-                              <div className="min-w-0">
-                                <span className="font-semibold text-neutral-800 dark:text-slate-200 block truncate" title={row.nurse_name}>{row.nurse_name}</span>
-                                <span className="block text-[9px] text-neutral-400 dark:text-slate-500 truncate">Code: {row.nurse_id}</span>
-                              </div>
-                            ) : '—'}
-                          </td>
-                          <td className="py-3 px-3 font-mono text-neutral-500 dark:text-slate-400 whitespace-nowrap">{row.administered_time}</td>
                           <td className="py-3 px-3 text-center whitespace-nowrap">
                             {row.status === 'Administered' ? (
                               <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/80 text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
@@ -3157,6 +3078,18 @@ export function NurseMedicationsPage() {
                               </span>
                             )}
                           </td>
+                          <td className="py-3 px-3 whitespace-nowrap font-mono text-[11px] font-semibold text-neutral-700 dark:text-slate-300">
+                            {formatDisplayDate(row.start_date)}
+                          </td>
+                          <td className="py-3 px-3 max-w-[140px] min-w-0 text-neutral-600 dark:text-slate-300">
+                            {row.nurse_name !== '—' ? (
+                              <div className="min-w-0">
+                                <span className="font-semibold text-neutral-800 dark:text-slate-200 block truncate" title={row.nurse_name}>{row.nurse_name}</span>
+                                <span className="block text-[9px] text-neutral-400 dark:text-slate-500 truncate">Code: {row.nurse_id}</span>
+                              </div>
+                            ) : '—'}
+                          </td>
+                          <td className="py-3 px-3 font-mono text-neutral-500 dark:text-slate-400 whitespace-nowrap">{row.administered_time}</td>
                           <td className="py-3 px-3 text-right whitespace-nowrap">
                             {row.status === 'Administered' || row.status === 'Missed' ? (
                               <div className="flex gap-1.5 justify-end items-center">
@@ -3270,8 +3203,8 @@ export function NurseMedicationsPage() {
                           (patientMap[String(row.patient_id)]?.name && !isPlaceholderPatientName(patientMap[String(row.patient_id)].name))
                             ? patientMap[String(row.patient_id)].name
                             : row.patient_name;
-                        const freq = formatFrequencyDetails(row.frequency);
                         const slots: string[] = Array.isArray(row.time_of_day) ? row.time_of_day : [];
+                        const freqPattern = formatMedicationFrequencyPattern(row.frequency, slots);
                         const prescDisplayStatus = getPrescriptionDisplayStatus(row);
                         const durationInfo = computePrescriptionDurationInfo(
                           row.start_date,
@@ -3319,23 +3252,21 @@ export function NurseMedicationsPage() {
 
                             {/* Schedule */}
                             <td className="py-3 px-3 max-w-[150px] min-w-0">
-                              <div className="font-semibold text-neutral-800 dark:text-slate-200 text-[11px] truncate">{freq.label}</div>
-                              <div className="mt-1 flex flex-wrap gap-1">
-                                {slots.length > 0 ? (
-                                  slots.map(slot => (
+                              <div className="font-mono font-bold text-neutral-800 dark:text-slate-200 text-xs truncate">
+                                {freqPattern}
+                              </div>
+                              {slots.length > 0 && (
+                                <div className="mt-1 flex flex-wrap gap-1">
+                                  {slots.map(slot => (
                                     <span
                                       key={slot}
                                       className="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-cyan-50 dark:bg-cyan-950/50 border border-cyan-200 dark:border-cyan-800/80 text-cyan-800 dark:text-cyan-300 whitespace-nowrap"
                                     >
                                       {slot}
                                     </span>
-                                  ))
-                                ) : (
-                                  <span className={cn('px-1.5 py-0.5 rounded-md text-[9px] font-bold border whitespace-nowrap', freq.badgeCls)}>
-                                    {freq.countBadge}
-                                  </span>
-                                )}
-                              </div>
+                                  ))}
+                                </div>
+                              )}
                             </td>
 
                             {/* Meal Timing */}
@@ -3579,7 +3510,10 @@ export function NurseMedicationsPage() {
                                 <span className="truncate" title={log.medicine_name}>{log.medicine_name || '—'}</span>
                               </div>
                               <div className="text-[10px] text-neutral-400 dark:text-slate-500 truncate">
-                                {log.dosage || '—'}{log.frequency && log.frequency !== '—' ? ` · ${log.frequency}` : ''}
+                                {log.dosage || '—'}
+                                {log.frequency && log.frequency !== '—'
+                                  ? ` · ${formatMedicationFrequencyPattern(log.frequency, log.time_of_day_slot)}`
+                                  : ''}
                               </div>
                             </td>
                             <td className="py-3 px-3 text-center whitespace-nowrap">
@@ -3704,7 +3638,7 @@ export function NurseMedicationsPage() {
                         {medicationSelectList.map(med => (
                           <option key={med.medication_id} value={med.medication_id}>
                             {getCleanMedicineName(med)} · {med.dosage}
-                            {med.frequency ? ` (${med.frequency})` : ''}
+                            {med.frequency ? ` (${formatMedicationFrequencyPattern(med.frequency, med.time_of_day)})` : ''}
                           </option>
                         ))}
                       </select>
@@ -3950,7 +3884,11 @@ export function NurseMedicationsPage() {
                       value={getCleanMedicineName(selectedMedDetail)}
                     />
                     <DetailViewField label="Dosage" value={selectedMedDetail.dosage} />
-                    <DetailViewField label="Frequency" value={selectedMedDetail.frequency} />
+                    <DetailViewField
+                      label="Frequency"
+                      value={formatMedicationFrequencyPattern(selectedMedDetail.frequency, selectedMedDetail.time_of_day)}
+                      variant="mono"
+                    />
                     <DetailViewField label="Start Date" value={selectedMedDetail.start_date} variant="mono" />
                     <DetailViewField label="End Date" value={selectedMedDetail.end_date} variant="mono" />
                     <DetailViewField
@@ -3986,7 +3924,9 @@ export function NurseMedicationsPage() {
                                     (item.medicine_id ? `Medicine #${item.medicine_id}` : '—')}
                                 </td>
                                 <td className="p-2.5 text-neutral-700 dark:text-slate-300">{item.dosage || '—'}</td>
-                                <td className="p-2.5 text-neutral-700 dark:text-slate-300">{item.frequency || '—'}</td>
+                                <td className="p-2.5 font-mono text-neutral-700 dark:text-slate-300">
+                                  {item.frequency ? formatMedicationFrequencyPattern(item.frequency, item.time_of_day) : '—'}
+                                </td>
                                 <td className="p-2.5 text-neutral-700 dark:text-slate-300">
                                   {item.duration_days ? `${item.duration_days} Days` : '—'}
                                 </td>
@@ -4071,7 +4011,15 @@ export function NurseMedicationsPage() {
                       value={selectedLogDetail.medicine_name || getCleanMedicineName(selectedLogDetail)}
                     />
                     <DetailViewField label="Dosage" value={selectedLogDetail.dosage || '—'} />
-                    <DetailViewField label="Frequency" value={selectedLogDetail.frequency || '—'} />
+                    <DetailViewField
+                      label="Frequency"
+                      value={
+                        selectedLogDetail.frequency
+                          ? formatMedicationFrequencyPattern(selectedLogDetail.frequency, selectedLogDetail.time_of_day_slot)
+                          : '—'
+                      }
+                      variant="mono"
+                    />
                     <DetailViewField label="Time of Day" value={selectedLogDetail.time_of_day_slot || selectedLogDetail.scheduledTime || '—'} />
                     <DetailViewField
                       label="Meal Timing"

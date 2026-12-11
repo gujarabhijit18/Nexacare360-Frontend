@@ -13,6 +13,8 @@ import {
   canCheckInForToday,
   canCheckOutAttendanceRecord,
   evaluateAutoCheckOut,
+  cleanAttendanceNotes,
+  resolveAttendanceCheckStatus,
 } from '../src/modules/nurse/services/nurseAttendanceRules.ts';
 
 test('parseClockTimeToMinutes parses 12h, 24h, and invalid strings', () => {
@@ -328,4 +330,35 @@ test('canCheckInForToday blocks re-check-in after check-out or while already che
   });
   assert.equal(alreadyCheckedOut.allowed, false);
   assert.equal(alreadyCheckedOut.reason, 'already_completed_today');
+});
+
+test('cleanAttendanceNotes strips late check-in and scheduled shift boilerplate while preserving user notes', () => {
+  assert.equal(
+    cleanAttendanceNotes('Late check-in by 115m (Scheduled: 10:00 AM)'),
+    ''
+  );
+  assert.equal(
+    cleanAttendanceNotes('On-time check-in (Scheduled: 09:00 AM)'),
+    ''
+  );
+  assert.equal(
+    cleanAttendanceNotes('Morning ward duty [Late check-in by 115m (Scheduled: 10:00 AM)]'),
+    'Morning ward duty'
+  );
+  assert.equal(cleanAttendanceNotes('ICU coverage'), 'ICU coverage');
+});
+
+test('resolveAttendanceCheckStatus returns Checked Out, Checked In, or Absent based on punches', () => {
+  assert.equal(
+    resolveAttendanceCheckStatus({ checkIn: '09:00 AM', checkOut: '05:00 PM', status: 'Early Departure' }),
+    'Checked Out'
+  );
+  assert.equal(
+    resolveAttendanceCheckStatus({ checkIn: '10:37 AM', checkOut: null, status: 'Late' }),
+    'Checked In'
+  );
+  assert.equal(
+    resolveAttendanceCheckStatus({ checkIn: '—', checkOut: '—', status: 'Absent' }),
+    'Absent'
+  );
 });

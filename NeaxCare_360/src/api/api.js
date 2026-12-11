@@ -5414,10 +5414,19 @@ export const createLabTestApi = async (payload) => {
 };
 
 // LAB ORDERS
-export const listLabOrdersApi = async (params = {}) =>
-  handleApiRequest(() =>
-    api.get("/lab/orders", { params, headers: { "Cache-Control": "no-cache" } })
+export const listLabOrdersApi = async (params = {}) => {
+  const cleanParams = Object.fromEntries(
+    Object.entries(params || {}).filter(
+      ([, v]) => v !== undefined && v !== null && v !== ""
+    )
   );
+  return handleApiRequest(() =>
+    api.get("/lab/orders", {
+      params: cleanParams,
+      headers: { "Cache-Control": "no-cache" },
+    })
+  );
+};
 
 export const createLabOrderApi = async (payload) =>
   handleApiRequest(() => api.post("/lab/orders", payload));
@@ -6079,8 +6088,35 @@ export const listNursePatientStatusesApi = async (nurseId, params = {}) =>
 export const listNursePatientLabTestsApi = async (nurseId, patientId, params = {}) =>
   handleApiRequest(async () => {
     const nId = parseNurseId(nurseId);
-    const pId = typeof patientId === "number" ? patientId : parseInt(String(patientId).replace(/\D/g, ""), 10) || 1;
-    return await api.get(`/nurses/${nId}/patients/${pId}/lab-tests`, { params });
+    const pId = Number(
+      typeof patientId === "number" ? patientId : String(patientId ?? "").replace(/\D/g, "")
+    );
+    if (!Number.isInteger(pId) || pId <= 0) {
+      throw new Error("A valid patient ID is required.");
+    }
+    const cleanParams = {};
+    if (params.page !== undefined && params.page !== null) cleanParams.page = Number(params.page);
+    if (params.size !== undefined && params.size !== null) cleanParams.size = Number(params.size);
+    if (params.status) cleanParams.status = params.status;
+    if (params.sort_by) cleanParams.sort_by = params.sort_by;
+    if (params.sort_order) cleanParams.sort_order = params.sort_order;
+    const requestConfig = { params: cleanParams, headers: { "Cache-Control": "no-cache" } };
+    try {
+      return await api.get(`/nurses/${nId}/patients/${pId}/lab-tests`, requestConfig);
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        try {
+          const verifiedDb = getUserScopedNurseDbId((v) => {
+            const n = Number(v);
+            return Number.isInteger(n) && n > 0 && n < 1000000 ? n : null;
+          });
+          if (verifiedDb && verifiedDb !== nId) {
+            return await api.get(`/nurses/${verifiedDb}/patients/${pId}/lab-tests`, requestConfig);
+          }
+        } catch (_) {}
+      }
+      throw err;
+    }
   });
 
 // GET /api/v1/nurses/{nurse_id}/patients/{patient_id}/profile (Swagger: Get Nurse Patient Profile)

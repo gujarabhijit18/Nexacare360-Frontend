@@ -574,3 +574,41 @@ export function canCheckInForToday(params: {
 
   return { allowed: true, reason: 'ok', message: '' };
 }
+
+/**
+ * Strips auto-generated late/early/scheduled timing boilerplate from attendance
+ * notes while preserving any user-entered remarks.
+ */
+export function cleanAttendanceNotes(raw?: string | null): string {
+  if (!raw) return '';
+  let text = String(raw);
+  text = text.replace(
+    /\s*\[(?:Late check-in|Early arrival|On-time check-in|Early departure|Shift completed on schedule|Check-in recorded at|Check-out recorded at|Duty shift concluded at)[^\]]*\]/gi,
+    ''
+  );
+  text = text.replace(
+    /^\s*(?:Late check-in by [^\n]+|Early arrival by [^\n]+|On-time check-in\s*\(Scheduled:[^)]*\)|Early departure by [^\n]+|Shift completed on schedule\s*\([^)]*\)|Check-in recorded at [^\n]+|Check-out recorded at [^\n]+|Duty shift concluded at [^\n]+)\s*$/gi,
+    ''
+  );
+  text = text.replace(/\s*\(Scheduled(?:\s+duty\s+end)?:\s*[^)]*\)/gi, '');
+  return text.trim();
+}
+
+/**
+ * Resolves attendance display status into clear check-in / check-out states.
+ */
+export function resolveAttendanceCheckStatus(record: {
+  checkIn?: string | null;
+  checkOut?: string | null;
+  status?: string | null;
+}): 'Checked In' | 'Checked Out' | 'Absent' {
+  const cleanOut = String(record.checkOut ?? '').trim();
+  if (cleanOut && cleanOut !== '—' && cleanOut !== '-') {
+    return 'Checked Out';
+  }
+  const cleanIn = String(record.checkIn ?? '').trim();
+  if (cleanIn && cleanIn !== '—' && cleanIn !== '-') {
+    return 'Checked In';
+  }
+  return 'Absent';
+}

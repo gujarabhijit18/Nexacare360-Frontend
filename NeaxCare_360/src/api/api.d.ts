@@ -2074,6 +2074,7 @@ export declare const listLabOrdersApi: (params?: {
   status?: string;
   patient_id?: number;
   doctor_id?: number;
+  department_id?: number;
   priority?: string;
 }) => Promise<ApiResponse<{
   items: LabOrder[];

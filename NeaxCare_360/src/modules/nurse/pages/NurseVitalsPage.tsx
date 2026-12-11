@@ -1293,7 +1293,6 @@ export function NurseVitalsPage() {
           <StatCard
             title={nt.vitals.totalInpatients}
             value={loadingPatients ? '...' : kpiPatients.length}
-            hint={nt.vitals.totalInpatientsHint}
             icon={Users}
             color="blue"
             className="transition-all duration-200 h-full"
@@ -1303,7 +1302,6 @@ export function NurseVitalsPage() {
           <StatCard
             title={nt.vitals.assignedToYou}
             value={loadingPatients ? '...' : kpiPatients.filter(p => p.isAssigned).length}
-            hint={nt.vitals.assignedToYouHint}
             icon={CheckCircle2}
             color="emerald"
             className="transition-all duration-200 h-full"
@@ -1418,8 +1416,6 @@ export function NurseVitalsPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-neutral-500 dark:text-slate-400">{nt.common.filter}</span>
-
               {/* Vital Status Filter */}
               <select
                 value={vitalStatusFilter}

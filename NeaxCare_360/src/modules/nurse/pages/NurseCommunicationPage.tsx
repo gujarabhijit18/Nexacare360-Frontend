@@ -1424,22 +1424,6 @@ export function NurseCommunicationPage() {
     return '';
   }, [selectedEmergencyAppointment, resolvedSelectedAppointmentNumericId, appointmentsByIdMap, doctorsMap]);
 
-  const bannerDoctorName = useMemo(() => {
-    if (targetDoctorName) return targetDoctorName;
-    const patDoc = formatDoctorNameClean(emergencyTabPatient?.doctor);
-    return patDoc || 'Not Assigned';
-  }, [targetDoctorName, emergencyTabPatient?.doctor]);
-
-  const targetAppointmentId = useMemo(() => {
-    if (resolvedSelectedAppointmentNumericId) {
-      return `#${resolvedSelectedAppointmentNumericId}`;
-    }
-    if (selectedEmergencyAppointment?.appointment_number) {
-      return `#${selectedEmergencyAppointment.appointment_number}`;
-    }
-    return '—';
-  }, [resolvedSelectedAppointmentNumericId, selectedEmergencyAppointment]);
-
   // 4a. View single Patient Record Update via List Patient Updates API
   const handleViewPatientUpdate = async (updateItem: PatientUpdate) => {
     const reqId = ++viewUpdateReqIdRef.current;
@@ -2200,39 +2184,6 @@ export function NurseCommunicationPage() {
         {/* TAB 1: PATIENT RECORD UPDATES (GET & POST /api/v1/nurse/patient-updates) */}
         {activeTab === 'patient-updates' && (
           <div className="space-y-5">
-            {/* Patient Record Updates Tab — Dedicated Select Patient Banner */}
-            <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 shadow-xs border border-cyan-200/80 dark:border-slate-800 bg-gradient-to-r from-cyan-50/70 via-blue-50/40 to-white dark:from-slate-900 dark:via-cyan-950/30 dark:to-slate-900">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="flex items-center gap-3.5">
-                  <div className="h-12 w-12 rounded-2xl bg-cyan-100 dark:bg-cyan-950/80 border border-cyan-300 dark:border-cyan-800 flex items-center justify-center text-cyan-700 dark:text-cyan-300 shadow-2xs shrink-0">
-                    <User size={24} />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-800 dark:text-cyan-300 bg-cyan-100/80 dark:bg-cyan-950/80 px-2 py-0.5 rounded-md border border-cyan-200 dark:border-cyan-800">
-                        {nt.communication.activePatient}
-                      </span>
-                      <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-cyan-600 text-white dark:bg-cyan-900/90 dark:text-cyan-200 shadow-2xs">
-                        ID: #{updateTabPatient?.dbId || updateTabPatientId || '—'}
-                      </span>
-                    </div>
-                    <h3 className="text-base sm:text-lg font-bold text-neutral-900 dark:text-white mt-0.5">
-                      {updateTabPatient?.name || nt.communication.selectPatient}
-                    </h3>
-                    <p className="text-xs text-neutral-600 dark:text-slate-300 font-medium mt-0.5 flex flex-wrap items-center gap-1.5">
-                      <span>{updateTabPatient?.room || nt.common.ward}</span>
-                      <span className="text-neutral-400 dark:text-slate-500">•</span>
-                      <span>
-                        <strong className="text-cyan-800 dark:text-cyan-300 font-semibold">
-                          {updateTabPatient?.doctor || nt.communication.channelPhysicians}
-                        </strong>
-                      </span>
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
             {/* Quick Physician Handoff & Record Update Bar */}
             <div className="bg-white dark:bg-slate-900 border border-neutral-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xs">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -2502,45 +2453,6 @@ export function NurseCommunicationPage() {
         {/* TAB 2: EMERGENCY ALERTS (GET /api/v1/nurse/emergency-alerts, GET /api/v1/nurse/emergency-alerts/{alert_id}, PUT /api/v1/nurse/emergency-alerts/{alert_id}, POST /api/v1/nurse/emergency-alert) */}
         {activeTab === 'emergency-alerts' && (
           <div className="space-y-6">
-            {/* Emergency Alerts Tab — Dedicated Select Patient Banner */}
-            <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 shadow-xs border border-rose-200/80 dark:border-rose-900/50 bg-gradient-to-r from-rose-50/70 via-red-50/30 to-white dark:from-slate-900 dark:via-rose-950/25 dark:to-slate-900">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="flex items-center gap-3.5">
-                  <div className="h-12 w-12 rounded-2xl bg-rose-100 dark:bg-rose-950/80 border border-rose-300 dark:border-rose-800 flex items-center justify-center text-rose-700 dark:text-rose-300 shadow-2xs shrink-0">
-                    <ShieldAlert size={24} />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-rose-800 dark:text-rose-300 bg-rose-100/80 dark:bg-rose-950/80 px-2 py-0.5 rounded-md border border-rose-200 dark:border-rose-800">
-                        Emergency Patient
-                      </span>
-                      <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-600 text-white dark:bg-rose-900/90 dark:text-rose-200 shadow-2xs">
-                        ID: #{emergencyTabPatient?.dbId || emergencyTabPatientId || '—'}
-                      </span>
-                    </div>
-                    <h3 className="text-base sm:text-lg font-bold text-neutral-900 dark:text-white mt-0.5">
-                      {emergencyTabPatient?.name || 'Select Inpatient'}
-                    </h3>
-                    <p className="text-xs text-neutral-600 dark:text-slate-300 font-medium mt-0.5 flex flex-wrap items-center gap-1.5">
-                      <span>{emergencyTabPatient?.room || 'Inpatient Ward'}</span>
-                      <span className="text-neutral-400 dark:text-slate-500">•</span>
-                      <span>
-                        Attending:{' '}
-                        <strong className="text-rose-700 dark:text-rose-300 font-semibold">{bannerDoctorName}</strong>
-                      </span>
-                      <span className="text-neutral-400 dark:text-slate-500">•</span>
-                      <span>
-                        Appt ID:{' '}
-                        <strong className="font-mono text-cyan-700 dark:text-cyan-300 bg-cyan-100/70 dark:bg-cyan-950/70 px-1.5 py-0.5 rounded border border-cyan-200 dark:border-cyan-800 font-bold">
-                          {targetAppointmentId}
-                        </strong>
-                      </span>
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
             {/* Emergency Alerts Table Card */}
             <div className="bg-white dark:bg-slate-900 border border-neutral-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-neutral-100 dark:border-slate-800">
