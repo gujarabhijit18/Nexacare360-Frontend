@@ -1151,7 +1151,11 @@ export const AppointmentsPage: React.FC = () => {
 
       const mapScheduledAppointments = (items: any[], lookups: ReturnType<typeof buildAppointmentNameLookups>) =>
         items
-          .filter(isScheduledApiAppointment)
+          .filter((item: any) =>
+            !isCancelledApiAppointment(item) &&
+            !isCompletedApiAppointment(item) &&
+            !isCheckedOutApiAppointment(item)
+          )
           .map((item: any) => mapApiAppointmentToFrontend(item, lookups, { preserveScheduledStatus: true }))
           .sort((a, b) => {
             const byDate = b.date.localeCompare(a.date);
@@ -1171,7 +1175,7 @@ export const AppointmentsPage: React.FC = () => {
         payload: Record<string, any>,
         options?: { pageSize?: number }
       ) => {
-        const fetchSize = options?.pageSize ?? 100;
+        const fetchSize = options?.pageSize ?? 500;
         const seenRowKeys = new Set<string>();
         const allItems: any[] = [];
         let lastData: any = null;
@@ -1197,16 +1201,28 @@ export const AppointmentsPage: React.FC = () => {
             allItems.push(item);
           }
 
-          reportedTotal = Number(
-            res.data.total ??
-            (payload.status ? undefined : res.data.total_appointments) ??
-            reportedTotal
-          );
+          const pageTotal = Number(res.data.total);
+          if (Number.isFinite(pageTotal) && pageTotal > 0) {
+            reportedTotal = pageTotal;
+          } else if (!payload.status) {
+            const allTotal = Number(res.data.total_appointments);
+            if (Number.isFinite(allTotal) && allTotal > 0) reportedTotal = allTotal;
+          }
+
+          const reportedPages = Number(res.data.pages);
+          const serverSize = Number(res.data.size) || batch.length;
 
           if (batch.length === 0) break;
           if (allItems.length === uniqueBefore) break;
-          if (batch.length < fetchSize) break;
+          if (Number.isFinite(reportedPages) && reportedPages > 0 && currentPage >= reportedPages) break;
           if (reportedTotal > 0 && allItems.length >= reportedTotal) break;
+          if (
+            !(Number.isFinite(reportedPages) && reportedPages > 0) &&
+            !(reportedTotal > 0) &&
+            batch.length < (serverSize || fetchSize)
+          ) {
+            break;
+          }
 
           currentPage += 1;
         }
@@ -1239,11 +1255,7 @@ export const AppointmentsPage: React.FC = () => {
 
         syncDashboardCounts(meta);
         const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
-        const scheduledRaw = mergedRaw.filter(isScheduledApiAppointment);
-        let scheduledItems = mapScheduledAppointments(
-          scheduledRaw.length > 0 ? scheduledRaw : mergedRaw,
-          lookups
-        );
+        let scheduledItems = mapScheduledAppointments(mergedRaw, lookups);
 
         const mergeScheduledItems = (extraItems: Appointment[]) => {
           const seenIds = new Set(scheduledItems.map((a) => String(a.id)));
@@ -1341,7 +1353,7 @@ export const AppointmentsPage: React.FC = () => {
           completed: ['completed'],
           'checked-out': ['checked-out', 'checked_out', 'checkout'],
           admitted: ['admitted'],
-          waiting: ['waiting', 'queued', 'in_queue', 'in-queue'],
+          waiting: ['waiting', 'queued', 'in_queue', 'in-queue', 'pending', 'scheduled'],
           cancelled: ['cancelled'],
           'checked-in': ['checked-in', 'checked_in', 'checkin'],
           'in-progress': ['in_progress', 'in-progress'],
@@ -1390,14 +1402,22 @@ export const AppointmentsPage: React.FC = () => {
             const result = await fetchAllAppointmentItems({ ...payload, status });
             if (result.success) success = true;
             if (result.meta) meta = result.meta;
-            addItems(result.items, metricCardFilter === 'waiting');
+            addItems(
+              result.items,
+              metricCardFilter === 'scheduled' ||
+                (metricCardFilter === 'waiting' &&
+                  (status === 'waiting' || status === 'queued' || status === 'in_queue' || status === 'in-queue'))
+            );
           }
           // Waiting/checked-out can live on queue_status while appointment_status stays pending.
           if (metricCardFilter === 'waiting' || metricCardFilter === 'checked-out') {
             const live = await fetchAllAppointmentItems(payload);
             if (live.success) success = true;
-            if (live.meta && !meta) meta = live.meta;
-            addItems(live.items.filter((item) => matchesRawMetricStatus(item, metricCardFilter)));
+            if (live.meta) meta = live.meta || meta;
+            addItems(
+              live.items.filter((item) => matchesRawMetricStatus(item, metricCardFilter)),
+              metricCardFilter === 'waiting'
+            );
           }
         }
 
@@ -1409,6 +1429,29 @@ export const AppointmentsPage: React.FC = () => {
             if (trustedApiRowKeys.has(rowKey)) return true;
             return matchesRawMetricStatus(item, metricCardFilter);
           });
+          if (metricCardFilter === 'waiting') {
+            const targetWaiting = Number(meta?.waiting);
+            if (Number.isFinite(targetWaiting) && targetWaiting > matchedItems.length) {
+              const matchedKeys = new Set(matchedItems.map((item) => getAppointmentRowKey(item)));
+              for (const item of mergedItems) {
+                if (matchedItems.length >= targetWaiting) break;
+                const rowKey = getAppointmentRowKey(item);
+                if (matchedKeys.has(rowKey)) continue;
+                if (
+                  isCancelledApiAppointment(item) ||
+                  isCompletedApiAppointment(item) ||
+                  isCheckedOutApiAppointment(item) ||
+                  isCheckedInApiAppointment(item) ||
+                  isInProgressApiAppointment(item) ||
+                  isAdmittedApiAppointment(item)
+                ) {
+                  continue;
+                }
+                matchedKeys.add(rowKey);
+                matchedItems.push(item);
+              }
+            }
+          }
           const forcedStatus = metricForcedStatus[metricCardFilter];
           fetched = matchedItems.map((item: any) => {
             const mapped = mapApiAppointmentToFrontend(item, lookups, { preserveScheduledStatus: true });

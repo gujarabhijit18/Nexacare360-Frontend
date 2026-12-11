@@ -450,6 +450,7 @@
     },
     "actions": {
       "addPatient": "रुग्ण जोडा",
+      "scanPatient": "रुग्ण स्कॅन करा",
       "template": "टेम्पलेट",
       "bulkUpload": "बल्क अपलोड",
       "export": "निर्यात",
@@ -470,10 +471,17 @@
       "actions": "क्रिया",
       "toggleStatusTitle": "स्थिती बदलण्यासाठी क्लिक करा",
       "viewDetails": "तपशील पहा",
+      "viewBarcode": "बारकोड कार्ड पहा",
       "editRecord": "नोंद संपादित करा",
       "deleteRecord": "नोंद हटवा"
     },
     "loading": "रुग्णांची यादी लोड होत आहे...",
+    "barcode": {
+      "cardTitle": "रुग्ण बारकोड कार्ड",
+      "createdTitle": "रुग्ण यशस्वीरित्या नोंदणी झाली",
+      "createdDescription": "या रुग्ण आयडीवरून युनिक Code 128 बारकोड आणि QR कोड तयार झाला आहे. ओळखपत्र प्रिंट किंवा डाउनलोड करा.",
+      "scanTitle": "रुग्ण बारकोड स्कॅन करा"
+    },
     "export": {
       "title": "रुग्ण निर्यात करा",
       "format": "स्वरूप",
@@ -493,6 +501,7 @@
       "back": "मागे",
       "edit": "संपादित करा",
       "delete": "हटवा",
+      "viewBarcode": "बारकोड कार्ड पहा",
       "sections": {
         "personalInfo": "वैयक्तिक माहिती",
         "contact": "संपर्क",
@@ -976,7 +985,7 @@
       "netTotalLabel": "निव्वळ रक्कम:",
       "balanceAmountLabel": "शिल्लक रक्कम:",
       "gatePassTitle": "गेट पास",
-      "gatePassNoLabel": "गेट पास #:",
+      "gatePassNoLabel": "गेट पास:",
       "patientCardLabel": "रुग्ण:",
       "wardLabel": "वॉर्ड:",
       "bedCardLabel": "बेड:",

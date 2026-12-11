@@ -135,6 +135,9 @@ export interface Patient {
   status: PatientStatus | string;
   bed_allocation?: PatientBedAllocation | string | null;
   condition_status?: string | null;
+  patient_status?: string | null;
+  assignment_status?: string | null;
+  assignment_notes?: string | null;
   guardian_patient_id?: number | null;
   relationship_to_guardian?: string | null;
   bed_history?: PatientBedHistoryItem[];
@@ -2071,6 +2074,7 @@ export declare const listLabOrdersApi: (params?: {
   status?: string;
   patient_id?: number;
   doctor_id?: number;
+  department_id?: number;
   priority?: string;
 }) => Promise<ApiResponse<{
   items: LabOrder[];
@@ -2560,6 +2564,11 @@ export declare const listNursePatientLabTestsApi: (
   params?: Record<string, any>
 ) => Promise<ApiResponse<any>>;
 
+export declare const getNursePatientProfileApi: (
+  nurseId: number | string,
+  patientId: number | string
+) => Promise<ApiResponse<Patient>>;
+
 export interface ApiNurseTask {
   id: number;
   title: string;
@@ -2696,6 +2705,7 @@ export interface NurseAttendanceResponse {
   attendance_date: string;
   check_in_time: string | null;
   check_out_time: string | null;
+  total_work_hours?: string | null;
   status: string;
   notes: string | null;
   created_at: string;
@@ -3645,6 +3655,16 @@ export declare const exportVendorsApi: (
 export declare const downloadMedicalRecordReportApi: (
   id: number | string
 ) => Promise<Blob>;
+
+export interface MedicalRecordViewResult {
+  blob: Blob | null;
+  filename: string | null;
+  url: string | null;
+}
+
+export declare const viewMedicalRecordReportApi: (
+  recordId: number | string
+) => Promise<MedicalRecordViewResult>;
 
 export declare const downloadLabReportApi: (
   id: number | string

@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Search, X, Edit2, Trash2, Pill, ClipboardList, Send, Loader2, Download } from 'lucide-react';
+import { Plus, Search, X, Edit2, Trash2, Pill, ClipboardList, Send, Loader2, Download, Check, ChevronDown } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import {
@@ -197,6 +197,111 @@ const FREQUENCY_OPTIONS = [
 const isValidFrequencyFormat = (val: string) =>
   /^\d+-\d+-\d+(-\d+)?$/.test(val.trim());
 
+const TIME_OF_DAY_OPTIONS = ['Morning', 'Afternoon', 'Evening', 'Night'] as const;
+
+const parseTimeOfDayList = (raw?: string): string[] => {
+  if (!raw) return [];
+  const tokens = raw
+    .split(/[,&]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const canonical: string[] = [];
+  for (const opt of TIME_OF_DAY_OPTIONS) {
+    if (tokens.some((t) => t.toLowerCase() === opt.toLowerCase())) {
+      canonical.push(opt);
+    }
+  }
+  for (const t of tokens) {
+    if (!canonical.some((c) => c.toLowerCase() === t.toLowerCase())) {
+      canonical.push(t);
+    }
+  }
+  return canonical;
+};
+
+function TimeOfDayMultiSelect({
+  value,
+  onChange,
+  compact = false,
+}: {
+  value: string;
+  onChange: (val: string) => void;
+  compact?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const selected = useMemo(() => parseTimeOfDayList(value), [value]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [open]);
+
+  const toggleOption = (opt: string) => {
+    const exists = selected.some((s) => s.toLowerCase() === opt.toLowerCase());
+    const nextRaw = exists
+      ? selected.filter((s) => s.toLowerCase() !== opt.toLowerCase())
+      : [...selected, opt];
+    const ordered = [
+      ...TIME_OF_DAY_OPTIONS.filter((o) => nextRaw.some((r) => r.toLowerCase() === o.toLowerCase())),
+      ...nextRaw.filter((r) => !TIME_OF_DAY_OPTIONS.some((o) => o.toLowerCase() === r.toLowerCase())),
+    ];
+    onChange(ordered.join(', '));
+  };
+
+  return (
+    <div ref={containerRef} className="relative w-full">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        className={`w-full ${compact ? 'h-9 bg-white' : 'h-10 bg-neutral-50'} dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-xl px-3 text-xs flex items-center justify-between gap-2 text-left focus:outline-none focus:ring-2 focus:ring-cyan-500/20 cursor-pointer`}
+      >
+        <span className={`truncate ${selected.length > 0 ? 'text-neutral-800 dark:text-white font-medium' : 'text-neutral-400 dark:text-neutral-500'}`}>
+          {selected.length > 0 ? selected.join(', ') : 'Select Time of Day'}
+        </span>
+        <ChevronDown size={14} className={`shrink-0 text-neutral-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-50 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] shadow-lg p-1.5 space-y-0.5">
+          {TIME_OF_DAY_OPTIONS.map((opt) => {
+            const isChecked = selected.some((s) => s.toLowerCase() === opt.toLowerCase());
+            return (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => toggleOption(opt)}
+                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
+                  isChecked
+                    ? 'bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 font-semibold'
+                    : 'text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-white/5'
+                }`}
+              >
+                <span>{opt}</span>
+                <span
+                  className={`h-4 w-4 rounded border flex items-center justify-center ${
+                    isChecked
+                      ? 'bg-cyan-600 border-cyan-600 text-white'
+                      : 'border-neutral-300 dark:border-white/20'
+                  }`}
+                >
+                  {isChecked && <Check size={11} strokeWidth={3} />}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface MedicineAvailabilityInfo {
   statusLabel: 'Expired' | 'Out of Stock' | 'Low Stock' | null;
   severity: 'danger' | 'warning' | null;
@@ -383,6 +488,10 @@ export function PrescriptionManagementPage() {
   const [medicinesList, setMedicinesList] = useState<any[]>([]);
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [loading, setLoading] = useState(false);
+  const rawPrescriptionsRef = useRef<any[]>([]);
+  useEffect(() => {
+    rawPrescriptionsRef.current = rawPrescriptions;
+  }, [rawPrescriptions]);
   const [submitting, setSubmitting] = useState(false);
 
   // Pagination state
@@ -647,7 +756,7 @@ export function PrescriptionManagementPage() {
         ''
       ).toLowerCase().replace(/^patient\s*#/i, '').trim();
 
-      if (patName) {
+      if (patName && !patId) {
         completedPatientNames.add(patName);
       }
 
@@ -736,7 +845,7 @@ export function PrescriptionManagementPage() {
         return;
       }
       try {
-        const params: any = { patient_id: Number(selectedPatientId), page: 1, size: 1000 };
+        const params: any = { patient_id: Number(selectedPatientId), page: 1, size: 100 };
         if (currentUser?.role === 'doctor' && loggedInDoctorId) {
           params.doctor_id = Number(loggedInDoctorId);
         }
@@ -780,9 +889,9 @@ export function PrescriptionManagementPage() {
         ? `${selectedPatObj.first_name || ''} ${selectedPatObj.last_name || ''}`.trim().toLowerCase() || (selectedPatObj.name || '').toLowerCase()
         : '';
 
-      const isPatientMatch =
-        (patId && patId === selectedId) ||
-        (selectedPatName && patName && (patName.includes(selectedPatName) || selectedPatName.includes(patName)));
+      const isPatientMatch = patId
+        ? patId === selectedId
+        : Boolean(selectedPatName && patName && (patName.includes(selectedPatName) || selectedPatName.includes(patName)));
 
       if (!isPatientMatch) return false;
 
@@ -939,6 +1048,54 @@ export function PrescriptionManagementPage() {
     return combined;
   }, []);
 
+  const fetchAllAppointments = useCallback(async () => {
+    const extractItems = (res: any) => {
+      const data = res?.data ?? res;
+      const items = Array.isArray(data) ? data : (data?.items || data?.data || data?.appointments || []);
+      return { data, items: Array.isArray(items) ? items : [] };
+    };
+
+    let pageSize = 100;
+    let firstRes: any;
+    try {
+      firstRes = await listAppointmentsApi({ page: 1, size: pageSize });
+    } catch {
+      pageSize = 20;
+      firstRes = await listAppointmentsApi({ page: 1, size: pageSize });
+    }
+
+    const { data, items: firstItems } = extractItems(firstRes);
+    const serverSize = Number(data?.size ?? firstRes?.size ?? pageSize) || pageSize;
+    const totalCount = Number(data?.total ?? firstRes?.total ?? firstItems.length);
+    const totalPages = Math.min(
+      50,
+      Math.max(
+        Number(data?.pages ?? data?.total_pages ?? firstRes?.pages ?? 1),
+        serverSize > 0 ? Math.ceil(totalCount / serverSize) : 1
+      )
+    );
+
+    if (totalPages <= 1) return firstItems;
+
+    const restPages = await Promise.all(
+      Array.from({ length: totalPages - 1 }, (_, i) => i + 2).map((p) =>
+        listAppointmentsApi({ page: p, size: serverSize })
+          .then((r) => extractItems(r).items)
+          .catch(() => [])
+      )
+    );
+
+    const seen = new Set<string>();
+    const combined: any[] = [];
+    for (const item of [firstItems, ...restPages].flat()) {
+      const key = String(item?.id ?? item?.appointment_id ?? '');
+      if (key && seen.has(key)) continue;
+      if (key) seen.add(key);
+      combined.push(item);
+    }
+    return combined;
+  }, []);
+
   // Load selector options on mount / when loggedInDoctorId changes
   const loadSelectorOptions = useCallback(async () => {
     setLoadingOptions(true);
@@ -957,16 +1114,10 @@ export function PrescriptionManagementPage() {
         return;
       }
 
-      const appointmentParams: any = { page: 1, size: 1000 };
-
-      if (currentUser?.role === 'doctor' && loggedInDoctorId) {
-        appointmentParams.doctor_id = Number(loggedInDoctorId);
-      }
-
       const [patientsRes, doctorsRes, appointmentsRes, medicinesRes] = await Promise.allSettled([
         fetchAllPatients(),
-        listDoctorsApi({ page: 1, size: 1000 }),
-        listAppointmentsApi(appointmentParams),
+        listDoctorsApi({ page: 1, size: 100 }),
+        fetchAllAppointments(),
         fetchAllMedicines()
       ]);
 
@@ -990,27 +1141,9 @@ export function PrescriptionManagementPage() {
 
       let apptItems: any[] = [];
       if (appointmentsRes.status === 'fulfilled') {
-        const raw: any = appointmentsRes.value;
-        const data = raw?.data ?? raw;
-        apptItems = Array.isArray(data) ? data : (data?.items || data?.data || data?.appointments || []);
+        apptItems = Array.isArray(appointmentsRes.value) ? appointmentsRes.value : [];
       }
 
-      // Merge all appointments to ensure completed appointments are available
-      try {
-        const fallbackApptRes = await listAppointmentsApi({ page: 1, size: 1000 });
-        const raw: any = fallbackApptRes?.data ?? fallbackApptRes;
-        const fallbackItems = Array.isArray(raw) ? raw : (raw?.items || raw?.data || raw?.appointments || []);
-        if (fallbackItems.length > 0) {
-          const existingIds = new Set(apptItems.map((a: any) => String(a.id)));
-          fallbackItems.forEach((item: any) => {
-            if (!existingIds.has(String(item.id))) {
-              apptItems.push(item);
-            }
-          });
-        }
-      } catch (e) {
-        // ignore fallback error
-      }
       if (apptItems.length > 0) {
         setAppointmentsList(apptItems);
         void saveOfflineAppointments(apptItems);
@@ -1033,7 +1166,7 @@ export function PrescriptionManagementPage() {
     } finally {
       setLoadingOptions(false);
     }
-  }, [currentUser, loggedInDoctorId]);
+  }, [fetchAllPatients, fetchAllAppointments]);
 
   useEffect(() => {
     loadSelectorOptions();
@@ -1086,7 +1219,10 @@ export function PrescriptionManagementPage() {
   }, []);
 
   const fetchPrescriptions = useCallback(async () => {
-    setLoading(true);
+    const hasInitialData = rawPrescriptionsRef.current.length > 0;
+    if (!hasInitialData) {
+      setLoading(true);
+    }
     try {
       if (isBrowserOffline()) {
         const cached = await readOfflinePrescriptions();
@@ -1165,6 +1301,36 @@ export function PrescriptionManagementPage() {
       setLoading(false);
     }
   }, [filterStatus, currentUser, loggedInDoctorId, mergeWithOfflineQueue]);
+
+  // Hydrate immediately from IndexedDB cache on mount for instant first paint
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      readOfflinePrescriptions(),
+      readOfflinePatients(),
+      readOfflineDoctors(),
+      readOfflineAppointments(),
+      readOfflineMedicines(),
+    ])
+      .then(async ([cachedPresc, cachedPatients, cachedDoctors, cachedAppts, cachedMeds]) => {
+        if (cancelled) return;
+        if (cachedPatients.length > 0) setPatientsList((prev) => (prev.length === 0 ? cachedPatients : prev));
+        if (cachedDoctors.length > 0) setDoctorsList((prev) => (prev.length === 0 ? cachedDoctors : prev));
+        if (cachedAppts.length > 0) setAppointmentsList((prev) => (prev.length === 0 ? cachedAppts : prev));
+        if (cachedMeds.length > 0) setMedicinesList((prev) => (prev.length === 0 ? cachedMeds : prev));
+        if (cachedPresc.length > 0 && rawPrescriptionsRef.current.length === 0) {
+          const merged = await mergeWithOfflineQueue(cachedPresc);
+          if (!cancelled && rawPrescriptionsRef.current.length === 0) {
+            setRawPrescriptions(merged);
+            setLoading(false);
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [mergeWithOfflineQueue]);
 
   useEffect(() => {
     fetchPrescriptions();
@@ -1796,8 +1962,12 @@ export function PrescriptionManagementPage() {
       const parsedHospitalId = rawHospitalId ? parseInt(String(rawHospitalId), 10) : NaN;
       const hospitalId = Number.isInteger(parsedHospitalId) && parsedHospitalId > 0 ? parsedHospitalId : undefined;
 
+      const matchedAppt = filteredAppointments.find((a: any) => String(a.id) === String(selectedAppointmentId));
+      const apptPatientId = Number(matchedAppt?.patient_id || matchedAppt?.patientId || matchedAppt?.patient?.id || 0);
+      const resolvedPatientId = apptPatientId > 0 ? apptPatientId : parseInt(selectedPatientId, 10);
+
       const payload: any = {
-        patient_id: parseInt(selectedPatientId, 10),
+        patient_id: resolvedPatientId,
         doctor_id: parseInt(selectedDoctorId, 10),
         appointment_id: parseInt(selectedAppointmentId, 10),
         start_date: startDate,
@@ -2161,7 +2331,7 @@ export function PrescriptionManagementPage() {
             await loadSelectorOptions();
             await fetchPrescriptions();
           }}
-          loading={loading || loadingOptions}
+          loading={loading}
         />
       </div>
 
@@ -2750,19 +2920,7 @@ export function PrescriptionManagementPage() {
                           <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                             Time of Day
                           </label>
-                          <select
-                            value={timeOfDay}
-                            onChange={(e) => setTimeOfDay(e.target.value)}
-                            className="w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white"
-                          >
-                            <option value="">Select Time of Day</option>
-                            <option value="Morning">Morning</option>
-                            <option value="Afternoon">Afternoon</option>
-                            <option value="Evening">Evening</option>
-                            <option value="Night">Night</option>
-                            <option value="Morning & Night">Morning &amp; Night</option>
-                            <option value="Morning, Afternoon & Night">Morning, Afternoon &amp; Night</option>
-                          </select>
+                          <TimeOfDayMultiSelect value={timeOfDay} onChange={setTimeOfDay} />
                         </div>
                       </div>
 
@@ -3068,24 +3226,11 @@ export function PrescriptionManagementPage() {
                             <label className="font-semibold text-neutral-500 dark:text-neutral-400 text-[11px] block mb-1">
                               Time of Day
                             </label>
-                            {(() => {
-                              const timeOptions = ['Morning', 'Afternoon', 'Evening', 'Night', 'Morning & Night', 'Morning, Afternoon & Night'];
-                              const curTime = (med.time_of_day || '').trim();
-                              const hasCustomTime = Boolean(curTime) && !timeOptions.some(opt => opt.toLowerCase() === curTime.toLowerCase());
-                              return (
-                                <select
-                                  value={med.time_of_day || ''}
-                                  onChange={(e) => handleEditMedicineChange(idx, 'time_of_day', e.target.value)}
-                                  className="w-full h-9 rounded-xl bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white"
-                                >
-                                  <option value="">Select Time of Day</option>
-                                  {hasCustomTime && <option value={med.time_of_day}>{med.time_of_day}</option>}
-                                  {timeOptions.map((opt) => (
-                                    <option key={opt} value={opt}>{opt}</option>
-                                  ))}
-                                </select>
-                              );
-                            })()}
+                            <TimeOfDayMultiSelect
+                              value={med.time_of_day || ''}
+                              onChange={(val) => handleEditMedicineChange(idx, 'time_of_day', val)}
+                              compact
+                            />
                           </div>
                         </div>
 

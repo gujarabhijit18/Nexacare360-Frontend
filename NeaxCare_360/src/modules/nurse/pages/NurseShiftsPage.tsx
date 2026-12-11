@@ -7,7 +7,6 @@ import {
   RefreshCw,
   AlertCircle,
   CheckCircle2,
-  CalendarDays,
   Sparkles,
   UserCheck,
   LogIn,
@@ -17,7 +16,6 @@ import {
   CalendarRange,
   Clock3,
   Briefcase,
-  AlertTriangle,
   Eye,
   Pencil,
   Trash2,
@@ -85,8 +83,17 @@ import {
 
 import { useNurseTranslation } from '../i18n';
 import {
+  canCheckInForToday,
+  canCheckOutAttendanceRecord,
+  classifyAttendanceRecordDate,
+  cleanAttendanceNotes,
+  computeDailyTotalWorkHours,
   computeWorkHoursSummary,
-  evaluateAttendanceTimingFlags,
+  evaluateAutoCheckOut,
+  formatMinutesToClock12h,
+  normalizeIsoDateString,
+  parseWorkHoursDurationToMinutes,
+  resolveAttendanceCheckStatus,
 } from '../services/nurseAttendanceRules';
 
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
@@ -151,11 +158,19 @@ export function parseTimeToMinutes(t?: string | null): number | null {
 
 export function AttendanceStatusBadge({ status }: { status?: string }) {
   const s = String(status || '').toLowerCase().trim();
-  if (s === 'present' || s === 'on time' || s === 'completed') {
+  if (s === 'checked out' || s === 'present' || s === 'on time' || s === 'completed') {
     return (
       <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-        {status || 'Present'}
+        {status || 'Checked Out'}
+      </span>
+    );
+  }
+  if (s === 'checked in') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/30">
+        <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+        Checked In
       </span>
     );
   }
@@ -367,10 +382,43 @@ interface AttendanceRecordItem {
   date: string;
   checkIn: string;
   checkOut?: string;
+  totalWorkHours?: string | null;
   status: string;
   notes?: string | null;
   nurseId?: number | string;
   source?: string;
+}
+
+function formatAttendanceTimeString(timeStr?: string | null): string | undefined {
+  if (!timeStr) return undefined;
+  const parts = String(timeStr).trim().split(':');
+  if (parts.length >= 2) {
+    const hours = parseInt(parts[0], 10);
+    const minutes = parts[1];
+    if (!isNaN(hours)) {
+      const ampm = hours >= 12 ? 'PM' : 'AM';
+      const formattedHours = hours % 12 === 0 ? 12 : hours % 12;
+      return `${String(formattedHours).padStart(2, '0')}:${minutes} ${ampm}`;
+    }
+  }
+  return timeStr;
+}
+
+function mapAttendanceItemsToRecords(
+  attendanceItems: any[],
+  fallbackNurseId: number
+): AttendanceRecordItem[] {
+  return attendanceItems.map((a, idx) => ({
+    id: String(a.id ?? idx + 1),
+    date: a.attendance_date || (a.created_at ? String(a.created_at).split('T')[0] : '—'),
+    checkIn: formatAttendanceTimeString(a.check_in_time) || '—',
+    checkOut: formatAttendanceTimeString(a.check_out_time),
+    totalWorkHours: a.total_work_hours ?? null,
+    status: String(a.status || 'Present'),
+    notes: a.notes || null,
+    nurseId: a.nurse_id || fallbackNurseId,
+    source: 'API Synced',
+  }));
 }
 
 function formatSlotDuration(slot: StaffScheduleSlot): string {
@@ -462,15 +510,13 @@ const LiveClockTimestamp = React.memo(function LiveClockTimestamp() {
 });
 
 const LiveWorkHoursCard = React.memo(function LiveWorkHoursCard({
-  checkIn,
-  checkOut,
+  todayRecords,
   isCheckedIn,
   isCompletedToday,
   loading,
   nt,
 }: {
-  checkIn?: string;
-  checkOut?: string;
+  todayRecords: AttendanceRecordItem[];
   isCheckedIn: boolean;
   isCompletedToday: boolean;
   loading: boolean;
@@ -493,13 +539,17 @@ const LiveWorkHoursCard = React.memo(function LiveWorkHoursCard({
   }, [isCheckedIn]);
 
   const workHours = useMemo(
+    () => computeDailyTotalWorkHours(todayRecords, clockNowMinutes),
+    [todayRecords, clockNowMinutes]
+  );
+
+  const hasPositiveBackendHours = useMemo(
     () =>
-      computeWorkHoursSummary({
-        checkIn,
-        checkOut,
-        nowMinutes: clockNowMinutes,
+      todayRecords.some((r) => {
+        const parsed = parseWorkHoursDurationToMinutes(r.totalWorkHours);
+        return parsed !== null && parsed > 0;
       }),
-    [checkIn, checkOut, clockNowMinutes]
+    [todayRecords]
   );
 
   return (
@@ -524,9 +574,15 @@ const LiveWorkHoursCard = React.memo(function LiveWorkHoursCard({
           {loading
             ? nt.common.loading
             : isCheckedIn
-            ? 'Running elapsed work duration'
+            ? workHours.sessionCount > 1
+              ? `Running elapsed work duration (${workHours.sessionCount} sessions)`
+              : hasPositiveBackendHours
+              ? 'Synced live with attendance API'
+              : 'Running elapsed work duration'
             : isCompletedToday
-            ? 'Total duration recorded today'
+            ? workHours.hasBackendSync
+              ? `Total duration synced from attendance API${workHours.sessionCount > 1 ? ` (${workHours.sessionCount} sessions)` : ''}`
+              : 'Total duration recorded today'
             : 'Starts automatically on check-in'}
         </p>
       </div>
@@ -638,6 +694,9 @@ export function NurseShiftsPage() {
 
   // Monotonic sequence guard to prevent stale overwrites across refetches or account switches
   const fetchSeqRef = useRef<number>(0);
+  const attendanceRefreshSeqRef = useRef<number>(0);
+  const autoCheckOutTriggeredKeyRef = useRef<string | null>(null);
+  const autoCheckOutInFlightRef = useRef<boolean>(false);
   const staffLookupAttemptedRef = useRef<boolean>(false);
   // Scoped cache to store the verified nurseId and staffId so lookup runs cleanly per user
   const resolvedDbIdsRef = useRef<{
@@ -1208,38 +1267,13 @@ export function NurseShiftsPage() {
       }
 
       // 6. Attendance Records (GET /api/v1/nurses/{nurse_id}/attendance) — preserve prior rows on failure
-      const formatTimeString = (timeStr?: string | null) => {
-        if (!timeStr) return undefined;
-        const parts = String(timeStr).trim().split(':');
-        if (parts.length >= 2) {
-          const hours = parseInt(parts[0], 10);
-          const minutes = parts[1];
-          if (!isNaN(hours)) {
-            const ampm = hours >= 12 ? 'PM' : 'AM';
-            const formattedHours = hours % 12 === 0 ? 12 : hours % 12;
-            return `${String(formattedHours).padStart(2, '0')}:${minutes} ${ampm}`;
-          }
-        }
-        return timeStr;
-      };
-
       if (effectiveAttendanceResult.status === 'fulfilled') {
         if (effectiveAttendanceResult.value) {
           const attendanceItems: any[] = Array.isArray(effectiveAttendanceResult.value)
             ? effectiveAttendanceResult.value
             : extractPaginatedListAndPages(effectiveAttendanceResult.value).items;
 
-          const mappedAttendance: AttendanceRecordItem[] = attendanceItems.map((a, idx) => ({
-            id: String(a.id ?? idx + 1),
-            date: a.attendance_date || (a.created_at ? String(a.created_at).split('T')[0] : '—'),
-            checkIn: formatTimeString(a.check_in_time) || '—',
-            checkOut: formatTimeString(a.check_out_time),
-            status: String(a.status || 'Present'),
-            notes: a.notes || null,
-            nurseId: a.nurse_id || validNurseId,
-            source: 'API Synced',
-          }));
-          setAttendance(mappedAttendance);
+          setAttendance(mapAttendanceItemsToRecords(attendanceItems, validNurseId));
         } else {
           setAttendance([]);
         }
@@ -1284,6 +1318,8 @@ export function NurseShiftsPage() {
   useEffect(() => {
     const currentUserId = currentUser?.id ?? null;
     if (lastFetchedUserIdRef.current !== null && lastFetchedUserIdRef.current !== currentUserId) {
+      attendanceRefreshSeqRef.current++;
+      autoCheckOutTriggeredKeyRef.current = null;
       resolvedDbIdsRef.current = null;
       staffLookupAttemptedRef.current = false;
       hasLoadedHandoverDirectoryRef.current = false;
@@ -1304,11 +1340,59 @@ export function NurseShiftsPage() {
     void fetchShiftData();
   }, [currentUser?.id, fetchShiftData]);
 
-  // Determine current attendance state
-  const todayStr = formatLocalIsoDate();
-  const todayAttendance = attendance.find(a => a.date === todayStr);
-  const isCheckedIn = !!todayAttendance && !todayAttendance.checkOut;
-  const isCompletedToday = !!todayAttendance && !!todayAttendance.checkOut;
+  // Lightweight background attendance sync to pull fresh backend total_work_hours while checked in
+  const refreshAttendanceOnly = useCallback(async () => {
+    const targetNurseId =
+      resolvedDbIdsRef.current?.nurseId || resolvedNurseId || resolveValidEntityId(activeNurseId);
+    if (!targetNurseId || targetNurseId <= 0) return;
+
+    const seq = ++attendanceRefreshSeqRef.current;
+    try {
+      clearApiCache(`/nurses/${targetNurseId}/attendance`);
+      const attendanceRes = await fetchAllPaginatedApi((p) =>
+        listNurseAttendanceApi(targetNurseId, {
+          ...p,
+          sort_by: 'attendance_date',
+          sort_order: 'desc',
+        })
+      );
+      if (seq !== attendanceRefreshSeqRef.current) return;
+      const attendanceItems: any[] = Array.isArray(attendanceRes)
+        ? attendanceRes
+        : extractPaginatedListAndPages(attendanceRes).items;
+      setAttendance(mapAttendanceItemsToRecords(attendanceItems, targetNurseId));
+    } catch {
+      // Preserve prior attendance records if background poll fails
+    }
+  }, [resolvedNurseId, activeNurseId]);
+
+  // Determine current attendance state (keep todayStr live across midnight)
+  const [todayStr, setTodayStr] = useState<string>(() => formatLocalIsoDate());
+  useEffect(() => {
+    const syncDate = () => {
+      const current = formatLocalIsoDate();
+      setTodayStr((prev) => (prev === current ? prev : current));
+    };
+    const interval = window.setInterval(syncDate, 30000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  const todayAttendanceRecords = useMemo(
+    () => attendance.filter((a) => normalizeIsoDateString(a.date) === todayStr),
+    [attendance, todayStr]
+  );
+  const activeTodayAttendance = todayAttendanceRecords.find((a) => !a.checkOut);
+  const todayAttendance = activeTodayAttendance || todayAttendanceRecords[0];
+  const isCheckedIn = !!activeTodayAttendance;
+  const isCompletedToday = todayAttendanceRecords.length > 0 && !isCheckedIn;
+
+  useEffect(() => {
+    if (!isCheckedIn) return;
+    const interval = window.setInterval(() => {
+      void refreshAttendanceOnly();
+    }, 60000);
+    return () => window.clearInterval(interval);
+  }, [isCheckedIn, refreshAttendanceOnly]);
 
   // Helper to resolve duty schedule timing for today strictly from backend data
   const todayDutyTiming = useMemo(() => {
@@ -1380,129 +1464,87 @@ export function NurseShiftsPage() {
     [apiShifts, dutySchedule, todayDutyTiming.hasSchedule, todayDutyTiming.dutyStart, todayDutyTiming.dutyEnd]
   );
 
-  const todayTimingFlags = useMemo(
-    () =>
-      evaluateAttendanceTimingFlags({
-        checkIn: todayAttendance?.checkIn,
-        checkOut: todayAttendance?.checkOut,
-        dutyStart: todayDutyTiming.hasSchedule ? todayDutyTiming.dutyStart : null,
-        dutyEnd: todayDutyTiming.hasSchedule ? todayDutyTiming.dutyEnd : null,
-        status: todayAttendance?.status,
-        notes: todayAttendance?.notes,
-      }),
-    [
-      todayAttendance?.checkIn,
-      todayAttendance?.checkOut,
-      todayAttendance?.status,
-      todayAttendance?.notes,
-      todayDutyTiming.hasSchedule,
-      todayDutyTiming.dutyStart,
-      todayDutyTiming.dutyEnd,
-    ]
-  );
-
-  // Evaluate check-in against assigned duty schedule timing
+  // Build check-in timestamp and optional user notes
   const evaluateCheckIn = useCallback((customNotes?: string) => {
     const now = new Date();
-    const currentMinutes = now.getHours() * 60 + now.getMinutes();
     const timeNow = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
     const timeNow24 = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:00`;
-
-    let status: 'Present' | 'Late' = 'Present';
-    let diffMinutes = 0;
-    let timingNote = '';
-
-    if (todayDutyTiming.dutyStartMinutes !== null) {
-      diffMinutes = currentMinutes - todayDutyTiming.dutyStartMinutes;
-      // > 15 mins grace period is marked as Late
-      if (diffMinutes > 15) {
-        status = 'Late';
-        timingNote = `Late check-in by ${diffMinutes}m (Scheduled: ${todayDutyTiming.dutyStart})`;
-      } else if (diffMinutes < -10) {
-        timingNote = `Early arrival by ${Math.abs(diffMinutes)}m (Scheduled: ${todayDutyTiming.dutyStart})`;
-      } else {
-        timingNote = `On-time check-in (Scheduled: ${todayDutyTiming.dutyStart})`;
-      }
-    } else {
-      timingNote = `Check-in recorded at ${timeNow}`;
-    }
-
-    const fullNotes = customNotes?.trim()
-      ? `${customNotes.trim()} [${timingNote}]`
-      : timingNote;
+    const timingNote = `Check-in recorded at ${timeNow}`;
+    const fullNotes = customNotes?.trim() || '';
 
     return {
       timeNow,
       timeNow24,
-      status,
-      diffMinutes,
+      status: 'Present' as const,
+      diffMinutes: 0,
       timingNote,
       fullNotes,
     };
-  }, [todayDutyTiming]);
+  }, []);
 
-  // Evaluate check-out against assigned duty schedule timing
+  // Build check-out timestamp and optional user notes
   const evaluateCheckOut = useCallback((customNotes?: string) => {
     const now = new Date();
-    const currentMinutes = now.getHours() * 60 + now.getMinutes();
     const timeNow = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
     const timeNow24 = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:00`;
-
-    let status: 'Completed' | 'Early Departure' = 'Completed';
-    let diffMinutes = 0;
-    let timingNote = '';
-
-    if (todayDutyTiming.dutyEndMinutes !== null) {
-      diffMinutes = todayDutyTiming.dutyEndMinutes - currentMinutes;
-      // > 15 mins before scheduled shift end is marked as Early Departure
-      if (diffMinutes > 15) {
-        status = 'Early Departure';
-        timingNote = `Early departure by ${diffMinutes}m (Scheduled duty end: ${todayDutyTiming.dutyEnd})`;
-      } else {
-        status = 'Completed';
-        timingNote = `Shift completed on schedule (${todayDutyTiming.dutyEnd})`;
-      }
-    } else {
-      timingNote = `Duty shift concluded at ${timeNow}`;
-    }
-
-    const fullNotes = customNotes?.trim()
-      ? `${customNotes.trim()} [${timingNote}]`
-      : timingNote;
+    const timingNote = `Check-out recorded at ${timeNow}`;
+    const fullNotes = customNotes?.trim() || '';
 
     return {
       timeNow,
       timeNow24,
-      status,
-      diffMinutes,
+      status: 'Completed' as const,
+      diffMinutes: 0,
       timingNote,
       fullNotes,
     };
-  }, [todayDutyTiming]);
+  }, []);
 
   // Dedicated Check-Out Handler via API (POST /api/v1/nurses/{nurse_id}/attendance with action: 'check_out')
-  const handleCheckOut = async (customNotes?: string) => {
+  const handleCheckOut = async (
+    customNotes?: string,
+    options?: { isAuto?: boolean; autoNote?: string }
+  ) => {
     if (loading) return;
-    if (!isCheckedIn) {
-      toast.error('Check-out is only available after check-in.');
+
+    const liveToday = formatLocalIsoDate();
+    const liveActiveToday = attendance.find(
+      (a) => !a.checkOut && normalizeIsoDateString(a.date) === liveToday
+    );
+    const checkOutValidation = canCheckOutAttendanceRecord({
+      recordDate: liveActiveToday?.date,
+      checkOut: liveActiveToday?.checkOut,
+      todayIsoDate: liveToday,
+    });
+
+    if (!liveActiveToday || !checkOutValidation.allowed) {
+      if (!options?.isAuto) {
+        toast.error(
+          liveActiveToday
+            ? checkOutValidation.message
+            : "Check-out is only available for an active check-in on today's date."
+        );
+      }
       return;
     }
+
     setIsMarkingAttendance(true);
     const evalResult = evaluateCheckOut(customNotes);
+    const submissionNotes = options?.isAuto
+      ? options.autoNote || 'Auto Check-Out'
+      : evalResult.fullNotes;
 
     try {
       const nurseId = resolvedDbIdsRef.current?.nurseId || resolvedNurseId || parseNurseId(activeNurseId);
       await recordNurseAttendanceApi(nurseId, {
         action: 'check_out',
-        notes: evalResult.fullNotes,
+        notes: submissionNotes,
       });
 
       clearApiCache('/nurses');
 
-      if (evalResult.status === 'Early Departure') {
-        toast.warning(
-          `Early check-out recorded at ${evalResult.timeNow}${todayDutyTiming.hasSchedule ? ` (${evalResult.diffMinutes} mins before scheduled ${todayDutyTiming.dutyEnd})` : ''}.`
-        );
+      if (options?.isAuto) {
+        toast.success(`Auto check-out recorded at ${evalResult.timeNow}.`);
       } else {
         toast.success(
           `Duty completed and checked out successfully at ${evalResult.timeNow}!`
@@ -1512,15 +1554,107 @@ export function NurseShiftsPage() {
       setShowAttendanceModal(false);
       await fetchShiftData(true);
     } catch (err: any) {
-      toast.error(extractApiErrorMessage(err, 'Failed to record attendance check-out'));
+      if (!options?.isAuto) {
+        toast.error(extractApiErrorMessage(err, 'Failed to record attendance check-out'));
+      }
     } finally {
       setIsMarkingAttendance(false);
     }
   };
 
+  const handleCheckOutRef = useRef(handleCheckOut);
+  handleCheckOutRef.current = handleCheckOut;
+
+  const autoCheckOutPreview = useMemo(() => {
+    if (!isCheckedIn || !activeTodayAttendance) return null;
+    const now = new Date();
+    const result = evaluateAutoCheckOut({
+      recordDate: activeTodayAttendance.date,
+      checkIn: activeTodayAttendance.checkIn,
+      checkOut: activeTodayAttendance.checkOut,
+      dutyStart: todayDutyTiming.hasSchedule ? todayDutyTiming.dutyStart : null,
+      dutyEnd: todayDutyTiming.hasSchedule ? todayDutyTiming.dutyEnd : null,
+      todayIsoDate: todayStr,
+      nowMinutes: now.getHours() * 60 + now.getMinutes(),
+    });
+    if (result.triggerAtMinutes === null) return null;
+    return formatMinutesToClock12h(result.triggerAtMinutes);
+  }, [
+    isCheckedIn,
+    activeTodayAttendance,
+    todayDutyTiming.hasSchedule,
+    todayDutyTiming.dutyStart,
+    todayDutyTiming.dutyEnd,
+    todayStr,
+  ]);
+
+  useEffect(() => {
+    if (!isCheckedIn || !activeTodayAttendance || loading || isMarkingAttendance) return;
+
+    const runAutoCheckOutCheck = () => {
+      if (autoCheckOutInFlightRef.current) return;
+      const liveToday = formatLocalIsoDate();
+      const now = new Date();
+      const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+      const result = evaluateAutoCheckOut({
+        recordDate: activeTodayAttendance.date,
+        checkIn: activeTodayAttendance.checkIn,
+        checkOut: activeTodayAttendance.checkOut,
+        dutyStart: todayDutyTiming.hasSchedule ? todayDutyTiming.dutyStart : null,
+        dutyEnd: todayDutyTiming.hasSchedule ? todayDutyTiming.dutyEnd : null,
+        todayIsoDate: liveToday,
+        nowMinutes,
+      });
+
+      if (!result.shouldAutoCheckOut) return;
+
+      const activeNId =
+        resolvedDbIdsRef.current?.nurseId || resolvedNurseId || activeNurseId || 'nurse';
+      const sessionKey = `${activeNId}:${activeTodayAttendance.id}:${liveToday}`;
+      if (autoCheckOutTriggeredKeyRef.current === sessionKey) return;
+
+      autoCheckOutTriggeredKeyRef.current = sessionKey;
+      autoCheckOutInFlightRef.current = true;
+      void Promise.resolve(
+        handleCheckOutRef.current(undefined, {
+          isAuto: true,
+          autoNote: result.note,
+        })
+      ).finally(() => {
+        autoCheckOutInFlightRef.current = false;
+      });
+    };
+
+    runAutoCheckOutCheck();
+    const interval = window.setInterval(runAutoCheckOutCheck, 30000);
+    return () => window.clearInterval(interval);
+  }, [
+    isCheckedIn,
+    activeTodayAttendance,
+    loading,
+    isMarkingAttendance,
+    todayDutyTiming.hasSchedule,
+    todayDutyTiming.dutyStart,
+    todayDutyTiming.dutyEnd,
+    resolvedNurseId,
+    activeNurseId,
+  ]);
+
   // Dedicated Check-In Handler via API (POST /api/v1/nurses/{nurse_id}/attendance with action: 'check_in')
   const handleCheckIn = async (customNotes?: string) => {
     if (loading) return;
+
+    const liveToday = formatLocalIsoDate();
+    const checkInEligibility = canCheckInForToday({
+      records: attendance,
+      todayIsoDate: liveToday,
+    });
+    if (!checkInEligibility.allowed) {
+      toast.error(checkInEligibility.message);
+      return;
+    }
+
     setIsMarkingAttendance(true);
     const evalResult = evaluateCheckIn(customNotes);
 
@@ -1533,17 +1667,7 @@ export function NurseShiftsPage() {
 
       clearApiCache('/nurses');
 
-      if (evalResult.status === 'Late') {
-        toast.warning(
-          `Checked in at ${evalResult.timeNow}. Marked as Late (${evalResult.diffMinutes} mins after scheduled ${todayDutyTiming.dutyStart}).`
-        );
-      } else {
-        toast.success(
-          todayDutyTiming.hasSchedule
-            ? `Checked in on time at ${evalResult.timeNow} against scheduled ${todayDutyTiming.dutyStart} shift!`
-            : `Checked in at ${evalResult.timeNow}!`
-        );
-      }
+      toast.success(`Checked in successfully at ${evalResult.timeNow}!`);
 
       setShowAttendanceModal(false);
       await fetchShiftData(true);
@@ -1554,9 +1678,29 @@ export function NurseShiftsPage() {
     }
   };
 
-  // Dedicated Handler to Check-Out a specific row from the Attendance Table
+  // Dedicated Handler to Check-Out a specific row from the Attendance Table (strictly validated for today's date)
   const handleCheckOutRow = async (record: AttendanceRecordItem) => {
     if (loading) return;
+
+    const liveToday = formatLocalIsoDate();
+    const rowValidation = canCheckOutAttendanceRecord({
+      recordDate: record.date,
+      checkOut: record.checkOut,
+      todayIsoDate: liveToday,
+    });
+    if (!rowValidation.allowed) {
+      toast.error(rowValidation.message);
+      return;
+    }
+
+    const hasOpenTodayRecord = attendance.some(
+      (a) => !a.checkOut && normalizeIsoDateString(a.date) === liveToday
+    );
+    if (!hasOpenTodayRecord) {
+      toast.error("Check-out is only allowed for an active attendance record from today.");
+      return;
+    }
+
     setIsMarkingAttendance(true);
     const evalResult = evaluateCheckOut(record.notes || undefined);
 
@@ -1579,7 +1723,7 @@ export function NurseShiftsPage() {
 
   // Handle Quick Attendance Toggle
   const handleToggleAttendance = async () => {
-    if (loading || isMarkingAttendance) return;
+    if (loading || isMarkingAttendance || isCompletedToday) return;
     if (isCheckedIn) {
       await handleCheckOut();
     } else {
@@ -1991,11 +2135,13 @@ export function NurseShiftsPage() {
 
   // Filtered attendance from Swagger API
   const filteredAttendance = attendance.filter(a => {
-    const matchesFilter = attendanceFilter === 'All' || a.status === attendanceFilter;
+    const checkStatus = resolveAttendanceCheckStatus(a);
+    const matchesFilter = attendanceFilter === 'All' || checkStatus === attendanceFilter;
     const searchLower = attendanceSearch.toLowerCase().trim();
     const matchesSearch =
       !searchLower ||
       a.date.toLowerCase().includes(searchLower) ||
+      checkStatus.toLowerCase().includes(searchLower) ||
       a.status.toLowerCase().includes(searchLower) ||
       (a.notes && a.notes.toLowerCase().includes(searchLower)) ||
       (a.checkIn && a.checkIn.toLowerCase().includes(searchLower)) ||
@@ -2075,17 +2221,9 @@ export function NurseShiftsPage() {
       {/* Header */}
       <PageHeader
         title={
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-500/10 dark:bg-blue-500/20 text-blue-600 dark:text-blue-300 border border-blue-500/30">
-                <CalendarDays size={13} className="stroke-[2.2] text-blue-500 dark:text-blue-400" />
-                Schedule Nurse Shift
-              </span>
-            </div>
-            <h1 className="text-xl md:text-2xl font-bold tracking-tight text-neutral-900 dark:text-white">
-              {nt.shifts.pageTitle}
-            </h1>
-          </div>
+          <h1 className="text-xl md:text-2xl font-bold tracking-tight text-neutral-900 dark:text-white">
+            {nt.shifts.pageTitle}
+          </h1>
         }
         subtitle={nt.shifts.pageSubtitle}
         action={
@@ -2135,105 +2273,80 @@ export function NurseShiftsPage() {
                   <AttendanceStatusBadge
                     status={
                       isCheckedIn
-                        ? todayAttendance?.status || 'Present'
+                        ? 'Checked In'
                         : isCompletedToday
-                        ? todayAttendance?.status || 'Completed'
+                        ? 'Checked Out'
                         : shiftStatus
                     }
                   />
-                )}
-                {(todayTimingFlags.loginTag.kind === 'early' ||
-                  todayTimingFlags.loginTag.kind === 'late') && (
-                  <span
-                    className={
-                      todayTimingFlags.loginTag.kind === 'late'
-                        ? 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 whitespace-nowrap'
-                        : 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/30 whitespace-nowrap'
-                    }
-                  >
-                    {todayTimingFlags.loginTag.label} ({todayTimingFlags.loginTag.detail})
-                  </span>
-                )}
-                {todayTimingFlags.logoutTag.kind === 'early' && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-orange-500/10 text-orange-700 dark:text-orange-300 border border-orange-500/30 whitespace-nowrap">
-                    {todayTimingFlags.logoutTag.label} ({todayTimingFlags.logoutTag.detail})
-                  </span>
                 )}
               </div>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {/* Check In Button */}
-            <Button
-              variant={!isCheckedIn ? 'secondary' : 'outline'}
-              size="sm"
-              disabled={loading || isCheckedIn || isMarkingAttendance}
-              onClick={() => handleCheckIn()}
-              className={
-                loading || isCheckedIn
-                  ? 'border-neutral-300 dark:border-neutral-700 text-neutral-400 dark:text-neutral-500 bg-neutral-100/60 dark:bg-neutral-800/40 font-semibold text-xs sm:text-[13px] h-9 px-4 rounded-xl flex items-center gap-1.5 cursor-not-allowed opacity-60 whitespace-nowrap'
-                  : 'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-semibold text-xs sm:text-[13px] h-9 px-4 rounded-xl shadow-xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap'
-              }
-              title={isCheckedIn ? 'Already checked in for today' : 'Mark attendance check-in against duty schedule'}
-            >
-              {isMarkingAttendance && !isCheckedIn ? (
-                <RefreshCw size={14} className="animate-spin text-white" />
-              ) : (
-                <LogIn size={14} className={loading || isCheckedIn ? 'text-neutral-400 dark:text-neutral-500 stroke-[2.2]' : 'text-white stroke-[2.2]'} />
-              )}
-              <span>{isCompletedToday ? nt.shifts.checkInAgain || nt.shifts.btnCheckIn : nt.shifts.btnCheckIn}</span>
-            </Button>
+            {isCompletedToday ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
+                <CheckCircle2 size={14} />
+                <span>Completed Today</span>
+              </span>
+            ) : (
+              <>
+                {/* Check In Button */}
+                <Button
+                  variant={!isCheckedIn ? 'secondary' : 'outline'}
+                  size="sm"
+                  disabled={loading || isCheckedIn || isMarkingAttendance}
+                  onClick={() => handleCheckIn()}
+                  className={
+                    loading || isCheckedIn
+                      ? 'border-neutral-300 dark:border-neutral-700 text-neutral-400 dark:text-neutral-500 bg-neutral-100/60 dark:bg-neutral-800/40 font-semibold text-xs sm:text-[13px] h-9 px-4 rounded-xl flex items-center gap-1.5 cursor-not-allowed opacity-60 whitespace-nowrap'
+                      : 'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-semibold text-xs sm:text-[13px] h-9 px-4 rounded-xl shadow-xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap'
+                  }
+                  title={isCheckedIn ? 'Already checked in for today' : 'Mark attendance check-in against duty schedule'}
+                >
+                  {isMarkingAttendance && !isCheckedIn ? (
+                    <RefreshCw size={14} className="animate-spin text-white" />
+                  ) : (
+                    <LogIn size={14} className={loading || isCheckedIn ? 'text-neutral-400 dark:text-neutral-500 stroke-[2.2]' : 'text-white stroke-[2.2]'} />
+                  )}
+                  <span>{nt.shifts.btnCheckIn}</span>
+                </Button>
 
-            {/* Check Out Button - only available after checked in */}
-            <Button
-              variant={isCheckedIn ? 'destructive' : 'outline'}
-              size="sm"
-              disabled={loading || !isCheckedIn || isMarkingAttendance}
-              onClick={() => handleCheckOut()}
-              className={
-                loading || !isCheckedIn
-                  ? 'border-neutral-300 dark:border-neutral-700 text-neutral-400 dark:text-neutral-500 bg-neutral-100/60 dark:bg-neutral-800/40 font-semibold text-xs sm:text-[13px] h-9 px-4 rounded-xl flex items-center gap-1.5 cursor-not-allowed opacity-60 whitespace-nowrap'
-                  : 'bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-bold text-xs sm:text-[13px] h-9 px-4 rounded-xl shadow-xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap'
-              }
-              title={!isCheckedIn ? 'Check-out is only available after checked in' : 'Mark Attendance Check-Out against duty schedule'}
-            >
-              {isMarkingAttendance && isCheckedIn ? (
-                <RefreshCw size={14} className="animate-spin text-white" />
-              ) : (
-                <LogOut size={14} className={loading || !isCheckedIn ? 'text-neutral-400 dark:text-neutral-500 stroke-[2.2]' : 'text-white stroke-[2.2]'} />
-              )}
-              <span>{nt.shifts.btnCheckOut}</span>
-            </Button>
+                {/* Check Out Button - only available after checked in */}
+                <Button
+                  variant={isCheckedIn ? 'destructive' : 'outline'}
+                  size="sm"
+                  disabled={loading || !isCheckedIn || isMarkingAttendance}
+                  onClick={() => handleCheckOut()}
+                  className={
+                    loading || !isCheckedIn
+                      ? 'border-neutral-300 dark:border-neutral-700 text-neutral-400 dark:text-neutral-500 bg-neutral-100/60 dark:bg-neutral-800/40 font-semibold text-xs sm:text-[13px] h-9 px-4 rounded-xl flex items-center gap-1.5 cursor-not-allowed opacity-60 whitespace-nowrap'
+                      : 'bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-bold text-xs sm:text-[13px] h-9 px-4 rounded-xl shadow-xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap'
+                  }
+                  title={!isCheckedIn ? 'Check-out is only available after checked in' : 'Mark Attendance Check-Out against duty schedule'}
+                >
+                  {isMarkingAttendance && isCheckedIn ? (
+                    <RefreshCw size={14} className="animate-spin text-white" />
+                  ) : (
+                    <LogOut size={14} className={loading || !isCheckedIn ? 'text-neutral-400 dark:text-neutral-500 stroke-[2.2]' : 'text-white stroke-[2.2]'} />
+                  )}
+                  <span>{nt.shifts.btnCheckOut}</span>
+                </Button>
+              </>
+            )}
           </div>
         </div>
 
         {/* 3-Card Attendance Metrics: Checked-In Time, Checked-Out Time, Total Work Hours */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 p-4 sm:p-5 bg-neutral-50/70 dark:bg-neutral-950/30">
-          {/* Card 1: Checked-In Time & Early/Late Login */}
+          {/* Card 1: Checked-In Time */}
           <div className="rounded-xl border border-neutral-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900/80 p-3.5 sm:p-4 min-w-0 flex flex-col justify-between gap-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
                 <LogIn size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>{nt.shifts.checkedInTime}</span>
               </span>
-              {todayTimingFlags.loginTag.kind !== 'none' && (
-                <span
-                  className={
-                    todayTimingFlags.loginTag.kind === 'late'
-                      ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25 whitespace-nowrap'
-                      : todayTimingFlags.loginTag.kind === 'early'
-                      ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/25 whitespace-nowrap'
-                      : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 whitespace-nowrap'
-                  }
-                >
-                  {todayTimingFlags.loginTag.kind === 'early'
-                    ? nt.shifts.earlyLogin
-                    : todayTimingFlags.loginTag.kind === 'late'
-                    ? nt.shifts.lateLogin
-                    : nt.shifts.onTimeLogin}
-                </span>
-              )}
             </div>
             <div className="min-w-0">
               <p className="text-base sm:text-lg font-bold font-mono text-neutral-900 dark:text-white leading-snug">
@@ -2241,34 +2354,21 @@ export function NurseShiftsPage() {
                   ? todayAttendance.checkIn
                   : '—'}
               </p>
-              <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-                {todayTimingFlags.loginTag.kind !== 'none'
-                  ? todayTimingFlags.loginTag.detail
-                  : '—'}
-              </p>
             </div>
           </div>
 
-          {/* Card 2: Checked-Out Time & Early Logout */}
+          {/* Card 2: Checked-Out Time */}
           <div className="rounded-xl border border-neutral-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900/80 p-3.5 sm:p-4 min-w-0 flex flex-col justify-between gap-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
                 <LogOut size={14} className="text-rose-600 dark:text-rose-400 shrink-0" />
                 <span>{nt.shifts.checkedOutTime}</span>
               </span>
-              {todayTimingFlags.logoutTag.kind === 'early' ? (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-500/10 text-orange-700 dark:text-orange-300 border border-orange-500/25 whitespace-nowrap">
-                  {nt.shifts.earlyLogout}
-                </span>
-              ) : todayTimingFlags.logoutTag.kind === 'on_time' ? (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 whitespace-nowrap">
-                  {nt.shifts.onTimeLogout}
-                </span>
-              ) : todayTimingFlags.logoutTag.kind === 'in_progress' ? (
+              {isCheckedIn && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/25 whitespace-nowrap">
                   {nt.shifts.activeSession}
                 </span>
-              ) : null}
+              )}
             </div>
             <div className="min-w-0">
               <p className="text-base sm:text-lg font-bold font-mono text-neutral-900 dark:text-white leading-snug">
@@ -2276,18 +2376,17 @@ export function NurseShiftsPage() {
                   ? todayAttendance.checkOut
                   : '—'}
               </p>
-              <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-                {todayTimingFlags.logoutTag.kind !== 'none'
-                  ? todayTimingFlags.logoutTag.detail
-                  : '—'}
-              </p>
+              {isCheckedIn && autoCheckOutPreview && (
+                <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+                  Auto check-out at {autoCheckOutPreview}
+                </p>
+              )}
             </div>
           </div>
 
-          {/* Card 3: Total Work Hours (isolated ticker prevents whole-page re-renders) */}
+          {/* Card 3: Total Work Hours (synced with GET /nurses/{nurse_id}/attendance total_work_hours + live timer) */}
           <LiveWorkHoursCard
-            checkIn={todayAttendance?.checkIn}
-            checkOut={todayAttendance?.checkOut}
+            todayRecords={todayAttendanceRecords}
             isCheckedIn={isCheckedIn}
             isCompletedToday={isCompletedToday}
             loading={loading}
@@ -2336,12 +2435,18 @@ export function NurseShiftsPage() {
             value={loading ? 'Loading...' : isCheckedIn ? 'On Duty' : isCompletedToday ? 'Completed' : 'Off Duty'}
             hint={nt.shifts.currentStatusHint}
             icon={UserCheck}
-            color={loading ? 'blue' : isCheckedIn ? 'emerald' : 'amber'}
-            showAlertDot={!loading && !isCheckedIn}
-            className={`transition-all duration-200 h-full ${loading || isMarkingAttendance ? 'opacity-70 cursor-wait' : 'cursor-pointer hover:scale-[1.02]'}`}
-            role="button"
-            tabIndex={0}
-            onClick={handleToggleAttendance}
+            color={loading ? 'blue' : isCheckedIn || isCompletedToday ? 'emerald' : 'amber'}
+            showAlertDot={!loading && !isCheckedIn && !isCompletedToday}
+            className={`transition-all duration-200 h-full ${
+              loading || isMarkingAttendance
+                ? 'opacity-70 cursor-wait'
+                : isCompletedToday
+                ? 'cursor-default'
+                : 'cursor-pointer hover:scale-[1.02]'
+            }`}
+            role={isCompletedToday ? undefined : 'button'}
+            tabIndex={isCompletedToday ? undefined : 0}
+            onClick={isCompletedToday ? undefined : handleToggleAttendance}
           />
         </BentoCell>
       </BentoGrid>
@@ -2415,45 +2520,54 @@ export function NurseShiftsPage() {
 
             {/* Action Buttons: Check In, Check Out, Refresh */}
             <div className="flex items-center gap-2 flex-wrap">
-              <Button
-                variant={!isCheckedIn ? 'secondary' : 'outline'}
-                size="sm"
-                disabled={loading || isCheckedIn || isMarkingAttendance}
-                onClick={() => handleCheckIn()}
-                className={
-                  loading || isCheckedIn
-                    ? 'h-9 px-3.5 text-xs border-neutral-300 dark:border-neutral-700 text-neutral-400 dark:text-neutral-500 bg-neutral-100/60 dark:bg-neutral-800/40 font-semibold flex items-center gap-1.5 rounded-xl cursor-not-allowed opacity-60 whitespace-nowrap'
-                    : 'h-9 px-3.5 text-xs bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold flex items-center gap-1.5 rounded-xl shadow-xs border border-emerald-500/50 transition-all cursor-pointer whitespace-nowrap'
-                }
-                title={isCheckedIn ? 'Already checked in for today' : 'Mark attendance check-in against duty schedule'}
-              >
-                {isMarkingAttendance && !isCheckedIn ? (
-                  <RefreshCw size={14} className="animate-spin text-white" />
-                ) : (
-                  <LogIn size={14} className={loading || isCheckedIn ? 'text-neutral-400 dark:text-neutral-500 stroke-[2.2]' : 'text-white stroke-[2.2]'} />
-                )}
-                <span>{isCompletedToday ? nt.shifts.checkInAgain || 'Check In Again' : 'Check In'}</span>
-              </Button>
+              {isCompletedToday ? (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
+                  <CheckCircle2 size={14} />
+                  <span>Completed Today</span>
+                </span>
+              ) : (
+                <>
+                  <Button
+                    variant={!isCheckedIn ? 'secondary' : 'outline'}
+                    size="sm"
+                    disabled={loading || isCheckedIn || isMarkingAttendance}
+                    onClick={() => handleCheckIn()}
+                    className={
+                      loading || isCheckedIn
+                        ? 'h-9 px-3.5 text-xs border-neutral-300 dark:border-neutral-700 text-neutral-400 dark:text-neutral-500 bg-neutral-100/60 dark:bg-neutral-800/40 font-semibold flex items-center gap-1.5 rounded-xl cursor-not-allowed opacity-60 whitespace-nowrap'
+                        : 'h-9 px-3.5 text-xs bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold flex items-center gap-1.5 rounded-xl shadow-xs border border-emerald-500/50 transition-all cursor-pointer whitespace-nowrap'
+                    }
+                    title={isCheckedIn ? 'Already checked in for today' : 'Mark attendance check-in against duty schedule'}
+                  >
+                    {isMarkingAttendance && !isCheckedIn ? (
+                      <RefreshCw size={14} className="animate-spin text-white" />
+                    ) : (
+                      <LogIn size={14} className={loading || isCheckedIn ? 'text-neutral-400 dark:text-neutral-500 stroke-[2.2]' : 'text-white stroke-[2.2]'} />
+                    )}
+                    <span>{nt.shifts.btnCheckIn}</span>
+                  </Button>
 
-              <Button
-                variant={isCheckedIn ? 'destructive' : 'outline'}
-                size="sm"
-                disabled={loading || !isCheckedIn || isMarkingAttendance}
-                onClick={() => handleCheckOut()}
-                className={
-                  loading || !isCheckedIn
-                    ? 'h-9 px-3.5 text-xs border-neutral-300 dark:border-neutral-700 text-neutral-400 dark:text-neutral-500 bg-neutral-100/60 dark:bg-neutral-800/40 font-semibold flex items-center gap-1.5 rounded-xl cursor-not-allowed opacity-60 whitespace-nowrap'
-                    : 'h-9 px-3.5 text-xs bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-bold flex items-center gap-1.5 rounded-xl shadow-xs border border-rose-500/40 transition-all cursor-pointer whitespace-nowrap'
-                }
-                title={!isCheckedIn ? 'Check-out is only available after checked in' : 'Mark attendance check-out against duty schedule'}
-              >
-                {isMarkingAttendance && isCheckedIn ? (
-                  <RefreshCw size={14} className="animate-spin text-white" />
-                ) : (
-                  <LogOut size={14} className={!isCheckedIn ? 'text-neutral-400 dark:text-neutral-500 stroke-[2.2]' : 'text-white stroke-[2.2]'} />
-                )}
-                <span>Check Out</span>
-              </Button>
+                  <Button
+                    variant={isCheckedIn ? 'destructive' : 'outline'}
+                    size="sm"
+                    disabled={loading || !isCheckedIn || isMarkingAttendance}
+                    onClick={() => handleCheckOut()}
+                    className={
+                      loading || !isCheckedIn
+                        ? 'h-9 px-3.5 text-xs border-neutral-300 dark:border-neutral-700 text-neutral-400 dark:text-neutral-500 bg-neutral-100/60 dark:bg-neutral-800/40 font-semibold flex items-center gap-1.5 rounded-xl cursor-not-allowed opacity-60 whitespace-nowrap'
+                        : 'h-9 px-3.5 text-xs bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-bold flex items-center gap-1.5 rounded-xl shadow-xs border border-rose-500/40 transition-all cursor-pointer whitespace-nowrap'
+                    }
+                    title={!isCheckedIn ? 'Check-out is only available after checked in' : 'Mark attendance check-out against duty schedule'}
+                  >
+                    {isMarkingAttendance && isCheckedIn ? (
+                      <RefreshCw size={14} className="animate-spin text-white" />
+                    ) : (
+                      <LogOut size={14} className={!isCheckedIn ? 'text-neutral-400 dark:text-neutral-500 stroke-[2.2]' : 'text-white stroke-[2.2]'} />
+                    )}
+                    <span>Check Out</span>
+                  </Button>
+                </>
+              )}
 
               <RefreshButton
                 onClick={() => fetchShiftData(true)}
@@ -2539,10 +2653,8 @@ export function NurseShiftsPage() {
                 className="bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-emerald-500 cursor-pointer shadow-xs transition-all"
               >
                 <option value="All">{nt.common.allStatus}</option>
-                <option value="Present">{nt.common.present}</option>
-                <option value="Completed">{nt.common.completed}</option>
-                <option value="Late">{nt.common.late}</option>
-                <option value="Early Departure">{nt.common.earlyDeparture}</option>
+                <option value="Checked In">Checked In</option>
+                <option value="Checked Out">Checked Out</option>
                 <option value="Absent">{nt.common.absent}</option>
               </select>
             </div>
@@ -2580,89 +2692,134 @@ export function NurseShiftsPage() {
                 key: 'in',
                 header: nt.shifts.thCheckIn,
                 render: (r: AttendanceRecordItem) => (
-                  <div className="flex flex-col items-start gap-0.5">
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                      {r.checkIn}
-                    </span>
-                    {r.status === 'Late' && (
-                      <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400 flex items-center gap-0.5">
-                        <AlertTriangle size={10} />
-                        Late Start
-                      </span>
-                    )}
-                  </div>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                    {r.checkIn}
+                  </span>
                 ),
               },
               {
                 key: 'out',
                 header: nt.shifts.thCheckOut,
-                render: (r: AttendanceRecordItem) => (
-                  r.checkOut ? (
-                    <div className="flex flex-col items-start gap-0.5">
+                render: (r: AttendanceRecordItem) => {
+                  if (r.checkOut) {
+                    return (
                       <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
                         {r.checkOut}
                       </span>
-                      {r.status === 'Early Departure' && (
-                        <span className="text-[10px] font-bold text-orange-600 dark:text-orange-400 flex items-center gap-0.5">
-                          <AlertTriangle size={10} />
-                          Early Exit
+                    );
+                  }
+                  const dateClass = classifyAttendanceRecordDate(r.date, todayStr);
+                  if (dateClass === 'today') {
+                    return (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                        In Progress
+                      </span>
+                    );
+                  }
+                  if (dateClass === 'past') {
+                    return (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-700">
+                        Missed Check-Out
+                      </span>
+                    );
+                  }
+                  return <span className="text-xs text-neutral-400">—</span>;
+                },
+              },
+              {
+                key: 'workHours',
+                header: nt.shifts.totalWorkHours,
+                render: (r: AttendanceRecordItem) => {
+                  const isActiveToday = !r.checkOut && r.date === todayStr;
+                  const nowD = isActiveToday ? new Date() : null;
+                  const summary = computeWorkHoursSummary({
+                    checkIn: r.checkIn,
+                    checkOut: r.checkOut,
+                    apiTotalWorkHours: r.totalWorkHours,
+                    nowMinutes: nowD ? nowD.getHours() * 60 + nowD.getMinutes() : null,
+                  });
+                  if (summary.minutes === null && !r.totalWorkHours) {
+                    return <span className="text-xs text-neutral-400">—</span>;
+                  }
+                  return (
+                    <div className="flex flex-col items-start gap-0.5">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-mono font-semibold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                        <Clock size={11} />
+                        {summary.formatted !== '—' ? summary.formatted : r.totalWorkHours || '—'}
+                      </span>
+                      {r.totalWorkHours && (
+                        <span className="text-[10px] font-mono text-neutral-500 dark:text-neutral-400">
+                          API: {r.totalWorkHours}
                         </span>
                       )}
                     </div>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                      In Progress
-                    </span>
-                  )
-                ),
+                  );
+                },
               },
               {
                 key: 'status',
                 header: nt.shifts.thStatus,
-                render: (r: AttendanceRecordItem) => <AttendanceStatusBadge status={r.status} />,
+                render: (r: AttendanceRecordItem) => (
+                  <AttendanceStatusBadge status={resolveAttendanceCheckStatus(r)} />
+                ),
               },
               {
                 key: 'notes',
-                header: 'Timing & Notes',
-                render: (r: AttendanceRecordItem) => (
-                  <span className="text-xs text-neutral-700 dark:text-neutral-300 truncate max-w-[240px] block" title={r.notes || ''}>
-                    {r.notes || '—'}
-                  </span>
-                ),
-              },
-              {
-                key: 'source',
-                header: nt.shifts.thSource,
-                render: (r: AttendanceRecordItem) => (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-700">
-                    {r.source || 'API Synced'}
-                  </span>
-                ),
+                header: nt.shifts.thNotes,
+                render: (r: AttendanceRecordItem) => {
+                  const cleaned = cleanAttendanceNotes(r.notes);
+                  return (
+                    <span className="text-xs text-neutral-700 dark:text-neutral-300 truncate max-w-[240px] block" title={cleaned}>
+                      {cleaned || '—'}
+                    </span>
+                  );
+                },
               },
               {
                 key: 'actions',
                 header: nt.common.actions,
-                render: (r: AttendanceRecordItem) => (
-                  !r.checkOut ? (
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      disabled={isMarkingAttendance}
-                      onClick={() => handleCheckOutRow(r)}
-                      className="h-7 px-2.5 text-[11px] bg-rose-600 hover:bg-rose-700 text-white font-semibold flex items-center gap-1 shadow-sm transition-all cursor-pointer"
-                      title="Mark Attendance Check-Out against duty schedule"
-                    >
-                      <LogOut size={12} />
-                      <span>{nt.shifts.thCheckOut}</span>
-                    </Button>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                      <CheckCircle2 size={13} />
-                      <span>Completed</span>
-                    </span>
-                  )
-                ),
+                render: (r: AttendanceRecordItem) => {
+                  const checkOutState = canCheckOutAttendanceRecord({
+                    recordDate: r.date,
+                    checkOut: r.checkOut,
+                    todayIsoDate: todayStr,
+                  });
+                  if (checkOutState.allowed) {
+                    return (
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        disabled={isMarkingAttendance}
+                        onClick={() => handleCheckOutRow(r)}
+                        className="h-7 px-2.5 text-[11px] bg-rose-600 hover:bg-rose-700 text-white font-semibold flex items-center gap-1 shadow-sm transition-all cursor-pointer"
+                        title="Mark Attendance Check-Out against duty schedule"
+                      >
+                        <LogOut size={12} />
+                        <span>{nt.shifts.thCheckOut}</span>
+                      </Button>
+                    );
+                  }
+                  if (r.checkOut) {
+                    return (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                        <CheckCircle2 size={13} />
+                        <span>Completed</span>
+                      </span>
+                    );
+                  }
+                  if (checkOutState.reason === 'past_date') {
+                    return (
+                      <span
+                        className="inline-flex items-center text-[11px] font-medium text-neutral-400 dark:text-neutral-500"
+                        title={checkOutState.message}
+                      >
+                        Closed (Past Date)
+                      </span>
+                    );
+                  }
+                  return <span className="text-xs text-neutral-400">—</span>;
+                },
               },
             ]}
           />
@@ -3596,7 +3753,7 @@ export function NurseShiftsPage() {
                     Duty Attendance Tracking
                   </h3>
                   <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                    Track check-in/out timestamps against scheduled duty timing
+                    Record daily attendance check-in and check-out timestamps
                   </p>
                 </div>
               </div>
@@ -3640,11 +3797,25 @@ export function NurseShiftsPage() {
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
-                    onClick={() => setAttendanceForm(f => ({ ...f, action: 'check_in' }))}
-                    className={`flex items-center justify-center gap-2 p-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
-                      attendanceForm.action === 'check_in'
-                        ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/25 text-emerald-700 dark:text-emerald-200 shadow-md shadow-emerald-500/20'
-                        : 'border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-white/[0.02] text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/5'
+                    disabled={isCheckedIn || isCompletedToday}
+                    onClick={() => {
+                      if (!isCheckedIn && !isCompletedToday) {
+                        setAttendanceForm(f => ({ ...f, action: 'check_in' }));
+                      }
+                    }}
+                    title={
+                      isCompletedToday
+                        ? 'Already checked out for today. Re-check-in is not allowed.'
+                        : isCheckedIn
+                        ? 'Already checked in for today'
+                        : undefined
+                    }
+                    className={`flex items-center justify-center gap-2 p-3 rounded-xl border text-xs font-bold transition-all ${
+                      isCheckedIn || isCompletedToday
+                        ? 'border-neutral-200 dark:border-white/10 bg-neutral-100 dark:bg-white/[0.02] text-neutral-400 dark:text-neutral-500 cursor-not-allowed opacity-60'
+                        : attendanceForm.action === 'check_in'
+                        ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/25 text-emerald-700 dark:text-emerald-200 shadow-md shadow-emerald-500/20 cursor-pointer'
+                        : 'border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-white/[0.02] text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/5 cursor-pointer'
                     }`}
                   >
                     <LogIn size={16} className="stroke-[2.2]" />
@@ -3652,11 +3823,19 @@ export function NurseShiftsPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setAttendanceForm(f => ({ ...f, action: 'check_out' }))}
-                    className={`flex items-center justify-center gap-2 p-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
-                      attendanceForm.action === 'check_out'
-                        ? 'border-sky-500 bg-sky-50 dark:bg-sky-500/25 text-sky-700 dark:text-sky-200 shadow-md shadow-sky-500/20'
-                        : 'border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-white/[0.02] text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/5'
+                    disabled={!isCheckedIn}
+                    onClick={() => {
+                      if (isCheckedIn) {
+                        setAttendanceForm(f => ({ ...f, action: 'check_out' }));
+                      }
+                    }}
+                    title={!isCheckedIn ? "Check-out is only available after checking in today" : undefined}
+                    className={`flex items-center justify-center gap-2 p-3 rounded-xl border text-xs font-bold transition-all ${
+                      !isCheckedIn
+                        ? 'border-neutral-200 dark:border-white/10 bg-neutral-100 dark:bg-white/[0.02] text-neutral-400 dark:text-neutral-500 cursor-not-allowed opacity-60'
+                        : attendanceForm.action === 'check_out'
+                        ? 'border-sky-500 bg-sky-50 dark:bg-sky-500/25 text-sky-700 dark:text-sky-200 shadow-md shadow-sky-500/20 cursor-pointer'
+                        : 'border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-white/[0.02] text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/5 cursor-pointer'
                     }`}
                   >
                     <LogOut size={16} className="stroke-[2.2]" />
@@ -3664,42 +3843,6 @@ export function NurseShiftsPage() {
                   </button>
                 </div>
               </div>
-
-              {/* Live Status Evaluation Preview */}
-              {(() => {
-                const previewEval = attendanceForm.action === 'check_in'
-                  ? evaluateCheckIn(attendanceForm.notes)
-                  : evaluateCheckOut(attendanceForm.notes);
-
-                const isWarning = previewEval.status === 'Late' || previewEval.status === 'Early Departure';
-
-                return (
-                  <div
-                    className={`p-3 rounded-xl border text-xs flex items-start gap-2.5 transition-all ${
-                      isWarning
-                        ? 'bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-200'
-                        : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-200'
-                    }`}
-                  >
-                    {isWarning ? (
-                      <AlertTriangle size={16} className="text-amber-500 shrink-0 mt-0.5" />
-                    ) : (
-                      <CheckCircle2 size={16} className="text-emerald-500 shrink-0 mt-0.5" />
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-[11px] uppercase tracking-wider">
-                          Evaluation against Duty Timing
-                        </span>
-                        <AttendanceStatusBadge status={previewEval.status} />
-                      </div>
-                      <p className="mt-1 text-xs leading-relaxed font-medium">
-                        {previewEval.timingNote}
-                      </p>
-                    </div>
-                  </div>
-                );
-              })()}
 
               {/* Date & Current Time Summary */}
               <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-200 dark:border-white/10">
@@ -3746,7 +3889,11 @@ export function NurseShiftsPage() {
                   type="submit"
                   variant="secondary"
                   size="default"
-                  disabled={isMarkingAttendance}
+                  disabled={
+                    isMarkingAttendance ||
+                    (attendanceForm.action === 'check_in' && (isCheckedIn || isCompletedToday)) ||
+                    (attendanceForm.action === 'check_out' && !isCheckedIn)
+                  }
                   className={`font-bold text-white text-sm px-5 py-2.5 rounded-xl shadow-lg border transition-all cursor-pointer ${
                     attendanceForm.action === 'check_in'
                       ? 'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white hover:text-white border-emerald-500/50 shadow-emerald-600/30'

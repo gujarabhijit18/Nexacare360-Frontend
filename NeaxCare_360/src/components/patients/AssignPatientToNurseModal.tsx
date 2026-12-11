@@ -49,7 +49,7 @@ export function AssignPatientToNurseModal({
   const [nurses, setNurses] = useState<any[]>([]);
   const [loadingNurses, setLoadingNurses] = useState(false);
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
-  const [selectedNurseId, setSelectedNurseId] = useState<string>('');
+  const [selectedNurseIds, setSelectedNurseIds] = useState<string[]>([]);
   const [patientStatus, setPatientStatus] = useState<string>('Stable');
   const [notes, setNotes] = useState<string>('Assigned for routine clinical care & vitals monitoring');
   const [submitting, setSubmitting] = useState(false);
@@ -86,9 +86,11 @@ export function AssignPatientToNurseModal({
             localStorage.getItem('active_nurse_id');
 
           if (currentNurseIdCandidate && items.some((n: any) => String(n.id) === String(currentNurseIdCandidate))) {
-            setSelectedNurseId(String(currentNurseIdCandidate));
-          } else if (items.length > 0 && !selectedNurseId) {
-            setSelectedNurseId(String(items[0].id));
+            const matchedId = String(currentNurseIdCandidate);
+            setSelectedNurseIds((prev) => (prev.length > 0 ? prev : [matchedId]));
+          } else if (items.length > 0) {
+            const firstId = String(items[0].id);
+            setSelectedNurseIds((prev) => (prev.length > 0 ? prev : [firstId]));
           }
         }
       } catch (err) {
@@ -132,14 +134,22 @@ export function AssignPatientToNurseModal({
     return name.includes(q) || code.includes(q) || phone.includes(q);
   });
 
+  const toggleNurseSelection = (nurseIdStr: string) => {
+    setSelectedNurseIds((prev) =>
+      prev.includes(nurseIdStr)
+        ? prev.filter((id) => id !== nurseIdStr)
+        : [...prev, nurseIdStr]
+    );
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedPatientId) {
       setError('Please select a patient to assign.');
       return;
     }
-    if (!selectedNurseId) {
-      setError('Please select a nurse for assignment.');
+    if (selectedNurseIds.length === 0) {
+      setError('Please select at least one nurse for assignment.');
       return;
     }
 
@@ -148,22 +158,56 @@ export function AssignPatientToNurseModal({
 
     try {
       const pId = parseInt(String(selectedPatientId).replace(/\D/g, ''), 10);
-      const nId = parseInt(String(selectedNurseId).replace(/\D/g, ''), 10);
+      const uniqueNurseIds = Array.from(
+        new Set(
+          selectedNurseIds
+            .map((id) => parseInt(String(id).replace(/\D/g, ''), 10))
+            .filter((n) => Number.isFinite(n) && n > 0)
+        )
+      );
 
-      const res = await assignPatientToNurseApi(nId, {
-        patient_id: pId,
-        patient_status: patientStatus,
-        notes: notes.trim() || undefined,
+      const results = await Promise.allSettled(
+        uniqueNurseIds.map((nId) =>
+          assignPatientToNurseApi(nId, {
+            patient_id: pId,
+            patient_status: patientStatus,
+            notes: notes.trim() || undefined,
+          })
+        )
+      );
+
+      const succeededIds: number[] = [];
+      const failedReasons: any[] = [];
+      results.forEach((r, idx) => {
+        if (r.status === 'fulfilled') {
+          succeededIds.push(uniqueNurseIds[idx]);
+        } else {
+          failedReasons.push(r.reason);
+        }
       });
+
+      if (succeededIds.length === 0) {
+        setError(getApiErrorMessage(failedReasons[0]));
+        return;
+      }
 
       clearApiCache('/nurses');
       clearApiCache('/patients');
 
       const patName = currentPatient ? `${currentPatient.first_name || ''} ${currentPatient.last_name || ''}`.trim() : `Patient #${pId}`;
-      const nurseObj = nurses.find((n) => String(n.id) === String(nId));
-      const nurseName = nurseObj?.name || nurseObj?.full_name || `Nurse #${nId}`;
+      const assignedNurseNames = succeededIds.map((nId) => {
+        const nurseObj = nurses.find((n) => String(n.id) === String(nId));
+        return nurseObj?.name || nurseObj?.full_name || `Nurse #${nId}`;
+      });
 
-      toast.success(res?.message || `Successfully assigned ${patName} to ${nurseName}`);
+      toast.success(
+        succeededIds.length === 1
+          ? `Successfully assigned ${patName} to ${assignedNurseNames[0]}`
+          : `Successfully assigned ${patName} to ${succeededIds.length} nurses (${assignedNurseNames.join(', ')})`
+      );
+      if (failedReasons.length > 0) {
+        toast.warning(`${failedReasons.length} nurse assignment(s) could not be completed.`);
+      }
       onSuccess?.();
       onClose();
     } catch (err: any) {
@@ -241,35 +285,58 @@ export function AssignPatientToNurseModal({
             </select>
           </div>
 
-          {/* Nurse Selection */}
+          {/* Nurse Selection (supports assigning one patient to multiple nurses) */}
           <div className="space-y-1.5">
             <Label className="text-xs font-semibold text-neutral-700 flex items-center justify-between">
-              <span>Select Assigned Nurse *</span>
-              {loadingNurses && (
+              <span>Select Assigned Nurses *</span>
+              {loadingNurses ? (
                 <span className="text-[11px] font-normal text-purple-600 flex items-center gap-1">
                   <Loader2 size={11} className="animate-spin" /> Loading nurses...
                 </span>
+              ) : (
+                <span className="text-[11px] font-medium text-purple-600">
+                  {selectedNurseIds.length} selected
+                </span>
               )}
             </Label>
+            <p className="text-[11px] text-neutral-500">
+              One patient can be assigned to multiple nurses.
+            </p>
 
-            <select
-              value={selectedNurseId}
-              disabled={loadingNurses}
-              onChange={(e) => setSelectedNurseId(e.target.value)}
-              className="w-full h-10 px-3 rounded-xl border border-neutral-200 bg-white text-xs font-medium text-neutral-800 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-600 cursor-pointer disabled:opacity-60"
-            >
-              <option value="">-- Choose a nurse --</option>
-              {nurses.map((n) => {
-                const nName = n.name || n.full_name || `Nurse #${n.id}`;
-                const nCode = n.nurse_code ? ` [${n.nurse_code}]` : '';
-                const nDept = n.department_name ? ` · ${n.department_name}` : '';
-                return (
-                  <option key={n.id} value={n.id}>
-                    {nName}{nCode}{nDept} (ID #{n.id})
-                  </option>
-                );
-              })}
-            </select>
+            <div className="max-h-40 overflow-y-auto rounded-xl border border-neutral-200 bg-white divide-y divide-neutral-100">
+              {nurses.length === 0 ? (
+                <div className="p-3 text-[11px] text-neutral-400 text-center">
+                  {loadingNurses ? 'Loading nurses...' : 'No nurses available'}
+                </div>
+              ) : (
+                nurses.map((n) => {
+                  const idStr = String(n.id);
+                  const checked = selectedNurseIds.includes(idStr);
+                  const nName = n.name || n.full_name || `Nurse #${n.id}`;
+                  const nCode = n.nurse_code ? ` [${n.nurse_code}]` : '';
+                  const nDept = n.department_name ? ` · ${n.department_name}` : '';
+                  return (
+                    <label
+                      key={idStr}
+                      className={`flex items-center gap-2.5 px-3 py-2 text-xs cursor-pointer transition-colors ${
+                        checked ? 'bg-purple-50/70 text-purple-950 font-semibold' : 'text-neutral-800 hover:bg-neutral-50'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={loadingNurses}
+                        onChange={() => toggleNurseSelection(idStr)}
+                        className="h-3.5 w-3.5 rounded border-neutral-300 text-purple-600 focus:ring-purple-500 cursor-pointer"
+                      />
+                      <span className="truncate">
+                        {nName}{nCode}{nDept} (ID #{n.id})
+                      </span>
+                    </label>
+                  );
+                })
+              )}
+            </div>
           </div>
 
           {/* Patient Clinical Status */}
@@ -313,7 +380,7 @@ export function AssignPatientToNurseModal({
             </Button>
             <Button
               type="submit"
-              disabled={submitting || !selectedPatientId || !selectedNurseId}
+              disabled={submitting || !selectedPatientId || selectedNurseIds.length === 0}
               className="h-9 bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold px-4 rounded-xl shadow-sm w-full sm:w-auto flex items-center justify-center gap-1.5"
             >
               {submitting ? (

@@ -1207,7 +1207,7 @@ export const searchPatientsApi = async (params = {}) => {
 
 export const filterPatientsApi = async (params = {}) => {
   const cleanParams = {};
-  const allowedKeys = ["gender", "blood_group", "city", "state", "status", "page", "size"];
+  const allowedKeys = ["gender", "blood_group", "city", "state", "status", "page", "size", "doctor_id"];
   Object.keys(params).forEach((key) => {
     if (!allowedKeys.includes(key)) return;
     const val = params[key];
@@ -5414,10 +5414,19 @@ export const createLabTestApi = async (payload) => {
 };
 
 // LAB ORDERS
-export const listLabOrdersApi = async (params = {}) =>
-  handleApiRequest(() =>
-    api.get("/lab/orders", { params, headers: { "Cache-Control": "no-cache" } })
+export const listLabOrdersApi = async (params = {}) => {
+  const cleanParams = Object.fromEntries(
+    Object.entries(params || {}).filter(
+      ([, v]) => v !== undefined && v !== null && v !== ""
+    )
   );
+  return handleApiRequest(() =>
+    api.get("/lab/orders", {
+      params: cleanParams,
+      headers: { "Cache-Control": "no-cache" },
+    })
+  );
+};
 
 export const createLabOrderApi = async (payload) =>
   handleApiRequest(() => api.post("/lab/orders", payload));
@@ -5535,10 +5544,17 @@ export const getLabSampleByIdApi = async (id) => {
 
 export const updateLabSampleApi = async (id, payload) => {
   const cleanId = requirePositiveLabId(id, "A valid sample ID is required.");
-  const cleanPayload = typeof payload === "object" && payload !== null ? { ...payload } : {};
-  // Backend FastAPI Pydantic schema SampleUpdate does not define 'status'
-  delete cleanPayload.status;
-  return handleApiRequest(() => api.put(`/lab/samples/${cleanId}`, cleanPayload));
+  const cleanPayload = {};
+  if (typeof payload === "object" && payload !== null) {
+    Object.entries(payload).forEach(([key, value]) => {
+      if (value !== undefined) {
+        cleanPayload[key] = value;
+      }
+    });
+  }
+  const result = await handleApiRequest(() => api.put(`/lab/samples/${cleanId}`, cleanPayload));
+  clearApiCache("/lab");
+  return result;
 };
 
 export const deleteLabSampleApi = async (id) =>
@@ -6095,8 +6111,64 @@ export const listNursePatientStatusesApi = async (nurseId, params = {}) =>
 export const listNursePatientLabTestsApi = async (nurseId, patientId, params = {}) =>
   handleApiRequest(async () => {
     const nId = parseNurseId(nurseId);
-    const pId = typeof patientId === "number" ? patientId : parseInt(String(patientId).replace(/\D/g, ""), 10) || 1;
-    return await api.get(`/nurses/${nId}/patients/${pId}/lab-tests`, { params });
+    const pId = Number(
+      typeof patientId === "number" ? patientId : String(patientId ?? "").replace(/\D/g, "")
+    );
+    if (!Number.isInteger(pId) || pId <= 0) {
+      throw new Error("A valid patient ID is required.");
+    }
+    const cleanParams = {};
+    if (params.page !== undefined && params.page !== null) cleanParams.page = Number(params.page);
+    if (params.size !== undefined && params.size !== null) cleanParams.size = Number(params.size);
+    if (params.status) cleanParams.status = params.status;
+    if (params.sort_by) cleanParams.sort_by = params.sort_by;
+    if (params.sort_order) cleanParams.sort_order = params.sort_order;
+    const requestConfig = { params: cleanParams, headers: { "Cache-Control": "no-cache" } };
+    try {
+      return await api.get(`/nurses/${nId}/patients/${pId}/lab-tests`, requestConfig);
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        try {
+          const verifiedDb = getUserScopedNurseDbId((v) => {
+            const n = Number(v);
+            return Number.isInteger(n) && n > 0 && n < 1000000 ? n : null;
+          });
+          if (verifiedDb && verifiedDb !== nId) {
+            return await api.get(`/nurses/${verifiedDb}/patients/${pId}/lab-tests`, requestConfig);
+          }
+        } catch (_) {}
+      }
+      throw err;
+    }
+  });
+
+// GET /api/v1/nurses/{nurse_id}/patients/{patient_id}/profile (Swagger: Get Nurse Patient Profile)
+export const getNursePatientProfileApi = async (nurseId, patientId) =>
+  handleApiRequest(async () => {
+    const nId = parseNurseId(nurseId);
+    const parsedPatientId = Number(
+      typeof patientId === "number" ? patientId : String(patientId ?? "").replace(/\D/g, "")
+    );
+    if (!Number.isInteger(parsedPatientId) || parsedPatientId <= 0) {
+      throw new Error("A valid patient ID is required.");
+    }
+    const requestConfig = { headers: { "Cache-Control": "no-cache" } };
+    try {
+      return await api.get(`/nurses/${nId}/patients/${parsedPatientId}/profile`, requestConfig);
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        try {
+          const verifiedDb = getUserScopedNurseDbId((v) => {
+            const n = Number(v);
+            return Number.isInteger(n) && n > 0 && n < 1000000 ? n : null;
+          });
+          if (verifiedDb && verifiedDb !== nId) {
+            return await api.get(`/nurses/${verifiedDb}/patients/${parsedPatientId}/profile`, requestConfig);
+          }
+        } catch (_) {}
+      }
+      throw err;
+    }
   });
 
 
@@ -7333,6 +7405,55 @@ export const downloadMedicalRecordReportApi = async (id) => {
   }
 };
 
+export const viewMedicalRecordReportApi = async (recordId) => {
+  try {
+    const response = await api.get("/doctors/medical-records/view", {
+      params: { record_id: Number(recordId) || recordId },
+      responseType: "blob",
+    });
+    const blob = response.data;
+    const contentType = (response.headers?.["content-type"] || blob?.type || "").toLowerCase();
+    if (contentType.includes("application/json")) {
+      const text = await blob.text();
+      let parsed = null;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        parsed = null;
+      }
+      if (
+        typeof parsed === "string" &&
+        (parsed.startsWith("http") || parsed.startsWith("/") || parsed.startsWith("data:"))
+      ) {
+        return { url: parsed, blob: null, filename: null };
+      }
+      const url =
+        parsed?.url ||
+        parsed?.file_url ||
+        parsed?.view_url ||
+        parsed?.data?.url ||
+        parsed?.data?.file_url ||
+        (typeof parsed?.data === "string" ? parsed.data : null);
+      if (url) {
+        return { url, blob: null, filename: null };
+      }
+      throw { ...(parsed || {}), message: parsed?.message || "Document content unavailable to view" };
+    }
+    return {
+      blob,
+      filename: extractFilenameFromDisposition(response.headers) || null,
+      url: null,
+    };
+  } catch (error) {
+    if (error?.response?.data instanceof Blob) {
+      throw await parseBlobApiError(error);
+    }
+    if (error?.message) throw error;
+    const data = error.response?.data;
+    throw data ? { ...data, status: error.response?.status } : { message: getApiErrorMessage(error) };
+  }
+};
+
 // ICU DEVICE MAPPING
 export const registerIcuDeviceApi = async (payload) =>
   handleApiRequest(() => api.post("/icu/devices", payload));
@@ -7675,7 +7796,10 @@ export const getPharmacyExpiryReportApi = async (params = {}) => {
     ];
     for (const url of endpoints) {
       try {
-        const res = await api.get(url, { params: queryParams });
+        const res = await api.get(url, {
+          params: queryParams,
+          headers: { 'Cache-Control': 'no-cache' },
+        });
         if (res && res.data) return res;
       } catch (err) {
         if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
@@ -7683,7 +7807,7 @@ export const getPharmacyExpiryReportApi = async (params = {}) => {
         }
       }
     }
-    return { data: { items: [], total_medicines: 0, expired_medicines: 0, expiring_30_days: 0, expiring_60_days: 0, expiring_90_days: 0 } };
+    return null;
   });
 };
 
@@ -7922,7 +8046,7 @@ export const fetchAllPaginatedApi = async (fetcher, baseParams = {}, maxPages = 
   const seenIds = new Set();
   const deduped = [];
   collected.forEach((item) => {
-    const key = item && typeof item === "object" ? item.id ?? item.log_id ?? item.prescription_id : null;
+    const key = item && typeof item === "object" ? item.id ?? item.patient_id ?? item.log_id ?? item.prescription_id : null;
     if (key !== undefined && key !== null) {
       const sKey = String(key);
       if (seenIds.has(sKey)) return;

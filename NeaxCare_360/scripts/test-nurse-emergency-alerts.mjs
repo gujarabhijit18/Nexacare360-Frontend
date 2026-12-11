@@ -5,6 +5,8 @@ import {
   extractDoctorNameFromAlertMessage,
   extractNurseNameFromAlertMessage,
   extractPatientNameFromAlertMessage,
+  filterRecordsByAssignedPatients,
+  formatCleanDoctorDisplayName,
   isPlaceholderPatientLabel,
   matchNurseNameFromListItem,
   resolveEmergencyAlertDoctorName,
@@ -154,4 +156,33 @@ test('resolveEmergencyAlertDoctorName resolves from doctor_name, doctor_id, appo
   assert.equal(extractDoctorNameFromAlertMessage(msg), 'Dr. Pradip Singl');
   assert.equal(extractNurseNameFromAlertMessage(msg), 'Test Nurse');
   assert.equal(extractPatientNameFromAlertMessage(msg), 'Harshal Sule');
+});
+
+test('formatCleanDoctorDisplayName deduplicates Dr. prefixes without mangling names like Drew', () => {
+  assert.equal(formatCleanDoctorDisplayName('Dr.Avinash Bachuvar'), 'Dr. Avinash Bachuvar');
+  assert.equal(formatCleanDoctorDisplayName('Dr. Dr.Avinash Bachuvar'), 'Dr. Avinash Bachuvar');
+  assert.equal(formatCleanDoctorDisplayName('Dr. Dr. Avinash Bachuvar'), 'Dr. Avinash Bachuvar');
+  assert.equal(formatCleanDoctorDisplayName('Dr Avinash Bachuvar'), 'Dr. Avinash Bachuvar');
+  assert.equal(formatCleanDoctorDisplayName('Avinash Bachuvar'), 'Dr. Avinash Bachuvar');
+  assert.equal(formatCleanDoctorDisplayName('Drew Patel'), 'Dr. Drew Patel');
+  assert.equal(formatCleanDoctorDisplayName('Dr. Physician'), '');
+});
+
+test('filterRecordsByAssignedPatients scopes to assigned patients while allowing shared multi-nurse visibility', () => {
+  const assignedIds = new Set([50, 55]);
+  const records = [
+    { id: 1, patient_id: 50, nurse_id: 2, message: 'Update by nurse 2' },
+    { id: 2, patient_id: 50, nurse_id: 7, message: 'Update by another assigned nurse 7' },
+    { id: 3, patient_id: 99, nurse_id: 2, message: 'Unassigned hospital patient 99' },
+    { id: 4, patient_id: '55', nurse_id: 9, message: 'String patient_id 55 from co-assigned nurse' },
+    { id: 5, patient_id: null, nurse_id: 2, message: 'Missing patient id' },
+  ];
+
+  const scoped = filterRecordsByAssignedPatients(records, assignedIds);
+  assert.deepEqual(
+    scoped.map((r) => r.id),
+    [1, 2, 4]
+  );
+
+  assert.deepEqual(filterRecordsByAssignedPatients(records, new Set()), []);
 });

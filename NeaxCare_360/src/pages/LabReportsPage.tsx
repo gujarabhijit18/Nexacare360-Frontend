@@ -2248,6 +2248,15 @@ export function LabReportsPage() {
               title=""
               columns={[
                 {
+                  key: 'sr_no',
+                  label: t('common.srNo', 'Sr. No.'),
+                  render: (_row: LabTest, idx: number) => (
+                    <span className="font-mono text-neutral-500 dark:text-neutral-400 font-semibold text-xs">
+                      {(pagination.page - 1) * pagination.size + idx + 1}
+                    </span>
+                  )
+                },
+                {
                   key: 'test_code',
                   label: t('labReportsPage.table.testCode'),
                   render: (row: LabTest) => (
@@ -2982,6 +2991,7 @@ export function LabReportsPage() {
                   placeholder="Select Patient"
                   searchPlaceholder="Search patient by name..."
                   className="w-full text-xs"
+                  disabled={Boolean(editTest)}
                 />
                 {orderErrors.patient && <p className="text-rose-600 text-[10px] mt-0.5">{orderErrors.patient}</p>}
               </div>
@@ -3068,9 +3078,10 @@ export function LabReportsPage() {
                 <div>
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">Status</label>
                   <select
-                    className="w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white"
+                    className="w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white disabled:opacity-75 disabled:cursor-not-allowed appearance-none"
                     value={orderStatus}
                     onChange={(e) => setOrderStatus(e.target.value as any)}
+                    disabled
                   >
                     <option value="ordered">Ordered</option>
                     <option value="collected">Collected</option>
