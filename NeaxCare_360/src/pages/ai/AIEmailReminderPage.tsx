@@ -23,7 +23,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
 import { ViewActionButton } from '@/components/ui/view-action-button';
-import { listPatientsApi, listAppointmentsApi, getUpcomingAppointmentsApi } from '@/api/api';
+import { listPatientsApi, listAppointmentsApi, getUpcomingAppointmentsApi, getPatientByIdApi, extractPatientRecord } from '@/api/api';
 import {
   sendTemplateEmailApi,
   sendMediaEmailApi,
@@ -174,9 +174,140 @@ function isValidEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
 
+function unwrapListItems(res: any): any[] {
+  const raw = res?.data ?? res;
+  if (Array.isArray(raw?.items)) return raw.items;
+  if (Array.isArray(raw)) return raw;
+  if (Array.isArray(raw?.data?.items)) return raw.data.items;
+  if (Array.isArray(raw?.data)) return raw.data;
+  return [];
+}
+
+function firstNonEmptyEmail(...values: unknown[]): string {
+  for (const value of values) {
+    if (typeof value !== 'string') continue;
+    const trimmed = value.trim();
+    if (trimmed && trimmed.includes('@')) return trimmed;
+  }
+  return '';
+}
+
+function extractPatientEmail(...sources: any[]): string {
+  for (const src of sources) {
+    if (!src || typeof src !== 'object') continue;
+    const found = firstNonEmptyEmail(
+      src.email,
+      src.Email,
+      src.email_address,
+      src.patient_email,
+      src.contact_email,
+      src.user_email,
+      src.mail,
+      src.user?.email,
+      src.contact?.email,
+      src.patient?.email,
+      src.patient?.email_address,
+      src.patient?.patient_email,
+      src.patient?.user?.email
+    );
+    if (found) return found;
+  }
+  return '';
+}
+
 function patientName(patient?: any) {
   if (!patient) return 'Patient';
-  return `${patient.first_name || ''} ${patient.last_name || ''}`.trim() || 'Patient';
+  return (
+    `${patient.first_name || ''} ${patient.last_name || ''}`.trim() ||
+    patient.full_name ||
+    patient.name ||
+    patient.patient_name ||
+    'Patient'
+  );
+}
+
+function appointmentPatientId(appt?: any): string {
+  return String(
+    appt?.patient_id ??
+      appt?.patientId ??
+      appt?.patient?.id ??
+      appt?.patient?.patient_id ??
+      ''
+  ).trim();
+}
+
+function appointmentPatientName(appt?: any): string {
+  return (
+    appt?.patient_name ||
+    appt?.patient?.full_name ||
+    appt?.patient?.name ||
+    `${appt?.patient?.first_name || ''} ${appt?.patient?.last_name || ''}`.trim() ||
+    ''
+  );
+}
+
+function normalizePersonName(value?: string) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function patientLookupKeys(patient?: any): string[] {
+  if (!patient || typeof patient !== 'object') return [];
+  return [
+    patient.id,
+    patient.patient_id,
+    patient.patient_code,
+    patient.uuid,
+    patient.user_id,
+  ]
+    .map((key) => String(key ?? '').trim())
+    .filter(Boolean);
+}
+
+function buildPatientIndex(patients: any[]) {
+  const byId = new Map<string, any>();
+  const byName = new Map<string, any[]>();
+
+  for (const patient of patients) {
+    for (const key of patientLookupKeys(patient)) {
+      const existing = byId.get(key);
+      if (!existing || (!extractPatientEmail(existing) && extractPatientEmail(patient))) {
+        byId.set(key, patient);
+      }
+    }
+    const nameKey = normalizePersonName(patientName(patient));
+    if (!nameKey || nameKey === 'patient') continue;
+    const list = byName.get(nameKey) || [];
+    list.push(patient);
+    byName.set(nameKey, list);
+  }
+
+  return { byId, byName };
+}
+
+function findPatientForAppointment(appt: any, index: ReturnType<typeof buildPatientIndex>) {
+  const directKeys = [
+    appointmentPatientId(appt),
+    appt?.patient?.patient_code,
+    appt?.patient_code,
+  ]
+    .map((key) => String(key ?? '').trim())
+    .filter(Boolean);
+
+  for (const key of directKeys) {
+    const match = index.byId.get(key);
+    if (match) return match;
+  }
+
+  const nameKey = normalizePersonName(appointmentPatientName(appt));
+  const named = nameKey ? index.byName.get(nameKey) : undefined;
+  if (named?.length === 1) return named[0];
+  if (named && named.length > 1) {
+    return named.find((p) => extractPatientEmail(p)) || named[0];
+  }
+  return undefined;
 }
 
 function appointmentDoctor(appt?: any) {
@@ -346,6 +477,7 @@ export function AIEmailReminderPage() {
   const [loadingPatients, setLoadingPatients] = useState(false);
   const [upcomingAppointments, setUpcomingAppointments] = useState<any[]>([]);
   const [loadingUpcomingAppointments, setLoadingUpcomingAppointments] = useState(false);
+  const emailLookupAttempted = useRef<Set<string>>(new Set());
   const [emails, setEmails] = useState<EmailReminder[]>([]);
   const [loadingEmails, setLoadingEmails] = useState(false);
   const [emailCounts, setEmailCounts] = useState<EmailMessageCounts | null>(null);
@@ -421,66 +553,61 @@ export function AIEmailReminderPage() {
   const templates = EMAIL_TEMPLATES[templateLang];
   const tplLangTemplates = EMAIL_TEMPLATES[tplLanguage];
 
+  const patientIndex = useMemo(() => buildPatientIndex(patients), [patients]);
+
   const patientSelectOptions = useMemo(
     () =>
       patients.map((p) => ({
         value: String(p.id),
         label: patientName(p),
-        details: p.email || 'No email',
+        details: extractPatientEmail(p) || 'No email',
       })),
     [patients]
   );
 
   const reminderPatientSelectOptions = useMemo(() => {
-    const patientsById = new Map(patients.map((p) => [String(p.id), p]));
     const options: Array<{ value: string; label: string; details: string }> = [];
     const seen = new Set<string>();
 
     for (const appt of upcomingAppointments) {
-      const pid = String(appt?.patient_id ?? appt?.patient?.id ?? '').trim();
+      const pid = appointmentPatientId(appt);
       if (!pid || seen.has(pid)) continue;
       seen.add(pid);
 
-      const patient = patientsById.get(pid);
-      if (patient) {
-        options.push({
-          value: pid,
-          label: patientName(patient),
-          details: patient.email || 'No email',
-        });
-        continue;
-      }
-
-      const fallbackName =
-        appt?.patient_name ||
-        appt?.patient?.full_name ||
-        appt?.patient?.name ||
-        `${appt?.patient?.first_name || ''} ${appt?.patient?.last_name || ''}`.trim() ||
-        `Patient ${pid}`;
+      const patient = findPatientForAppointment(appt, patientIndex);
+      const email = extractPatientEmail(patient, appt, appt?.patient);
       options.push({
         value: pid,
-        label: fallbackName,
-        details: appt?.patient?.email || appt?.email || 'No email',
+        label: patient ? patientName(patient) : appointmentPatientName(appt) || `Patient ${pid}`,
+        details: email || 'No email',
       });
     }
 
     return options;
-  }, [patients, upcomingAppointments]);
+  }, [patientIndex, upcomingAppointments]);
 
   const emailsForPatientIds = useCallback(
     (ids: string[]) =>
       ids
-        .map((id) => patients.find((p) => String(p.id) === id)?.email)
+        .map((id) => {
+          const fromList = patients.find((p) => patientLookupKeys(p).includes(id));
+          if (fromList) {
+            const email = extractPatientEmail(fromList);
+            if (email) return email;
+          }
+          const appt = upcomingAppointments.find((a) => appointmentPatientId(a) === id);
+          return extractPatientEmail(fromList, appt, appt?.patient);
+        })
         .filter((email): email is string => Boolean(email && String(email).trim()))
         .join(', '),
-    [patients]
+    [patients, upcomingAppointments]
   );
 
   const fetchPatients = useCallback(async () => {
     setLoadingPatients(true);
     try {
-      const res = await listPatientsApi({ page: 1, size: 200 });
-      setPatients(res?.data?.items || []);
+      const res = await listPatientsApi({ page: 1, size: 1000 });
+      setPatients(unwrapListItems(res));
     } catch (err) {
       console.error('Failed to fetch patients', err);
     } finally {
@@ -558,6 +685,77 @@ export function AIEmailReminderPage() {
   useEffect(() => {
     fetchUpcomingAppointments();
   }, [fetchUpcomingAppointments]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const enrichMissingPatientEmails = async () => {
+      if (!upcomingAppointments.length) return;
+
+      const missingIds = Array.from(
+        new Set(
+          upcomingAppointments
+            .map((appt) => appointmentPatientId(appt))
+            .filter((id) => {
+              if (!id || emailLookupAttempted.current.has(id)) return false;
+              const appt = upcomingAppointments.find((a) => appointmentPatientId(a) === id);
+              const patient = appt ? findPatientForAppointment(appt, patientIndex) : undefined;
+              return !extractPatientEmail(patient, appt, appt?.patient);
+            })
+        )
+      ).slice(0, 80);
+
+      if (missingIds.length === 0) return;
+      missingIds.forEach((id) => emailLookupAttempted.current.add(id));
+
+      const results = await Promise.allSettled(missingIds.map((id) => getPatientByIdApi(id)));
+      if (cancelled) return;
+
+      const extras = results
+        .map((result) => (result.status === 'fulfilled' ? extractPatientRecord(result.value) : null))
+        .filter((patient): patient is NonNullable<typeof patient> => Boolean(patient));
+
+      if (extras.length === 0) return;
+
+      setPatients((prev) => {
+        const next = [...prev];
+        for (const extra of extras) {
+          const extraKeys = new Set(patientLookupKeys(extra));
+          const idx = next.findIndex((p) => patientLookupKeys(p).some((key) => extraKeys.has(key)));
+          if (idx >= 0) {
+            next[idx] = { ...next[idx], ...extra };
+          } else {
+            next.push(extra);
+          }
+        }
+        return next;
+      });
+    };
+
+    void enrichMissingPatientEmails();
+    return () => {
+      cancelled = true;
+    };
+  }, [upcomingAppointments, patientIndex]);
+
+  useEffect(() => {
+    const fillIfEmpty = (ids: string[], current: string, setter: (value: string) => void) => {
+      if (ids.length === 0 || current.trim()) return;
+      const next = emailsForPatientIds(ids);
+      if (next) setter(next);
+    };
+    fillIfEmpty(tplPatientIds, tplEmail, setTplEmail);
+    fillIfEmpty(mediaPatientIds, mediaEmail, setMediaEmail);
+    fillIfEmpty(remPatientIds, remEmail, setRemEmail);
+  }, [
+    emailsForPatientIds,
+    tplPatientIds,
+    tplEmail,
+    mediaPatientIds,
+    mediaEmail,
+    remPatientIds,
+    remEmail,
+  ]);
 
   useEffect(() => {
     fetchEmails();
