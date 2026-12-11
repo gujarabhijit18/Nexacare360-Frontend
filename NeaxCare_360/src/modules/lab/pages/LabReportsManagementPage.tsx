@@ -1,20 +1,22 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Search, ShieldCheck, XCircle, Download, FileText,
-  FileSignature, Loader2, RefreshCcw, Trash2, FilePlus,
+  FileSignature, Loader2, Trash2, FilePlus,
   CheckCircle2, Clock, ClipboardList, AlertCircle,
   Stethoscope, UserCheck, CalendarDays,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import {
   hasApiAccessToken, listLabReportsApi, getLabReportByIdApi,
   approveLabReportApi, rejectLabReportApi, verifyLabReportTechnicianApi,
   verifyLabReportDoctorApi, deleteLabReportApi, downloadLabReportFileApi,
   createLabReportApi, getLabDashboardApi, listLabOrdersApi, listLabResultsApi,
-  getLabOrderByIdApi,
+  getLabOrderByIdApi, clearApiCache,
   type LabReport, type LabDashboardData, type LabOrder,
 } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
@@ -35,11 +37,50 @@ import {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-interface ReportsApiResponse {
-  data?: { items?: LabReport[]; total?: number; page?: number; size?: number; pages?: number; };
+type ReportStatusFilter =
+  | 'all'
+  | 'pending_review'
+  | 'approved'
+  | 'critical_rejected'
+  | 'tech_verified'
+  | 'doctor_approved';
+
+function resolveReportStatusParam(raw: string | null): ReportStatusFilter {
+  const s = String(raw || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (s === 'pending_review' || s === 'pending_approval' || s === 'pending') return 'pending_review';
+  if (s === 'approved') return 'approved';
+  if (s === 'critical_rejected' || s === 'critical' || s === 'rejected') return 'critical_rejected';
+  if (s === 'tech_verified' || s === 'technician_verified') return 'tech_verified';
+  if (s === 'doctor_approved' || s === 'doctor_verified') return 'doctor_approved';
+  return 'all';
+}
+
+interface ReportsPayload {
   items?: LabReport[];
   total?: number;
+  page?: number;
+  size?: number;
   pages?: number;
+  pending_review_count?: number;
+  approved_count?: number;
+  critical_rejected_count?: number;
+  total_reports_count?: number;
+  pending_review?: number;
+  approved?: number;
+  critical_rejected?: number;
+  total_reports?: number;
+  tech_verified?: number;
+  tech_verified_count?: number;
+  technician_verified?: number;
+  technician_verified_count?: number;
+  technician_verified_reports?: number;
+  doctor_approved?: number;
+  doctor_approved_count?: number;
+  doctor_approved_reports?: number;
+}
+
+interface ReportsApiResponse extends ReportsPayload {
+  data?: ReportsPayload;
 }
 
 // ─── Utilities ────────────────────────────────────────────────────────────────
@@ -92,17 +133,75 @@ function isDecided(status?: string): boolean {
   return s.includes('approved') || s.includes('rejected') || s.includes('completed');
 }
 
+function matchesReportStatusFilter(report: LabReport, filter: ReportStatusFilter): boolean {
+  if (filter === 'all') return true;
+  const s = (report.status || '').toLowerCase();
+  if (filter === 'pending_review') {
+    return !isDecided(report.status);
+  }
+  if (filter === 'approved') {
+    return s.includes('approved') || s.includes('completed');
+  }
+  if (filter === 'tech_verified') {
+    const hasTechVerified =
+      Boolean(report.technician_verified_at) ||
+      (report.technician_verified_by != null && Number(report.technician_verified_by) > 0) ||
+      s.includes('technician');
+    return hasTechVerified && !s.includes('rejected') && !s.includes('approved') && !report.approved_at;
+  }
+  if (filter === 'doctor_approved') {
+    return (
+      s.includes('approved') ||
+      s.includes('completed') ||
+      Boolean(report.approved_at) ||
+      Boolean(report.doctor_verified_at) ||
+      (report.doctor_verified_by != null && Number(report.doctor_verified_by) > 0) ||
+      s.includes('doctor_verified')
+    );
+  }
+  if (filter === 'critical_rejected') {
+    const r = report as LabReport & { is_critical?: boolean; test_result?: { is_critical?: boolean } };
+    return s.includes('reject') || s.includes('critical') || Boolean(r.is_critical) || Boolean(r.test_result?.is_critical);
+  }
+  return true;
+}
+
 // ─── Sub-Components ───────────────────────────────────────────────────────────
 
-function StatCard({ label, value, icon, loading }: { label: string; value: number | string | undefined; icon: React.ReactNode; loading?: boolean; }) {
+function StatCard({
+  label,
+  value,
+  icon,
+  loading,
+  active,
+  activeClassName,
+  onClick,
+}: {
+  label: string;
+  value: number | string | undefined;
+  icon: React.ReactNode;
+  loading?: boolean;
+  active?: boolean;
+  activeClassName?: string;
+  onClick?: () => void;
+}) {
   return (
-    <div className="bg-white dark:bg-[#0b0f19] rounded-xl p-5 border border-neutral-200 dark:border-white/10 shadow-sm flex flex-col justify-between h-[100px] min-w-0 transition-colors">
-      <p className="text-sm font-medium text-neutral-500 dark:text-neutral-400 truncate">{label}</p>
-      <div className="flex items-end justify-between gap-2">
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`w-full text-left bg-white dark:bg-[#0b0f19] rounded-xl p-5 border shadow-sm flex flex-col justify-between h-[100px] min-w-0 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0096B4] ${
+        active
+          ? (activeClassName || 'border-[#0096B4] ring-2 ring-[#0096B4]/20 bg-[#0096B4]/[0.03] dark:bg-[#0096B4]/10')
+          : 'border-neutral-200 dark:border-white/10 hover:border-neutral-300 dark:hover:border-white/25 hover:shadow-md'
+      }`}
+    >
+      <p className="text-sm font-medium text-neutral-500 dark:text-neutral-400 truncate w-full">{label}</p>
+      <div className="flex items-end justify-between gap-2 w-full">
         {loading ? <div className="h-7 w-16 rounded bg-neutral-100 dark:bg-white/10 animate-pulse" /> : <h3 className="text-2xl font-bold text-neutral-900 dark:text-white">{value ?? 0}</h3>}
         <div className="shrink-0 mb-0.5">{icon}</div>
       </div>
-    </div>
+    </button>
   );
 }
 
@@ -186,9 +285,27 @@ export function LabReportsManagementPage() {
   const canReject = isLabRole;
   const canApprove = isLabRole || isDoctor;
 
+  const [searchParams, setSearchParams] = useSearchParams();
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<ReportStatusFilter>(() =>
+    resolveReportStatusParam(searchParams.get('status'))
+  );
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    const paramStatus = searchParams.get('status');
+    setStatusFilter(resolveReportStatusParam(paramStatus));
+    setPage(1);
+  }, [searchParams]);
   const limit = 20;
+  const [savedApiCounts, setSavedApiCounts] = useState<{
+    pendingReview?: number;
+    techVerified?: number;
+    doctorApproved?: number;
+    approved?: number;
+    criticalRejected?: number;
+    totalReports?: number;
+  }>({});
 
   const [showDetailDrawer, setShowDetailDrawer] = useState(false);
   const [selectedReport, setSelectedReport] = useState<LabReport | null>(null);
@@ -201,8 +318,9 @@ export function LabReportsManagementPage() {
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const { testOrders } = useLab();
+  const { testOrders, refreshOrders } = useLab();
   const [fetchedOrders, setFetchedOrders] = useState<Map<number, any>>(new Map());
+  const [isRefreshingList, setIsRefreshingList] = useState(false);
 
   const [technicianRemarks, setTechnicianRemarks] = useState('');
   const [doctorRemarks, setDoctorRemarks] = useState('');
@@ -212,9 +330,14 @@ export function LabReportsManagementPage() {
 
   // ── Queries ──────────────────────────────────────────────────────────────────
 
+  const isStatusFiltered = statusFilter !== 'all';
+
   const { data: reportsRaw, isLoading: reportsLoading, isError: reportsError, refetch: refetchReports, isFetching: reportsFetching } = useApiQuery({
-    queryKey: ['lrm-reports', page, limit],
-    queryFn: () => listLabReportsApi({ page, size: limit }),
+    queryKey: ['lrm-reports', isStatusFiltered ? 'all-for-filter' : page, isStatusFiltered ? 500 : limit],
+    queryFn: () => listLabReportsApi({
+      page: isStatusFiltered ? 1 : page,
+      size: isStatusFiltered ? 500 : limit,
+    }),
     cachePolicy: 'no-cache',
     enabled: hasApiAccessToken(),
   });
@@ -226,7 +349,7 @@ export function LabReportsManagementPage() {
     enabled: hasApiAccessToken(),
   });
 
-  const { data: ordersRaw, isLoading: ordersLoading } = useApiQuery({
+  const { data: ordersRaw, isLoading: ordersLoading, refetch: refetchOrders } = useApiQuery({
     queryKey: ['lrm-orders-list'],
     queryFn: () => listLabOrdersApi({ page: 1, size: 500, sort_by: 'ordered_at', sort_order: 'desc' } as any),
     cachePolicy: 'dynamic',
@@ -307,15 +430,70 @@ export function LabReportsManagementPage() {
     return map;
   }, [availableOrders, testOrders, fetchedOrders]);
 
-  const { reports, totalItems, totalPages } = useMemo(() => {
+  const { reports, totalItems, totalPages, apiCounts } = useMemo(() => {
     const raw = reportsRaw as ReportsApiResponse | undefined;
-    if (!raw) return { reports: [], totalItems: 0, totalPages: 1 };
-    const inner = raw.data ?? raw;
-    const items: LabReport[] = Array.isArray(inner) ? (inner as LabReport[]) : ((inner as { items?: LabReport[] }).items ?? []);
-    const total = (inner as { total?: number }).total ?? items.length;
-    const pages = (inner as { pages?: number }).pages ?? (Math.ceil(total / limit) || 1);
-    return { reports: items, totalItems: total, totalPages: pages };
+    if (!raw) {
+      return {
+        reports: [],
+        totalItems: 0,
+        totalPages: 1,
+        apiCounts: {} as {
+          pendingReview?: number;
+          techVerified?: number;
+          doctorApproved?: number;
+          approved?: number;
+          criticalRejected?: number;
+          totalReports?: number;
+        },
+      };
+    }
+    const inner = (raw.data ?? raw) as ReportsPayload | LabReport[];
+    const payload = Array.isArray(inner) ? undefined : inner;
+    const items: LabReport[] = Array.isArray(inner) ? inner : (payload?.items ?? []);
+    const total = payload?.total ?? items.length;
+    const pages = payload?.pages ?? (Math.ceil(total / limit) || 1);
+    return {
+      reports: items,
+      totalItems: total,
+      totalPages: pages,
+      apiCounts: {
+        pendingReview: payload?.pending_review ?? payload?.pending_review_count,
+        techVerified:
+          payload?.tech_verified ??
+          payload?.tech_verified_count ??
+          payload?.technician_verified ??
+          payload?.technician_verified_count ??
+          payload?.technician_verified_reports,
+        doctorApproved:
+          payload?.doctor_approved ??
+          payload?.doctor_approved_count ??
+          payload?.doctor_approved_reports,
+        approved: payload?.approved ?? payload?.approved_count,
+        criticalRejected: payload?.critical_rejected ?? payload?.critical_rejected_count,
+        totalReports: payload?.total_reports ?? payload?.total_reports_count ?? payload?.total,
+      },
+    };
   }, [reportsRaw, limit]);
+
+  useEffect(() => {
+    if (
+      apiCounts.pendingReview !== undefined ||
+      apiCounts.techVerified !== undefined ||
+      apiCounts.doctorApproved !== undefined ||
+      apiCounts.approved !== undefined ||
+      apiCounts.criticalRejected !== undefined ||
+      apiCounts.totalReports !== undefined
+    ) {
+      setSavedApiCounts((prev) => ({
+        pendingReview: apiCounts.pendingReview ?? prev.pendingReview,
+        techVerified: apiCounts.techVerified ?? prev.techVerified,
+        doctorApproved: apiCounts.doctorApproved ?? prev.doctorApproved,
+        approved: apiCounts.approved ?? prev.approved,
+        criticalRejected: apiCounts.criticalRejected ?? prev.criticalRejected,
+        totalReports: apiCounts.totalReports ?? prev.totalReports,
+      }));
+    }
+  }, [apiCounts]);
 
   const eligibleOrders = useMemo(() => {
     const reportedOrderIds = new Set(
@@ -390,10 +568,15 @@ export function LabReportsManagementPage() {
     });
   }, [reports, fetchedOrders]);
 
+  const statusFilteredReports = useMemo(() => {
+    if (statusFilter === 'all') return reports;
+    return reports.filter((r) => matchesReportStatusFilter(r, statusFilter));
+  }, [reports, statusFilter]);
+
   const filteredReports = useMemo(() => {
-    if (!searchQuery.trim()) return reports;
+    if (!searchQuery.trim()) return statusFilteredReports;
     const q = searchQuery.toLowerCase().trim();
-    return reports.filter((r) => {
+    return statusFilteredReports.filter((r) => {
       const matchedOrder = r.test_order_id ? orderMap.get(Number(r.test_order_id)) : undefined;
       const orderNum = (matchedOrder?.order_number || (r.test_order_id ? `ord-${r.test_order_id}` : '')).toLowerCase();
       const patient = (resolveLivePatientName(r) || matchedOrder?.patient_name || '').toLowerCase();
@@ -412,20 +595,119 @@ export function LabReportsManagementPage() {
         String(r.test_order_id || '').includes(q)
       );
     });
-  }, [reports, searchQuery, orderMap]);
+  }, [statusFilteredReports, searchQuery, orderMap]);
 
-  const pendingCount = dashboardData.reports_pending_approval ?? reports.filter((r) => !isDecided(r.status)).length;
-  const approvedCount = dashboardData.approved_reports || reports.filter((r) => r.status?.toLowerCase().includes('approved')).length;
-  const criticalCount = dashboardData.critical_reports || reports.filter((r) => r.status?.toLowerCase().includes('reject') || r.status?.toLowerCase().includes('critical')).length;
-  const totalCount = (dashboardData.total_reports && dashboardData.total_reports > 0)
-    ? dashboardData.total_reports
-    : (totalItems || reports.length);
+  const effectiveTotalItems = isStatusFiltered || searchQuery.trim()
+    ? filteredReports.length
+    : totalItems;
+  const effectiveTotalPages = isStatusFiltered
+    ? Math.max(1, Math.ceil(filteredReports.length / limit))
+    : totalPages;
+  const displayedReports = useMemo(() => {
+    if (!isStatusFiltered) return filteredReports;
+    const start = (page - 1) * limit;
+    return filteredReports.slice(start, start + limit);
+  }, [filteredReports, isStatusFiltered, page, limit]);
+
+  const pendingCount =
+    apiCounts.pendingReview ??
+    savedApiCounts.pendingReview ??
+    dashboardData.reports_pending_approval ??
+    reports.filter((r) => !isDecided(r.status)).length;
+  const techVerifiedCount =
+    apiCounts.techVerified ??
+    savedApiCounts.techVerified ??
+    dashboardData.technician_verified_reports ??
+    reports.filter((r) => matchesReportStatusFilter(r, 'tech_verified')).length;
+  const doctorApprovedCount =
+    apiCounts.doctorApproved ??
+    savedApiCounts.doctorApproved ??
+    dashboardData.doctor_approved_reports ??
+    reports.filter((r) => matchesReportStatusFilter(r, 'doctor_approved')).length;
+  const approvedCount =
+    apiCounts.approved ??
+    savedApiCounts.approved ??
+    dashboardData.approved_reports ??
+    reports.filter((r) => r.status?.toLowerCase().includes('approved')).length;
+  const criticalCount =
+    apiCounts.criticalRejected ??
+    savedApiCounts.criticalRejected ??
+    dashboardData.critical_reports ??
+    reports.filter((r) => r.status?.toLowerCase().includes('reject') || r.status?.toLowerCase().includes('critical')).length;
+  const totalCount =
+    apiCounts.totalReports ??
+    savedApiCounts.totalReports ??
+    ((dashboardData.total_reports && dashboardData.total_reports > 0)
+      ? dashboardData.total_reports
+      : (totalItems || reports.length));
+
+  const countsLoading =
+    reportsLoading &&
+    savedApiCounts.totalReports === undefined &&
+    savedApiCounts.pendingReview === undefined &&
+    !dashboardRaw;
+
+  const handleStatCardClick = useCallback((filter: ReportStatusFilter) => {
+    const next: ReportStatusFilter = filter === 'all' ? 'all' : statusFilter === filter ? 'all' : filter;
+    setStatusFilter(next);
+    setPage(1);
+    const nextParams = new URLSearchParams(searchParams);
+    if (next === 'all') {
+      nextParams.delete('status');
+    } else {
+      nextParams.set('status', next);
+    }
+    setSearchParams(nextParams, { replace: true });
+  }, [statusFilter, searchParams, setSearchParams]);
+
+  const activeFilterLabel = useMemo(() => {
+    if (statusFilter === 'pending_review') return t('labReportsManagementPage.stats.pendingReview', 'Pending Review');
+    if (statusFilter === 'approved') return t('labReportsManagementPage.stats.approved', 'Approved');
+    if (statusFilter === 'critical_rejected') return t('labReportsManagementPage.stats.criticalRejected', 'Critical / Rejected');
+    if (statusFilter === 'tech_verified') return t('labReportsManagementPage.stats.techVerified', 'Tech Verified');
+    if (statusFilter === 'doctor_approved') return t('labReportsManagementPage.stats.doctorApproved', 'Doctor Approved');
+    return null;
+  }, [statusFilter, t]);
+
+  const displayedCount = effectiveTotalItems;
 
   // ── Handlers ─────────────────────────────────────────────────────────────────
 
+  const refreshAllData = useCallback(async () => {
+    setIsRefreshingList(true);
+    try {
+      clearApiCache('/lab/reports');
+      clearApiCache('/lab/dashboard');
+      clearApiCache('/lab/orders');
+      setFetchedOrders(new Map());
+      const [reportsRes] = await Promise.all([
+        refetchReports(),
+        refetchDashboard(),
+        refetchOrders(),
+        refreshOrders(),
+      ]);
+      return reportsRes;
+    } finally {
+      setIsRefreshingList(false);
+    }
+  }, [refetchReports, refetchDashboard, refetchOrders, refreshOrders]);
+
   const handleRefresh = useCallback(async () => {
-    await Promise.all([refetchReports(), refetchDashboard()]);
-  }, [refetchReports, refetchDashboard]);
+    await refreshAllData();
+  }, [refreshAllData]);
+
+  const handleManualRefresh = useCallback(async () => {
+    try {
+      const reportsRes = await refreshAllData();
+      if (reportsRes?.isError && reportsRes.error) {
+        showApiError(reportsRes.error, t('labReportsManagementPage.toasts.refreshFailed', 'Failed to refresh lab reports.'));
+        return;
+      }
+      toast.success(t('labReportsManagementPage.toasts.refreshed', 'Lab reports refreshed successfully.'));
+    } catch (err) {
+      showApiError(err, t('labReportsManagementPage.toasts.refreshFailed', 'Failed to refresh lab reports.'));
+    }
+  }, [refreshAllData, toast, t]);
 
   const loadReportDetails = useCallback(async (report: LabReport) => {
     setSelectedReport(report);
@@ -572,7 +854,7 @@ export function LabReportsManagementPage() {
     return <QueryErrorState error={new Error('Failed to load lab reports.')} onRetry={handleRefresh} />;
   }
 
-  const isBusy = reportsLoading || reportsFetching;
+  const isBusy = reportsLoading || reportsFetching || isRefreshingList;
   const reportNotDecided = selectedReport && !selectedReport.approved_at &&
     !selectedReport.status?.toLowerCase().includes('rejected') &&
     !selectedReport.status?.toLowerCase().includes('approved');
@@ -586,16 +868,12 @@ export function LabReportsManagementPage() {
           title={t('labReportsManagementPage.title', 'Lab Reports')}
           subtitle={t('labReportsManagementPage.subtitle', 'Manage, review, verify and approve laboratory reports.')}
         />
-        <div className="flex flex-wrap gap-2">
-          <Button
-            onClick={handleRefresh}
-            disabled={isBusy}
-            variant="outline"
-            className="border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900/80 hover:bg-neutral-50 dark:hover:bg-slate-800 text-neutral-700 dark:text-neutral-300 shadow-sm cursor-pointer"
-            aria-label="Refresh"
-          >
-            <RefreshCcw size={15} className={`mr-2 ${isBusy ? 'animate-spin' : ''}`} />{t('labReportsManagementPage.refresh', 'Refresh')}
-          </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <RefreshButton
+            onRefresh={handleManualRefresh}
+            loading={isBusy}
+            className="border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900 hover:bg-neutral-50 dark:hover:bg-slate-800 text-neutral-600 dark:text-neutral-300 h-9"
+          />
           {canCreate && (
             <Button
               className="bg-[#0096B4] hover:bg-[#00829c] text-white shadow-sm font-semibold cursor-pointer"
@@ -609,11 +887,61 @@ export function LabReportsManagementPage() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
-        <StatCard label={t('labReportsManagementPage.stats.pendingReview', 'Pending Review')} value={pendingCount} icon={<Clock size={20} className="text-amber-500" />} loading={!dashboardRaw} />
-        <StatCard label={t('labReportsManagementPage.stats.approved', 'Approved')} value={approvedCount} icon={<CheckCircle2 size={20} className="text-emerald-500" />} loading={!dashboardRaw} />
-        <StatCard label={t('labReportsManagementPage.stats.criticalRejected', 'Critical / Rejected')} value={criticalCount} icon={<XCircle size={20} className="text-rose-400" />} loading={!dashboardRaw} />
-        <StatCard label={t('labReportsManagementPage.stats.totalReports', 'Total Reports')} value={totalCount} icon={<FileText size={20} className="text-[#0096B4]" />} loading={!dashboardRaw} />
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 md:gap-4">
+        <StatCard
+          label={t('labReportsManagementPage.stats.pendingReview', 'Pending Review')}
+          value={pendingCount}
+          icon={<Clock size={20} className="text-amber-500" />}
+          loading={countsLoading}
+          active={statusFilter === 'pending_review'}
+          activeClassName="border-amber-400 dark:border-amber-500/70 ring-2 ring-amber-400/20 bg-amber-50/40 dark:bg-amber-500/10"
+          onClick={() => handleStatCardClick('pending_review')}
+        />
+        <StatCard
+          label={t('labReportsManagementPage.stats.techVerified', 'Tech Verified')}
+          value={techVerifiedCount}
+          icon={<CheckCircle2 size={20} className="text-indigo-500" />}
+          loading={countsLoading}
+          active={statusFilter === 'tech_verified'}
+          activeClassName="border-indigo-400 dark:border-indigo-500/70 ring-2 ring-indigo-400/20 bg-indigo-50/40 dark:bg-indigo-500/10"
+          onClick={() => handleStatCardClick('tech_verified')}
+        />
+        <StatCard
+          label={t('labReportsManagementPage.stats.doctorApproved', 'Doctor Approved')}
+          value={doctorApprovedCount}
+          icon={<CheckCircle2 size={20} className="text-teal-500" />}
+          loading={countsLoading}
+          active={statusFilter === 'doctor_approved'}
+          activeClassName="border-teal-400 dark:border-teal-500/70 ring-2 ring-teal-400/20 bg-teal-50/40 dark:bg-teal-500/10"
+          onClick={() => handleStatCardClick('doctor_approved')}
+        />
+        <StatCard
+          label={t('labReportsManagementPage.stats.approved', 'Approved')}
+          value={approvedCount}
+          icon={<CheckCircle2 size={20} className="text-emerald-500" />}
+          loading={countsLoading}
+          active={statusFilter === 'approved'}
+          activeClassName="border-emerald-400 dark:border-emerald-500/70 ring-2 ring-emerald-400/20 bg-emerald-50/40 dark:bg-emerald-500/10"
+          onClick={() => handleStatCardClick('approved')}
+        />
+        <StatCard
+          label={t('labReportsManagementPage.stats.criticalRejected', 'Critical / Rejected')}
+          value={criticalCount}
+          icon={<XCircle size={20} className="text-rose-400" />}
+          loading={countsLoading}
+          active={statusFilter === 'critical_rejected'}
+          activeClassName="border-rose-400 dark:border-rose-500/70 ring-2 ring-rose-400/20 bg-rose-50/40 dark:bg-rose-500/10"
+          onClick={() => handleStatCardClick('critical_rejected')}
+        />
+        <StatCard
+          label={t('labReportsManagementPage.stats.totalReports', 'Total Reports')}
+          value={totalCount}
+          icon={<FileText size={20} className="text-[#0096B4]" />}
+          loading={countsLoading}
+          active={statusFilter === 'all'}
+          activeClassName="border-[#0096B4] dark:border-cyan-500/70 ring-2 ring-[#0096B4]/20 bg-cyan-50/40 dark:bg-cyan-500/10"
+          onClick={() => handleStatCardClick('all')}
+        />
       </div>
 
       {/* Table Card */}
@@ -627,29 +955,52 @@ export function LabReportsManagementPage() {
               className="pl-9 bg-white dark:bg-slate-900/80 border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white text-xs placeholder:text-neutral-400 dark:placeholder:text-neutral-500 rounded-md shadow-sm h-9 focus:border-[#0096B4] focus:ring-1 focus:ring-[#0096B4]"
               placeholder={t('labReportsManagementPage.searchPlaceholder', 'Search reports on this page…')}
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
               aria-label="Search"
             />
           </div>
-          <div className="flex items-center gap-2.5 self-end sm:self-auto">
+          <div className="flex items-center flex-wrap gap-2.5 self-end sm:self-auto">
+            {activeFilterLabel && (
+              <button
+                type="button"
+                onClick={() => handleStatCardClick('all')}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#0096B4]/10 text-[#0096B4] dark:text-cyan-300 border border-[#0096B4]/30 hover:bg-[#0096B4]/20 transition-colors cursor-pointer"
+                title={t('labReportsManagementPage.clearStatusFilter', 'Clear status filter')}
+              >
+                <span>{activeFilterLabel}</span>
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
             <h3 className="font-semibold text-neutral-800 dark:text-white text-sm md:text-base">{t('labReportsManagementPage.listTitle', 'Laboratory Reports List')}</h3>
             <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-neutral-100 dark:bg-slate-800 text-neutral-600 dark:text-neutral-300 border border-neutral-200 dark:border-white/10">
-              {totalItems === 1
-                ? t('labReportsManagementPage.reportCountSingle', '{{count}} Report', { count: totalItems || reports.length })
-                : t('labReportsManagementPage.reportCount', '{{count}} Reports', { count: totalItems || reports.length })}
+              {displayedCount === 1
+                ? t('labReportsManagementPage.reportCountSingle', '{{count}} Report', { count: displayedCount })
+                : t('labReportsManagementPage.reportCount', '{{count}} Reports', { count: displayedCount })}
             </span>
           </div>
         </div>
 
         {/* Content */}
         <div className="min-h-[360px]">
-          {reportsLoading ? (
+          {isBusy ? (
             <div className="p-5"><TableLoadingSkeleton rows={6} columns={7} /></div>
-          ) : filteredReports.length === 0 ? (
+          ) : displayedReports.length === 0 ? (
             <EmptyDataState
               icon={<ClipboardList className="h-8 w-8 text-neutral-400" />}
-              title={searchQuery ? t('labReportsManagementPage.emptyState.noResultsTitle', 'No results found') : t('labReportsManagementPage.emptyState.noReportsTitle', 'No lab reports found')}
-              description={searchQuery ? t('labReportsManagementPage.emptyState.noResultsDesc', 'Try adjusting your search terms.') : t('labReportsManagementPage.emptyState.noReportsDesc', 'No laboratory reports have been generated yet.')}
+              title={
+                searchQuery
+                  ? t('labReportsManagementPage.emptyState.noResultsTitle', 'No results found')
+                  : activeFilterLabel
+                    ? t('labReportsManagementPage.emptyState.noStatusReportsTitle', 'No {{status}} reports found', { status: activeFilterLabel })
+                    : t('labReportsManagementPage.emptyState.noReportsTitle', 'No lab reports found')
+              }
+              description={
+                searchQuery
+                  ? t('labReportsManagementPage.emptyState.noResultsDesc', 'Try adjusting your search terms.')
+                  : activeFilterLabel
+                    ? t('labReportsManagementPage.emptyState.noStatusReportsDesc', 'No laboratory reports match the selected status filter.')
+                    : t('labReportsManagementPage.emptyState.noReportsDesc', 'No laboratory reports have been generated yet.')
+              }
             />
           ) : (
             <div className="overflow-x-auto min-w-0 bg-white dark:bg-[#0b0f19]">
@@ -666,7 +1017,7 @@ export function LabReportsManagementPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100 dark:divide-white/5 text-sm text-neutral-700 dark:text-neutral-300">
-                  {filteredReports.map((row, i) => {
+                  {displayedReports.map((row, i) => {
                     const matchedOrder = row.test_order_id ? orderMap.get(Number(row.test_order_id)) : undefined;
                     const orderNumber = resolveLiveOrderNumber(row) || matchedOrder?.order_number || (row.test_order_id ? `ORD-${row.test_order_id}` : '—');
                     const patientName = resolveLivePatientName(row) || matchedOrder?.patient_name || '';
@@ -755,7 +1106,7 @@ export function LabReportsManagementPage() {
           )}
         </div>
 
-        <Pagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={limit} onPageChange={setPage} />
+        <Pagination page={page} totalPages={effectiveTotalPages} totalItems={effectiveTotalItems} pageSize={limit} onPageChange={setPage} />
       </div>
 
       {/* Detail Drawer (Opens from right side) */}

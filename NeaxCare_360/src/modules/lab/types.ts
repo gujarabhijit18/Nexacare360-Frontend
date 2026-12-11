@@ -116,6 +116,8 @@ export interface ResultShareLog {
   reportId: string;
   recipientName: string;
   email?: string;
+  subject?: string;
+  message?: string;
   mobileNumber?: string;
   sharedDate: string;
   sharedBy: string;

@@ -1309,7 +1309,7 @@ export function LabTestProcessingPage() {
                   {selectedResultId && (
                     <div>
                       <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">{t('labTestProcessingPage.resultId')}</span>
-                      <span className="text-amber-500 dark:text-amber-400 text-xs font-mono">#{selectedResultId}</span>
+                      <span className="text-amber-500 dark:text-amber-400 text-xs font-mono">{selectedResultId}</span>
                     </div>
                   )}
                 </div>

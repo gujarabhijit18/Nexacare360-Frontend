@@ -1,6 +1,8 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, type KeyboardEvent } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { normalizeAppLanguage } from '@/i18n';
+import { useApp } from '@/context/AppContext';
 import {
   FlaskConical, AlertTriangle, Clock, FileText, CheckCircle, Beaker,
   ClipboardList, ShieldAlert, Activity, Send, Filter, Loader2, ChevronDown, Download,
@@ -91,8 +93,32 @@ function SectionHeader({
 
 export function LabDashboard() {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const { role: routeRole } = useParams<{ role: string }>();
+  const { activeRole } = useApp();
+  const role = routeRole || activeRole || 'lab';
   const currentLang = normalizeAppLanguage(i18n.resolvedLanguage || i18n.language);
   const dateLocale = currentLang === 'hi' ? 'hi-IN' : currentLang === 'mr' ? 'mr-IN' : 'en-IN';
+
+  const cardNavProps = useCallback(
+    (subPath: string) => {
+      const target = `/${role}/${subPath}`;
+      return {
+        role: 'button' as const,
+        tabIndex: 0,
+        onClick: () => navigate(target),
+        onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            navigate(target);
+          }
+        },
+        className:
+          'cursor-pointer hover:-translate-y-0.5 hover:border-[#0096B4]/40 dark:hover:border-cyan-500/30 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0096B4]',
+      };
+    },
+    [navigate, role]
+  );
 
   const filterOptions = useMemo(() => FILTER_KEYS.map((opt) => ({
     id: opt.id,
@@ -456,17 +482,17 @@ export function LabDashboard() {
           Array.from({ length: 10 }).map((_, i) => <StatSkeleton key={i} />)
         ) : (
           <>
-            <StatCard title={t('labDashboard.kpis.totalTestOrders', 'Total Test Orders')} value={data?.total_test_orders ?? 0} icon={ClipboardList} color="blue" />
-            <StatCard title={t('labDashboard.kpis.pendingTests', 'Pending Tests')} value={data?.pending_tests ?? 0} icon={Clock} color="amber" />
-            <StatCard title={t('labDashboard.kpis.inProgress', 'In Progress')} value={data?.tests_in_progress ?? 0} icon={Activity} color="cyan" />
-            <StatCard title={t('labDashboard.kpis.completedTests', 'Completed Tests')} value={data?.completed_tests ?? 0} icon={CheckCircle} color="emerald" />
-            <StatCard title={t('labDashboard.kpis.samplesCollected', 'Samples Collected')} value={data?.samples_collected ?? 0} icon={Beaker} color="purple" />
+            <StatCard title={t('labDashboard.kpis.totalTestOrders', 'Total Test Orders')} value={data?.total_test_orders ?? 0} icon={ClipboardList} color="blue" {...cardNavProps('lab-test-orders?status=All')} />
+            <StatCard title={t('labDashboard.kpis.pendingTests', 'Pending Tests')} value={data?.pending_tests ?? 0} icon={Clock} color="amber" {...cardNavProps('lab-test-orders?status=Pending')} />
+            <StatCard title={t('labDashboard.kpis.inProgress', 'In Progress')} value={data?.tests_in_progress ?? 0} icon={Activity} color="cyan" {...cardNavProps('lab-test-orders?status=In%20Progress')} />
+            <StatCard title={t('labDashboard.kpis.completedTests', 'Completed Tests')} value={data?.completed_tests ?? 0} icon={CheckCircle} color="emerald" {...cardNavProps('lab-test-orders?status=Completed')} />
+            <StatCard title={t('labDashboard.kpis.samplesCollected', 'Samples Collected')} value={data?.samples_collected ?? 0} icon={Beaker} color="purple" {...cardNavProps('lab-samples?status=collected')} />
             
-            <StatCard title={t('labDashboard.kpis.pendingApproval', 'Pending Approval')} value={data?.reports_pending_approval ?? 0} icon={FileText} color="amber" />
-            <StatCard title={t('labDashboard.kpis.techVerified', 'Tech Verified')} value={data?.technician_verified_reports ?? 0} icon={CheckCircle} color="indigo" />
-            <StatCard title={t('labDashboard.kpis.doctorApproved', 'Doctor Approved')} value={data?.doctor_approved_reports ?? 0} icon={CheckCircle} color="teal" />
-            <StatCard title={t('labDashboard.kpis.criticalReports', 'Critical Reports')} value={data?.critical_reports ?? 0} icon={ShieldAlert} color="rose" />
-            <StatCard title={t('labDashboard.kpis.reportsDelivered', 'Reports Delivered')} value={data?.reports_delivered ?? 0} icon={Send} color="green" />
+            <StatCard title={t('labDashboard.kpis.pendingApproval', 'Pending Approval')} value={data?.reports_pending_approval ?? 0} icon={FileText} color="amber" {...cardNavProps('lab-report-approval?status=pending_review')} />
+            <StatCard title={t('labDashboard.kpis.techVerified', 'Tech Verified')} value={data?.technician_verified_reports ?? 0} icon={CheckCircle} color="indigo" {...cardNavProps('lab-report-approval?status=tech_verified')} />
+            <StatCard title={t('labDashboard.kpis.doctorApproved', 'Doctor Approved')} value={data?.doctor_approved_reports ?? 0} icon={CheckCircle} color="teal" {...cardNavProps('lab-report-approval?status=doctor_approved')} />
+            <StatCard title={t('labDashboard.kpis.criticalReports', 'Critical Reports')} value={data?.critical_reports ?? 0} icon={ShieldAlert} color="rose" {...cardNavProps('lab-analytics?tab=critical')} />
+            <StatCard title={t('labDashboard.kpis.reportsDelivered', 'Reports Delivered')} value={data?.reports_delivered ?? 0} icon={Send} color="green" {...cardNavProps('lab-result-sharing?tab=logs')} />
           </>
         )}
       </div>
@@ -542,6 +568,7 @@ export function LabDashboard() {
               hint={analyticsData.approved_reports_subtext}
               icon={CheckCircle} 
               color="emerald" 
+              {...cardNavProps('lab-report-approval?status=approved')}
             />
             <StatCard 
               title={t('labDashboard.analytics.avgTurnaround', 'Avg Turnaround')} 
@@ -549,6 +576,7 @@ export function LabDashboard() {
               hint={analyticsData.turnaround_subtext}
               icon={Clock} 
               color="amber" 
+              {...cardNavProps('lab-analytics?tab=analytics')}
             />
             <StatCard 
               title={t('labDashboard.analytics.abnormalDetectRate', 'Abnormal Detect Rate')} 
@@ -556,6 +584,7 @@ export function LabDashboard() {
               hint={analyticsData.abnormal_detect_subtext}
               icon={AlertTriangle} 
               color="rose" 
+              {...cardNavProps('lab-analytics?tab=critical')}
             />
             <StatCard 
               title={t('labDashboard.analytics.completionRate', 'Completion Rate')} 
@@ -563,6 +592,7 @@ export function LabDashboard() {
               hint={analyticsData.completion_rate_subtext}
               icon={Activity} 
               color="blue" 
+              {...cardNavProps('lab-analytics?tab=analytics')}
             />
           </div>
 

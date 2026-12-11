@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Search, Share2, Mail, MessageSquare, Globe, Send, CheckCircle2, X, ShieldCheck } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
@@ -63,8 +64,21 @@ export function LabResultSharingPage() {
   }, []);
 
   // State
-  const [activeTab, setActiveTab] = useState<'approved' | 'logs'>('approved');
+  const [searchParams] = useSearchParams();
+  const resolveSharingTab = (raw: string | null): 'approved' | 'logs' => {
+    return String(raw || '').trim().toLowerCase() === 'logs' ? 'logs' : 'approved';
+  };
+  const [activeTab, setActiveTab] = useState<'approved' | 'logs'>(() =>
+    resolveSharingTab(searchParams.get('tab'))
+  );
   const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    const paramTab = searchParams.get('tab');
+    if (paramTab !== null) {
+      setActiveTab(resolveSharingTab(paramTab));
+    }
+  }, [searchParams]);
 
   // Modals
   const [showShareModal, setShowShareModal] = useState(false);
@@ -74,12 +88,16 @@ export function LabResultSharingPage() {
   const [shareMethod, setShareMethod] = useState<'Email' | 'SMS' | 'Patient Portal'>('Email');
   const [recipientName, setRecipientName] = useState('');
   const [emailAddress, setEmailAddress] = useState('');
+  const [emailSubject, setEmailSubject] = useState('');
+  const [emailMessage, setEmailMessage] = useState('');
   const [mobileNumber, setMobileNumber] = useState('');
 
   const handleOpenShare = (report: any) => {
     setSelectedReport(report);
     setRecipientName(report.patientName || '');
     setEmailAddress(report.patientEmail || '');
+    setEmailSubject('');
+    setEmailMessage('');
     setMobileNumber(report.patientContact || '');
     setShowShareModal(true);
   };
@@ -93,6 +111,8 @@ export function LabResultSharingPage() {
         reportId: selectedReport.id,
         recipientName,
         email: shareMethod === 'Email' ? emailAddress : undefined,
+        subject: shareMethod === 'Email' ? emailSubject.trim() : undefined,
+        message: shareMethod === 'Email' ? emailMessage.trim() : undefined,
         mobileNumber: shareMethod === 'SMS' ? mobileNumber : undefined,
         method: shareMethod,
       });
@@ -378,19 +398,47 @@ export function LabResultSharingPage() {
                 </div>
 
                 {shareMethod === 'Email' && (
-                  <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-neutral-400">
-                      {t('labResultSharingPage.modal.emailAddress', 'Email Address *')}
-                    </label>
-                    <Input
-                      className="h-8 text-xs bg-white/5 border-white/10 text-white"
-                      placeholder={t('labResultSharingPage.modal.emailPlaceholder', 'Enter patient email')}
-                      type="email"
-                      value={emailAddress}
-                      onChange={(e) => setEmailAddress(e.target.value)}
-                      required
-                    />
-                  </div>
+                  <>
+                    <div className="space-y-1">
+                      <label className="text-[9px] font-semibold text-neutral-400">
+                        {t('labResultSharingPage.modal.emailAddress', 'Email Address *')}
+                      </label>
+                      <Input
+                        className="h-8 text-xs bg-white/5 border-white/10 text-white"
+                        placeholder={t('labResultSharingPage.modal.emailPlaceholder', 'Enter patient email')}
+                        type="email"
+                        value={emailAddress}
+                        onChange={(e) => setEmailAddress(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[9px] font-semibold text-neutral-400">
+                        {t('labResultSharingPage.modal.subject', 'Subject *')}
+                      </label>
+                      <Input
+                        className="h-8 text-xs bg-white/5 border-white/10 text-white"
+                        placeholder={t('labResultSharingPage.modal.subjectPlaceholder', 'Enter email subject')}
+                        type="text"
+                        value={emailSubject}
+                        onChange={(e) => setEmailSubject(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[9px] font-semibold text-neutral-400">
+                        {t('labResultSharingPage.modal.message', 'Message *')}
+                      </label>
+                      <textarea
+                        rows={3}
+                        className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-xs text-white placeholder:text-neutral-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 resize-none"
+                        placeholder={t('labResultSharingPage.modal.messagePlaceholder', 'Enter message')}
+                        value={emailMessage}
+                        onChange={(e) => setEmailMessage(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </>
                 )}
 
                 {shareMethod === 'SMS' && (

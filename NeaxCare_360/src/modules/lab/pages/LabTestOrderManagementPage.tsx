@@ -1,8 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  Search, ClipboardList, Trash2, FileText, X, User,
+  Search, ClipboardList, Trash2, FileText, X, User, Check,
   CheckCircle, RefreshCw, AlertTriangle, Loader2, FlaskConical, Clock,
   Hash, Stethoscope, TestTube2, Inbox, Activity, Download, Upload, FileSpreadsheet,
   Eye, Edit2, ShieldCheck
@@ -210,8 +211,25 @@ export function LabTestOrderManagementPage() {
   const [ordersError, setOrdersError] = useState<string | null>(null);
 
   // Search & Filters
+  const [searchParams] = useSearchParams();
+  const resolveOrderStatusParam = (raw: string | null): string => {
+    const s = String(raw || '').trim().toLowerCase().replace(/[\s_-]+/g, '_');
+    if (s === 'pending') return 'Pending';
+    if (s === 'in_progress' || s === 'inprogress') return 'In Progress';
+    if (s === 'completed') return 'Completed';
+    if (s === 'approved') return 'Approved';
+    return 'All';
+  };
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState(() => resolveOrderStatusParam(searchParams.get('status')));
+
+  useEffect(() => {
+    const paramStatus = searchParams.get('status');
+    if (paramStatus !== null) {
+      setStatusFilter(resolveOrderStatusParam(paramStatus));
+      setCurrentPage(1);
+    }
+  }, [searchParams]);
   const [showBulkActions, setShowBulkActions] = useState(false);
   const [bulkActionMode, setBulkActionMode] = useState<'upload' | 'export'>('upload');
   const [bulkFile, setBulkFile] = useState<File | null>(null);
@@ -226,7 +244,9 @@ export function LabTestOrderManagementPage() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [prescriptionPatientName, setPrescriptionPatientName] = useState('');
   const [prescriptionDoctorName, setPrescriptionDoctorName] = useState('');
-  const [prescriptionTestType, setPrescriptionTestType] = useState('');
+  const [selectedTestTypes, setSelectedTestTypes] = useState<string[]>([]);
+  const [testTypeSearch, setTestTypeSearch] = useState('');
+  const [isCreatingOrders, setIsCreatingOrders] = useState(false);
   const [prescriptionPriority, setPrescriptionPriority] = useState<'Normal' | 'Urgent' | 'Critical'>('Normal');
   const [prescriptionNotes, setPrescriptionNotes] = useState('');
 
@@ -697,14 +717,43 @@ export function LabTestOrderManagementPage() {
     }
   };
 
+  const uniqueLabTests = useMemo(() => {
+    const seen = new Set<string>();
+    return (labTests || []).filter((test): test is LabTest => {
+      const name = String(test?.test_name || '').trim();
+      if (!name) return false;
+      const key = name.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [labTests]);
+
+  const filteredModalLabTests = useMemo(() => {
+    const q = testTypeSearch.toLowerCase().trim();
+    if (!q) return uniqueLabTests;
+    return uniqueLabTests.filter((test) => {
+      const name = String(test.test_name || '').toLowerCase();
+      const cat = String(test.category || '').toLowerCase();
+      const code = String(test.test_code || '').toLowerCase();
+      return name.includes(q) || cat.includes(q) || code.includes(q);
+    });
+  }, [uniqueLabTests, testTypeSearch]);
+
+  const toggleTestSelection = (testName: string) => {
+    setSelectedTestTypes((prev) =>
+      prev.includes(testName) ? prev.filter((item) => item !== testName) : [...prev, testName]
+    );
+  };
+
   const handleCreateOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!prescriptionPatientName) {
       toast.error(t('labTestOrderManagementPage.createModal.patientLabel', 'Select Patient *'));
       return;
     }
-    if (!prescriptionTestType) {
-      toast.error(t('labTestOrderManagementPage.createModal.selectTestType', 'Select Test Type'));
+    if (selectedTestTypes.length === 0) {
+      toast.error(t('labTestOrderManagementPage.createModal.selectAtLeastOneTest', 'Select at least one test type'));
       return;
     }
     if (!selectedAppointmentId) {
@@ -716,31 +765,70 @@ export function LabTestOrderManagementPage() {
       return;
     }
 
+    setIsCreatingOrders(true);
+    const createdTests: string[] = [];
+    const failedTests: Array<{ testType: string; error: unknown }> = [];
+
     try {
-      await createOrderFromPrescription({
-        patientName: prescriptionPatientName,
-        doctorName: prescriptionDoctorName,
-        testType: prescriptionTestType,
-        priority: prescriptionPriority,
-        notes: prescriptionNotes,
-        doctorId: Number(selectedDoctorId),
-        appointmentId: Number(selectedAppointmentId),
-      });
+      for (const testType of selectedTestTypes) {
+        try {
+          await createOrderFromPrescription({
+            patientName: prescriptionPatientName,
+            doctorName: prescriptionDoctorName,
+            testType,
+            priority: prescriptionPriority,
+            notes: prescriptionNotes,
+            doctorId: Number(selectedDoctorId),
+            appointmentId: Number(selectedAppointmentId),
+            skipRefresh: true,
+          });
+          createdTests.push(testType);
+        } catch (err) {
+          failedTests.push({ testType, error: err });
+        }
+      }
 
-      toast.success(t('labTestOrderManagementPage.toasts.orderCreated', 'Test order created successfully!'));
-      setShowCreateModal(false);
-      fetchOrders();
+      if (createdTests.length > 0) {
+        await refreshOrders();
+        fetchOrders();
+      }
 
-      // Reset form
-      setPrescriptionPatientName('');
-      setPrescriptionDoctorName('');
-      setPrescriptionTestType('');
-      setPrescriptionPriority('Normal');
-      setPrescriptionNotes('');
-      setSelectedAppointmentId('');
-      setSelectedDoctorId('');
-    } catch (err) {
-      showApiError(err, t('labTestOrderManagementPage.toasts.orderCreateFailed', 'Failed to create test order.'));
+      if (failedTests.length === 0) {
+        toast.success(
+          createdTests.length === 1
+            ? t('labTestOrderManagementPage.toasts.orderCreated', 'Test order created successfully!')
+            : t('labTestOrderManagementPage.toasts.multipleOrdersCreated', '{{count}} test orders created successfully!', {
+                count: createdTests.length,
+              })
+        );
+        setShowCreateModal(false);
+        setPrescriptionPatientName('');
+        setPrescriptionDoctorName('');
+        setSelectedTestTypes([]);
+        setTestTypeSearch('');
+        setPrescriptionPriority('Normal');
+        setPrescriptionNotes('');
+        setSelectedAppointmentId('');
+        setSelectedDoctorId('');
+      } else if (createdTests.length > 0) {
+        toast.success(
+          t('labTestOrderManagementPage.toasts.partialOrdersCreated', '{{count}} test order(s) created.', {
+            count: createdTests.length,
+          })
+        );
+        showApiError(
+          failedTests[0].error,
+          t('labTestOrderManagementPage.toasts.someOrdersFailed', 'Some test orders could not be created.')
+        );
+        setSelectedTestTypes(failedTests.map((f) => f.testType));
+      } else {
+        showApiError(
+          failedTests[0]?.error,
+          t('labTestOrderManagementPage.toasts.orderCreateFailed', 'Failed to create test order.')
+        );
+      }
+    } finally {
+      setIsCreatingOrders(false);
     }
   };
 
@@ -1089,7 +1177,8 @@ export function LabTestOrderManagementPage() {
               setPrescriptionPatientName('');
               setSelectedAppointmentId('');
               setPrescriptionDoctorName('');
-              setPrescriptionTestType('');
+              setSelectedTestTypes([]);
+              setTestTypeSearch('');
               setShowCreateModal(true);
             }}
             className="h-9 px-3.5 sm:px-4 text-xs sm:text-sm bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white font-bold cursor-pointer whitespace-nowrap shadow-sm flex items-center"
@@ -1577,23 +1666,106 @@ export function LabTestOrderManagementPage() {
                 </span>
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
-                  {t('labTestOrderManagementPage.createModal.testTypeLabel', 'Test Type')}
-                </label>
-                <select
-                  className="w-full h-9 rounded-lg bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 px-3 text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
-                  value={prescriptionTestType}
-                  onChange={(e) => setPrescriptionTestType(e.target.value)}
-                  required
-                >
-                  <option className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white" value="">
-                    {t('labTestOrderManagementPage.createModal.selectTestType', 'Select Test Type')}
-                  </option>
-                  {(labTests || []).filter(Boolean).map(t => (
-                    <option key={t?.id} className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white" value={t?.test_name}>{t?.test_name}</option>
-                  ))}
-                </select>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
+                    {t('labTestOrderManagementPage.createModal.testTypeMultiLabel', 'Test Types *')}
+                  </label>
+                  <div className="flex items-center gap-2">
+                    {selectedTestTypes.length > 0 && (
+                      <>
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-500/30">
+                          {t('labTestOrderManagementPage.createModal.selectedTestsCount', '{{count}} selected', {
+                            count: selectedTestTypes.length,
+                          })}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedTestTypes([])}
+                          className="text-[11px] font-medium text-neutral-500 hover:text-rose-500 dark:text-neutral-400 dark:hover:text-rose-400 cursor-pointer"
+                        >
+                          {t('labTestOrderManagementPage.createModal.clearTests', 'Clear')}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {selectedTestTypes.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 p-2 rounded-lg bg-neutral-50 dark:bg-slate-900/60 border border-neutral-200 dark:border-white/10">
+                    {selectedTestTypes.map((testName) => (
+                      <span
+                        key={testName}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30"
+                      >
+                        <span>{testName}</span>
+                        <button
+                          type="button"
+                          onClick={() => toggleTestSelection(testName)}
+                          aria-label={`Remove ${testName}`}
+                          className="text-blue-500 hover:text-rose-600 dark:text-blue-300 dark:hover:text-rose-400 cursor-pointer"
+                        >
+                          <X size={12} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <div className="rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900/80 overflow-hidden shadow-sm">
+                  <div className="relative border-b border-neutral-200 dark:border-white/10">
+                    <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-neutral-400 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={testTypeSearch}
+                      onChange={(e) => setTestTypeSearch(e.target.value)}
+                      placeholder={t('labTestOrderManagementPage.createModal.searchTestTypes', 'Search and select multiple tests...')}
+                      className="w-full h-8 pl-8 pr-3 bg-transparent text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none"
+                    />
+                  </div>
+                  <div className="max-h-48 overflow-y-auto divide-y divide-neutral-100 dark:divide-white/5">
+                    {filteredModalLabTests.length === 0 ? (
+                      <div className="p-3 text-center text-xs text-neutral-400 dark:text-neutral-500">
+                        {t('labTestOrderManagementPage.createModal.noMatchingTests', 'No matching tests found')}
+                      </div>
+                    ) : (
+                      filteredModalLabTests.map((test) => {
+                        const isSelected = selectedTestTypes.includes(test.test_name);
+                        return (
+                          <button
+                            key={test.id ?? test.test_name}
+                            type="button"
+                            onClick={() => toggleTestSelection(test.test_name)}
+                            aria-pressed={isSelected}
+                            className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-blue-50/80 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 font-semibold'
+                                : 'text-neutral-800 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-white/5'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span
+                                className={`h-4 w-4 shrink-0 rounded border flex items-center justify-center transition-colors ${
+                                  isSelected
+                                    ? 'bg-blue-600 border-blue-600 text-white'
+                                    : 'border-neutral-300 dark:border-white/25 bg-white dark:bg-slate-900'
+                                }`}
+                              >
+                                {isSelected && <Check size={11} strokeWidth={3} />}
+                              </span>
+                              <span className="truncate">{test.test_name}</span>
+                            </div>
+                            {test.category && (
+                              <span className="text-[10px] text-neutral-400 dark:text-neutral-500 shrink-0">
+                                {test.category}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
               </div>
 
               <div className="space-y-1">
@@ -1624,11 +1796,18 @@ export function LabTestOrderManagementPage() {
               </div>
 
               <div className="pt-4 flex flex-col-reverse sm:flex-row justify-end gap-2 pb-6">
-                <Button variant="outline" type="button" onClick={() => setShowCreateModal(false)} className="w-full sm:w-auto text-neutral-700 dark:text-neutral-200 border-neutral-200 dark:border-white/10 hover:bg-neutral-50 dark:hover:bg-slate-800 bg-white dark:bg-slate-900 shadow-sm cursor-pointer">
+                <Button variant="outline" type="button" disabled={isCreatingOrders} onClick={() => setShowCreateModal(false)} className="w-full sm:w-auto text-neutral-700 dark:text-neutral-200 border-neutral-200 dark:border-white/10 hover:bg-neutral-50 dark:hover:bg-slate-800 bg-white dark:bg-slate-900 shadow-sm cursor-pointer">
                   {t('labTestOrderManagementPage.createModal.cancel', 'Cancel')}
                 </Button>
-                <Button type="submit" className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-sm cursor-pointer">
-                  {t('labTestOrderManagementPage.createModal.submit', 'Create Order')}
+                <Button type="submit" disabled={isCreatingOrders} className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-sm cursor-pointer inline-flex items-center justify-center gap-1.5">
+                  {isCreatingOrders && <Loader2 size={14} className="animate-spin" />}
+                  {isCreatingOrders
+                    ? t('labTestOrderManagementPage.createModal.creating', 'Creating...')
+                    : selectedTestTypes.length > 1
+                      ? t('labTestOrderManagementPage.createModal.submitMultiple', 'Create {{count}} Orders', {
+                          count: selectedTestTypes.length,
+                        })
+                      : t('labTestOrderManagementPage.createModal.submit', 'Create Order')}
                 </Button>
               </div>
             </form>
