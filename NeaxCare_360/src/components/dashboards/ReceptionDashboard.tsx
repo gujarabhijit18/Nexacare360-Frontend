@@ -1774,10 +1774,6 @@ export function ReceptionDashboard() {
               </span>
             </button>
           </div>
-
-          <div className="hidden md:flex items-center gap-2 pr-3 text-[11px] text-neutral-500 dark:text-neutral-400 shrink-0">
-            <span className="font-semibold text-neutral-700 dark:text-neutral-300">{dateFilterPreset === 'today' ? formattedDateLabel : activeDateRange.label}</span>
-          </div>
         </div>
 
         {/* Tab 1: Appointments Overview for Selected Date */}
@@ -2051,9 +2047,6 @@ export function ReceptionDashboard() {
                     <h4 className="font-bold text-sm sm:text-base tracking-wide text-slate-900 dark:text-white flex items-center gap-2">
                       {t('receptionDashboard.doctorSchedule.title')}
                     </h4>
-                    <p className="text-[11px] text-slate-500 dark:text-neutral-400 mt-0.5">
-                      {t('receptionDashboard.doctorSchedule.subtitle')} <strong className="text-slate-800 dark:text-neutral-200">{dateFilterPreset === 'today' ? formattedDateLabel : activeDateRange.label}</strong>.
-                    </p>
                   </div>
                 </div>
 

@@ -2083,9 +2083,6 @@ export function NurseDashboard() {
                             {activeShiftItem?.status || nt.dashboard.activeOnDuty || 'Active'}
                           </span>
                         </div>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 break-words leading-snug">
-                          {nt.dashboard.shiftHandoffSubtitle || 'Current nurse shift schedule and inpatient bed occupancy'}
-                        </p>
                       </div>
                     </div>
                   </div>
@@ -2109,58 +2106,27 @@ export function NurseDashboard() {
                   </div>
 
                   <div className={cn('overflow-x-auto overflow-y-auto scrollbar-thin', tableView === 'all' ? 'h-[258px]' : 'h-[378px]')}>
-                    <table className="w-full min-w-[500px] text-left text-xs table-auto">
+                    <table className="w-full min-w-[440px] text-left text-xs table-auto">
                       <thead className="sticky top-0 bg-neutral-100/95 dark:bg-[#0f172a] backdrop-blur-sm text-[10px] text-neutral-700 dark:text-neutral-200 uppercase tracking-wider font-bold border-b border-neutral-200/80 dark:border-white/10 z-10">
                         <tr>
-                          <th className="px-3 py-2.5">{nt.dashboard.thBedCategoryWard || 'Category / Shift Item'}</th>
-                          <th className="px-3 py-2.5 text-center">{nt.dashboard.thCensus || 'Count / Time'}</th>
-                          <th className="px-3 py-2.5 text-center">{nt.dashboard.thOccupancyRate || 'Share / Date'}</th>
+                          <th className="px-3 py-2.5">Bed Category</th>
+                          <th className="px-3 py-2.5 text-center">Count</th>
+                          <th className="px-3 py-2.5 text-center">Share</th>
                           <th className="px-3 py-2.5 text-right">{nt.common.status || 'Status'}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
-                        {shiftDetailsList.map((s: any, idx: number) => (
-                          <tr key={`shift-row-${s.id || idx}`} className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
-                            <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <Calendar size={14} className="text-blue-500 dark:text-blue-400 shrink-0" />
-                                <div className="min-w-0">
-                                  <div className="font-semibold text-neutral-900 dark:text-white break-words">
-                                    Shift: {s.shift_name || 'Assigned Shift'}
-                                  </div>
-                                  <div className="text-[10px] text-neutral-500 dark:text-neutral-400 break-words">
-                                    {s.notes || (s.nurse_id ?? resolvedNurseId ? `Nurse ID #${s.nurse_id ?? resolvedNurseId}` : '—')}
-                                  </div>
-                                </div>
-                              </div>
-                            </td>
-                            <td className="px-3 py-2 text-center font-mono font-bold text-blue-600 dark:text-blue-400 whitespace-nowrap">
-                              {s.start_time || '—'} - {s.end_time || '—'}
-                            </td>
-                            <td className="px-3 py-2 text-center font-mono text-[11px] text-neutral-600 dark:text-neutral-300 whitespace-nowrap">
-                              {s.shift_date || '—'}
-                            </td>
-                            <td className="px-3 py-2 text-right whitespace-nowrap">
-                              <span className="px-2 py-0.5 rounded-full text-[10px] bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 font-semibold">
-                                {s.status || 'Scheduled'}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
                         <tr className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
-                          <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white">
+                          <td className="px-3 py-2.5 font-medium text-neutral-900 dark:text-white">
                             <div className="flex items-center gap-2 min-w-0">
                               <Bed size={14} className="text-blue-500 dark:text-blue-400 shrink-0" />
-                              <div className="min-w-0">
-                                <div className="font-semibold text-neutral-900 dark:text-white break-words">Total Beds</div>
-                                <div className="text-[10px] text-neutral-500 dark:text-neutral-400 break-words">Total hospital inpatient bed capacity</div>
-                              </div>
+                              <span className="font-semibold text-neutral-900 dark:text-white">Total Beds</span>
                             </div>
                           </td>
-                          <td className="px-3 py-2 text-center font-mono font-bold text-blue-600 dark:text-blue-400">
+                          <td className="px-3 py-2.5 text-center font-mono font-bold text-blue-600 dark:text-blue-400">
                             {bedCensusLoading ? '...' : totalBedsDisplay}
                           </td>
-                          <td className="px-3 py-2 text-center">
+                          <td className="px-3 py-2.5 text-center">
                             <div className="flex items-center justify-center gap-1.5">
                               <div className="w-14 h-1.5 rounded-full bg-neutral-200 dark:bg-white/10 overflow-hidden">
                                 <div className="h-full rounded-full bg-blue-500" style={{ width: `${totalBedsDisplay > 0 ? 100 : 0}%` }} />
@@ -2168,24 +2134,21 @@ export function NurseDashboard() {
                               <span className="font-mono text-[10px] font-semibold">{totalBedsDisplay > 0 ? 100 : 0}%</span>
                             </div>
                           </td>
-                          <td className="px-3 py-2 text-right whitespace-nowrap">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 font-semibold">Capacity</span>
+                          <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 font-semibold">Total</span>
                           </td>
                         </tr>
                         <tr className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
-                          <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white">
+                          <td className="px-3 py-2.5 font-medium text-neutral-900 dark:text-white">
                             <div className="flex items-center gap-2 min-w-0">
                               <Heart size={14} className="text-emerald-500 dark:text-emerald-400 shrink-0" />
-                              <div className="min-w-0">
-                                <div className="font-semibold text-neutral-900 dark:text-white break-words">Available Beds</div>
-                                <div className="text-[10px] text-neutral-500 dark:text-neutral-400 break-words">{nt.dashboard.availableBedsSubtitle || 'Ready for new patient admission'}</div>
-                              </div>
+                              <span className="font-semibold text-neutral-900 dark:text-white">Available Beds</span>
                             </div>
                           </td>
-                          <td className="px-3 py-2 text-center font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                          <td className="px-3 py-2.5 text-center font-mono font-bold text-emerald-600 dark:text-emerald-400">
                             {bedCensusLoading ? '...' : availableBedsCount}
                           </td>
-                          <td className="px-3 py-2 text-center">
+                          <td className="px-3 py-2.5 text-center">
                             <div className="flex items-center justify-center gap-1.5">
                               <div className="w-14 h-1.5 rounded-full bg-neutral-200 dark:bg-white/10 overflow-hidden">
                                 <div className="h-full rounded-full bg-emerald-500" style={{ width: `${Math.min(100, Math.round((availableBedsCount / totalBedsCount) * 100))}%` }} />
@@ -2193,24 +2156,21 @@ export function NurseDashboard() {
                               <span className="font-mono text-[10px] font-semibold">{Math.round((availableBedsCount / totalBedsCount) * 100)}%</span>
                             </div>
                           </td>
-                          <td className="px-3 py-2 text-right whitespace-nowrap">
+                          <td className="px-3 py-2.5 text-right whitespace-nowrap">
                             <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-semibold">{nt.dashboard.ready || 'Available'}</span>
                           </td>
                         </tr>
                         <tr className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
-                          <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white">
+                          <td className="px-3 py-2.5 font-medium text-neutral-900 dark:text-white">
                             <div className="flex items-center gap-2 min-w-0">
                               <Bed size={14} className="text-amber-500 dark:text-amber-400 shrink-0" />
-                              <div className="min-w-0">
-                                <div className="font-semibold text-neutral-900 dark:text-white break-words">Occupied Beds</div>
-                                <div className="text-[10px] text-neutral-500 dark:text-neutral-400 break-words">{nt.dashboard.occupiedBedsSubtitle || 'Currently allocated inpatient beds'}</div>
-                              </div>
+                              <span className="font-semibold text-neutral-900 dark:text-white">Occupied Beds</span>
                             </div>
                           </td>
-                          <td className="px-3 py-2 text-center font-mono font-bold text-amber-600 dark:text-amber-400">
+                          <td className="px-3 py-2.5 text-center font-mono font-bold text-amber-600 dark:text-amber-400">
                             {bedCensusLoading ? '...' : occupiedBedsCount}
                           </td>
-                          <td className="px-3 py-2 text-center">
+                          <td className="px-3 py-2.5 text-center">
                             <div className="flex items-center justify-center gap-1.5">
                               <div className="w-14 h-1.5 rounded-full bg-neutral-200 dark:bg-white/10 overflow-hidden">
                                 <div className="h-full rounded-full bg-amber-500" style={{ width: `${Math.min(100, Math.round((occupiedBedsCount / totalBedsCount) * 100))}%` }} />
@@ -2218,24 +2178,21 @@ export function NurseDashboard() {
                               <span className="font-mono text-[10px] font-semibold">{Math.round((occupiedBedsCount / totalBedsCount) * 100)}%</span>
                             </div>
                           </td>
-                          <td className="px-3 py-2 text-right whitespace-nowrap">
+                          <td className="px-3 py-2.5 text-right whitespace-nowrap">
                             <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-semibold">Occupied</span>
                           </td>
                         </tr>
                         <tr className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
-                          <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white">
+                          <td className="px-3 py-2.5 font-medium text-neutral-900 dark:text-white">
                             <div className="flex items-center gap-2 min-w-0">
                               <Wrench size={14} className="text-slate-500 dark:text-slate-400 shrink-0" />
-                              <div className="min-w-0">
-                                <div className="font-semibold text-neutral-900 dark:text-white break-words">Maintenance Beds</div>
-                                <div className="text-[10px] text-neutral-500 dark:text-neutral-400 break-words">Under maintenance or cleaning</div>
-                              </div>
+                              <span className="font-semibold text-neutral-900 dark:text-white">Under Maintenance Beds</span>
                             </div>
                           </td>
-                          <td className="px-3 py-2 text-center font-mono font-bold text-slate-600 dark:text-slate-300">
+                          <td className="px-3 py-2.5 text-center font-mono font-bold text-slate-600 dark:text-slate-300">
                             {bedCensusLoading ? '...' : maintenanceBedsCount}
                           </td>
-                          <td className="px-3 py-2 text-center">
+                          <td className="px-3 py-2.5 text-center">
                             <div className="flex items-center justify-center gap-1.5">
                               <div className="w-14 h-1.5 rounded-full bg-neutral-200 dark:bg-white/10 overflow-hidden">
                                 <div className="h-full rounded-full bg-slate-500" style={{ width: `${Math.min(100, Math.round((maintenanceBedsCount / totalBedsCount) * 100))}%` }} />
@@ -2243,8 +2200,8 @@ export function NurseDashboard() {
                               <span className="font-mono text-[10px] font-semibold">{Math.round((maintenanceBedsCount / totalBedsCount) * 100)}%</span>
                             </div>
                           </td>
-                          <td className="px-3 py-2 text-right whitespace-nowrap">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-slate-500/10 text-slate-600 dark:text-slate-300 border border-slate-500/20 font-semibold">Maintenance</span>
+                          <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-slate-500/10 text-slate-600 dark:text-slate-300 border border-slate-500/20 font-semibold">Under Maintenance</span>
                           </td>
                         </tr>
                       </tbody>

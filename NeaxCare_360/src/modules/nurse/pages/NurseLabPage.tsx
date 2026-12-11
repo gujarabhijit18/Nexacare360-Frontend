@@ -35,6 +35,7 @@ import {
   Loader2,
   Edit2,
   Save,
+  Download,
 } from 'lucide-react';
 import { AppTheme } from '@/theme/AppTheme';
 import { AppThemeProvider } from '@/theme/AppThemeProvider';
@@ -60,6 +61,7 @@ import {
   updateLabSampleApi,
   listLabReportsApi,
   getLabReportByIdApi,
+  downloadLabReportFileApi,
   listNursePatientsApi,
   listNursePatientLabTestsApi,
   listPatientsApi,
@@ -85,6 +87,7 @@ import {
   buildLabOrdersQueryParams,
   matchesLabOrderPriority,
   matchesLabOrderFilters,
+  mergeLabOrderItems,
 } from '../services/nurseLabStatusRules';
 import { 
   useApiQuery, 
@@ -189,13 +192,19 @@ export interface EnhancedLabSample {
 
 interface EnhancedLabReport {
   id: string;
+  reportId?: number | null;
   reportNumber: string;
+  orderNumber?: string;
   testOrderId: number;
   patientId: string;
   patientName: string;
   patientCode?: string;
   room?: string;
   testType: string;
+  testCode?: string;
+  category?: string;
+  sampleType?: string;
+  priority?: string;
   orderedBy: string;
   status: string;
   result: string;
@@ -458,6 +467,7 @@ export function NurseLabPage() {
   const [selectedReport, setSelectedReport] = useState<EnhancedLabReport | null>(null);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [loadingReportDetail, setLoadingReportDetail] = useState(false);
+  const [downloadingReportId, setDownloadingReportId] = useState<string | null>(null);
 
   // Comprehensive match for patients assigned to the logged-in nurse
   const isPatientAssigned = useCallback(
@@ -552,6 +562,58 @@ export function NurseLabPage() {
       });
     },
     []
+  );
+
+  // Fetch GET /api/v1/lab/orders scoped by each assigned patient_id as well as hospital-wide
+  const fetchLabOrdersForAssignedPatients = useCallback(
+    async (
+      patientsList: any[],
+      queryOpts?: { search?: string; priority?: string; status?: string }
+    ): Promise<{ items: any[]; succeeded: boolean }> => {
+      const uniquePatientIds = Array.from(
+        new Set(
+          (Array.isArray(patientsList) ? patientsList : [])
+            .map((p) => Number(p?.dbId || p?.patient_id || String(p?.id ?? '').replace(/\D/g, '')))
+            .filter((id) => Number.isInteger(id) && id > 0)
+        )
+      );
+
+      const baseParams = buildLabOrdersQueryParams({
+        page: 1,
+        size: 20,
+        search: queryOpts?.search,
+        priority: queryOpts?.priority,
+        status: queryOpts?.status,
+      });
+
+      const [hospitalSettled, ...perPatientSettled] = await Promise.allSettled([
+        fetchAllPages((p) => listLabOrdersApi({ ...baseParams, page: p.page, size: p.size }), 25),
+        ...uniquePatientIds.map((pid) =>
+          fetchAllPages((p) => listLabOrdersApi({ ...baseParams, patient_id: pid, page: p.page, size: p.size }), 50)
+        ),
+      ]);
+
+      const collectedLists: any[][] = [];
+      let succeeded = false;
+
+      if (hospitalSettled.status === 'fulfilled' && Array.isArray(hospitalSettled.value)) {
+        collectedLists.push(hospitalSettled.value);
+        succeeded = true;
+      }
+
+      perPatientSettled.forEach((res) => {
+        if (res.status === 'fulfilled' && Array.isArray(res.value)) {
+          collectedLists.push(res.value);
+          succeeded = true;
+        }
+      });
+
+      return {
+        items: mergeLabOrderItems(collectedLists),
+        succeeded,
+      };
+    },
+    [fetchAllPages]
   );
 
   const patchOrderInLists = useCallback(
@@ -738,6 +800,275 @@ export function NurseLabPage() {
     []
   );
 
+  // Fetch Swagger GET /api/v1/nurses/{nurse_id}/patients/{patient_id}/lab-tests for assigned patients
+  const fetchNursePatientLabTestsForAssigned = useCallback(
+    async (activeNurseId: number, patientsList: any[]) => {
+      if (!activeNurseId || activeNurseId <= 0 || !Array.isArray(patientsList) || patientsList.length === 0) {
+        return [] as Array<{ patient: any; item: any }>;
+      }
+      const uniquePatients = new Map<number, any>();
+      patientsList.forEach((p) => {
+        const numericPid = Number(p?.dbId || p?.patient_id || String(p?.id ?? '').replace(/\D/g, ''));
+        if (Number.isInteger(numericPid) && numericPid > 0 && !uniquePatients.has(numericPid)) {
+          uniquePatients.set(numericPid, p);
+        }
+      });
+      const patientEntries = Array.from(uniquePatients.entries());
+      const settled = await Promise.allSettled(
+        patientEntries.map(([pId]) =>
+          fetchAllPages((p) =>
+            listNursePatientLabTestsApi(activeNurseId, pId, {
+              ...p,
+              sort_by: 'ordered_at',
+              sort_order: 'desc',
+            })
+          )
+        )
+      );
+      const pairs: Array<{ patient: any; item: any }> = [];
+      settled.forEach((res, idx) => {
+        if (res.status === 'fulfilled' && Array.isArray(res.value)) {
+          const pat = patientEntries[idx][1];
+          res.value.forEach((item: any) => {
+            if (item && typeof item === 'object') {
+              pairs.push({ patient: pat, item });
+            }
+          });
+        }
+      });
+      return pairs;
+    },
+    [fetchAllPages]
+  );
+
+  // Build unified report/test rows combining GET /nurses/{nurse_id}/patients/{patient_id}/lab-tests with /lab/reports
+  const buildAssignedLabReportRows = useCallback(
+    (opts: {
+      nurseLabTestPairs: Array<{ patient: any; item: any }>;
+      rawReportItems: any[];
+      orderById: Map<number, any>;
+      sampleByOrderId: Map<number, any>;
+      resolvePatient: (pId: any) => { name: string; code: string; room: string; patientObj: any };
+    }): EnhancedLabReport[] => {
+      const { nurseLabTestPairs, rawReportItems, orderById, sampleByOrderId, resolvePatient } = opts;
+      const reportByOrderId = new Map<number, any>();
+      rawReportItems.forEach((r: any) => {
+        const oid = Number(r?.test_order_id || 0);
+        if (oid > 0 && !reportByOrderId.has(oid)) {
+          reportByOrderId.set(oid, r);
+        }
+      });
+
+      const formatShortDate = (rawDate?: string | null) => {
+        if (!rawDate) return '—';
+        if (String(rawDate).includes('T')) return String(rawDate).split('T')[0];
+        const parsed = new Date(String(rawDate));
+        return isNaN(parsed.getTime()) ? String(rawDate) : parsed.toLocaleDateString();
+      };
+
+      const seenOrderIds = new Set<number>();
+      const rows: EnhancedLabReport[] = [];
+
+      nurseLabTestPairs.forEach(({ patient, item: lt }, idx) => {
+        const orderId = Number(lt.id || lt.test_order_id || lt.order_id || 0);
+        if (orderId > 0) seenOrderIds.add(orderId);
+
+        const linkedReport = orderId > 0 ? reportByOrderId.get(orderId) : undefined;
+        const linkedOrder = orderId > 0 ? orderById.get(orderId) : undefined;
+        const linkedSample = orderId > 0 ? sampleByOrderId.get(orderId) : undefined;
+
+        const effectivePatientId =
+          linkedReport?.patient_id ||
+          linkedOrder?.patient_id ||
+          linkedSample?.patient_id ||
+          patient?.dbId ||
+          patient?.patient_id ||
+          patient?.id ||
+          '';
+        const pInfo = resolvePatient(effectivePatientId);
+
+        const patientFullName =
+          `${patient?.first_name || ''} ${patient?.last_name || ''}`.trim() || patient?.name || '';
+        const displayPatientName =
+          linkedReport?.patient_name ||
+          linkedOrder?.patient_name ||
+          linkedSample?.patient_name ||
+          patientFullName ||
+          pInfo.name ||
+          (effectivePatientId ? `Patient #${effectivePatientId}` : '—');
+
+        const displayPatientCode =
+          linkedReport?.patient_code ||
+          linkedOrder?.patient_code ||
+          linkedSample?.patient_code ||
+          patient?.patient_code ||
+          pInfo.code ||
+          (effectivePatientId ? `P-${effectivePatientId}` : '—');
+
+        const displayRoom =
+          linkedOrder?.room ||
+          linkedSample?.room ||
+          patient?.bed_allocation?.bed_number ||
+          patient?.room ||
+          pInfo.room ||
+          '—';
+
+        const displayTestType =
+          lt.test_name ||
+          linkedReport?.test_name ||
+          linkedReport?.test_type ||
+          linkedOrder?.lab_test?.test_name ||
+          linkedOrder?.test_name ||
+          linkedSample?.test_type ||
+          'Diagnostic Investigation';
+
+        const docId = Number(linkedOrder?.doctor_id || linkedSample?.doctor_id || 0);
+        const displayDoctor =
+          linkedReport?.doctor_name ||
+          linkedReport?.ordered_by ||
+          lt.doctor_name ||
+          lt.ordered_by ||
+          linkedOrder?.doctor_name ||
+          (docId ? doctorsLookupRef.current.get(docId) : undefined) ||
+          linkedSample?.doctor_name ||
+          '—';
+
+        const rawStatus = String(linkedReport?.status || lt.status || 'pending').toLowerCase().trim();
+        const displayDate = formatShortDate(
+          linkedReport?.approved_at ||
+            linkedReport?.generated_at ||
+            lt.completed_at ||
+            lt.request_date ||
+            linkedReport?.created_at ||
+            lt.created_at
+        );
+
+        const displayResult =
+          linkedReport?.summary ||
+          linkedReport?.remarks ||
+          linkedReport?.result ||
+          linkedReport?.findings ||
+          lt.result_summary ||
+          lt.notes ||
+          (rawStatus.includes('comp') || rawStatus.includes('appr') || rawStatus.includes('verif')
+            ? 'Verified Diagnostic Report'
+            : 'Pending laboratory result');
+
+        const isCritical = Boolean(
+          linkedReport?.is_critical ||
+            linkedReport?.critical ||
+            String(lt.priority || '').toLowerCase() === 'stat' ||
+            rawStatus === 'critical' ||
+            (displayResult && String(displayResult).toLowerCase().includes('critical'))
+        );
+
+        const numericReportId = linkedReport?.id ? Number(linkedReport.id) : null;
+
+        rows.push({
+          id: numericReportId ? String(numericReportId) : `LT-${orderId || idx + 1}`,
+          reportId: numericReportId,
+          reportNumber:
+            linkedReport?.report_number ||
+            lt.order_number ||
+            linkedOrder?.order_number ||
+            `ORD-${orderId || idx + 1}`,
+          orderNumber: lt.order_number || linkedOrder?.order_number,
+          testOrderId: orderId,
+          patientId: String(effectivePatientId || ''),
+          patientName: displayPatientName,
+          patientCode: displayPatientCode,
+          room: displayRoom,
+          testType: displayTestType,
+          testCode: lt.test_code || linkedOrder?.lab_test?.test_code || linkedOrder?.test_code,
+          category: lt.category,
+          sampleType: lt.sample_type || linkedSample?.sample_type,
+          priority: lt.priority || linkedOrder?.priority,
+          orderedBy: displayDoctor,
+          status: rawStatus,
+          result: displayResult,
+          remarks: linkedReport?.remarks || lt.notes || '',
+          date: displayDate,
+          critical: isCritical,
+          technicianVerifiedBy: linkedReport?.technician_verified_by,
+          technicianVerifiedAt: linkedReport?.technician_verified_at,
+          technicianRemarks: linkedReport?.technician_remarks,
+          doctorVerifiedBy: linkedReport?.doctor_verified_by,
+          doctorVerifiedAt: linkedReport?.doctor_verified_at,
+          doctorRemarks: linkedReport?.doctor_remarks,
+          approvedBy: linkedReport?.approved_by,
+          approvedAt: linkedReport?.approved_at || lt.completed_at,
+          generatedAt: linkedReport?.generated_at,
+          createdAt: linkedReport?.created_at || lt.created_at || lt.request_date,
+          reportPath: linkedReport?.report_path || null,
+        });
+      });
+
+      rawReportItems.forEach((r: any, idx: number) => {
+        const oid = Number(r?.test_order_id || 0);
+        if (oid > 0 && seenOrderIds.has(oid)) return;
+
+        const linkedOrder = oid > 0 ? orderById.get(oid) : undefined;
+        const linkedSample = oid > 0 ? sampleByOrderId.get(oid) : undefined;
+        const effectivePatientId = r.patient_id || linkedOrder?.patient_id || linkedSample?.patient_id || '';
+        const pInfo = resolvePatient(effectivePatientId);
+
+        const displayResult =
+          r.summary ||
+          r.remarks ||
+          r.result ||
+          r.findings ||
+          (r.status === 'completed' || r.status === 'approved' ? 'Verified Diagnostic Report' : 'Specimen in analysis');
+        const statusVal = String(r.status || 'pending').toLowerCase().trim();
+        const isCritical = Boolean(
+          r.is_critical ||
+            r.critical ||
+            statusVal === 'critical' ||
+            (displayResult && String(displayResult).toLowerCase().includes('critical')) ||
+            (r.remarks && String(r.remarks).toLowerCase().includes('critical'))
+        );
+        const numericReportId = r.id || r.report_id ? Number(r.id || r.report_id) : null;
+
+        rows.push({
+          id: String(r.id || r.report_id || `LAB-${100 + idx}`),
+          reportId: numericReportId,
+          reportNumber: r.report_number || `REP-2026-${String(r.id || idx + 100).padStart(4, '0')}`,
+          testOrderId: oid,
+          patientId: String(effectivePatientId || ''),
+          patientName: r.patient_name || linkedOrder?.patient_name || linkedSample?.patient_name || pInfo.name || '—',
+          patientCode: r.patient_code || linkedOrder?.patient_code || linkedSample?.patient_code || pInfo.code || '—',
+          room: linkedOrder?.room || linkedSample?.room || pInfo.room || '—',
+          testType:
+            r.test_name ||
+            r.test_type ||
+            linkedOrder?.lab_test?.test_name ||
+            linkedOrder?.test_name ||
+            linkedSample?.test_type ||
+            'Diagnostic Investigation',
+          orderedBy: r.doctor_name || r.ordered_by || linkedOrder?.doctor_name || linkedSample?.doctor_name || '—',
+          status: statusVal,
+          result: displayResult,
+          remarks: r.remarks || '',
+          date: formatShortDate(r.approved_at || r.generated_at || r.created_at || r.report_date),
+          critical: isCritical,
+          technicianVerifiedBy: r.technician_verified_by,
+          technicianVerifiedAt: r.technician_verified_at,
+          technicianRemarks: r.technician_remarks,
+          doctorVerifiedBy: r.doctor_verified_by,
+          doctorVerifiedAt: r.doctor_verified_at,
+          doctorRemarks: r.doctor_remarks,
+          approvedBy: r.approved_by,
+          approvedAt: r.approved_at,
+          generatedAt: r.generated_at,
+          createdAt: r.created_at,
+          reportPath: r.report_path,
+        });
+      });
+
+      return rows;
+    },
+    []
+  );
+
   // Fetch live assigned patients, orders, samples & reports in one deduplicated API batch
   const handleRefresh = useCallback(
     async (isManual = false, silent = false) => {
@@ -772,11 +1103,11 @@ export function NurseLabPage() {
         ] = await Promise.allSettled([
           fetchAllPages((p) => listNursePatientsApi(nurseId, p)),
           fetchAllPages((p) => listPatientsApi(p)),
-          fetchAllPages((p) => listLabOrdersApi(p)),
+          fetchAllPages((p) => listLabOrdersApi(p), 25),
           fetchAllPages((p) => listLabTestsApi(p)),
           fetchAllPages((p) => listDoctorsApi(p)),
           fetchAllPages((p) => listDepartmentsApi(p)),
-          fetchAllPages((p) => listLabSamplesApi(p)),
+          fetchAllPages((p) => listLabSamplesApi(p), 25),
           fetchAllPages((p) => listLabReportsApi(p)),
         ]);
 
@@ -807,6 +1138,25 @@ export function NurseLabPage() {
         if (assignedSucceeded || hospSucceeded) {
           setAssignedPatients(mergedAssigned);
         }
+
+        // Ensure complete lab orders per assigned patient (Swagger: GET /api/v1/lab/orders?patient_id=...)
+        const uniqueAssignedPatientIds = Array.from(
+          new Set(
+            mergedAssigned
+              .map((p: any) => Number(p?.dbId || p?.patient_id || String(p?.id ?? '').replace(/\D/g, '')))
+              .filter((id: number) => Number.isInteger(id) && id > 0)
+          )
+        );
+
+        const perPatientOrdersSettled =
+          uniqueAssignedPatientIds.length > 0
+            ? await Promise.allSettled(
+                uniqueAssignedPatientIds.map((pid) =>
+                  fetchAllPages((p) => listLabOrdersApi({ ...p, patient_id: pid }), 50)
+                )
+              )
+            : [];
+        if (currentFetchId !== fetchIdRef.current) return;
 
         const resolvePatientInfo = (pId: any) => {
           if (!pId) {
@@ -858,9 +1208,22 @@ export function NurseLabPage() {
           });
         }
 
-        // 3. Orders (use fallback per-patient /lab-tests ONLY if /lab/orders request failed)
-        const ordersApiSucceeded = resOrdersSettled.status === 'fulfilled' && Array.isArray(resOrdersSettled.value);
-        let rawOrdersList: any[] = ordersApiSucceeded ? resOrdersSettled.value : [];
+        // 3. Orders (merge hospital-wide + per-assigned-patient /lab/orders; fallback per-patient /lab-tests ONLY if /lab/orders failed)
+        const hospitalOrdersSucceeded =
+          resOrdersSettled.status === 'fulfilled' && Array.isArray(resOrdersSettled.value);
+        const orderListsToMerge: any[][] = [];
+        if (hospitalOrdersSucceeded) {
+          orderListsToMerge.push(resOrdersSettled.value);
+        }
+        let perPatientOrdersSucceeded = false;
+        perPatientOrdersSettled.forEach((res) => {
+          if (res.status === 'fulfilled' && Array.isArray(res.value)) {
+            orderListsToMerge.push(res.value);
+            perPatientOrdersSucceeded = true;
+          }
+        });
+        const ordersApiSucceeded = hospitalOrdersSucceeded || perPatientOrdersSucceeded;
+        let rawOrdersList: any[] = ordersApiSucceeded ? mergeLabOrderItems(orderListsToMerge) : [];
 
         if (!ordersApiSucceeded && mergedAssigned.length > 0) {
           try {
@@ -1205,115 +1568,25 @@ export function NurseLabPage() {
           setSearchedOrders(null);
         }
 
-        // 6. Reports mapping from the single initial batch (preserve prior reports on transient failure)
+        // 6. Lab Reports & Assigned Patient Lab Tests mapping (GET /nurses/{nurse_id}/patients/{patient_id}/lab-tests + GET /lab/reports)
         const reportItems: any[] =
           resReportsSettled.status === 'fulfilled'
             ? (Array.isArray(resReportsSettled.value)
                 ? resReportsSettled.value
                 : unwrapItems(resReportsSettled.value))
             : [];
-        if (resReportsSettled.status === 'fulfilled') {
-          if (reportItems.length > 0) {
-            const mappedReports: EnhancedLabReport[] = reportItems.map((r, idx) => {
-              const linkedOrder = orderLookup.get(Number(r.test_order_id));
-              const linkedSample = sampleLookup.get(Number(r.test_order_id));
-              const effectivePatientId =
-                r.patient_id ||
-                linkedOrder?.patient_id ||
-                linkedSample?.patient_id ||
-                '';
-              const pInfo = resolvePatientInfo(effectivePatientId);
+        const nurseLabTestPairs = await fetchNursePatientLabTestsForAssigned(nurseId, mergedAssigned);
+        if (currentFetchId !== fetchIdRef.current) return;
 
-              const displayPatientName =
-                r.patient_name ||
-                linkedOrder?.patient_name ||
-                linkedSample?.patient_name ||
-                pInfo.name ||
-                (effectivePatientId ? `Patient #${effectivePatientId}` : '—');
-
-              const displayPatientCode =
-                r.patient_code ||
-                linkedOrder?.patient_code ||
-                linkedSample?.patient_code ||
-                pInfo.code ||
-                (effectivePatientId ? `P-${effectivePatientId}` : '—');
-
-              const displayRoom =
-                linkedOrder?.room ||
-                linkedSample?.room ||
-                pInfo.room ||
-                '—';
-
-              const displayTestType =
-                r.test_name ||
-                r.test_type ||
-                linkedOrder?.lab_test?.test_name ||
-                linkedOrder?.test_name ||
-                linkedSample?.test_type ||
-                'Diagnostic Investigation';
-
-              const displayDoctor =
-                r.doctor_name ||
-                r.ordered_by ||
-                linkedOrder?.doctor_name ||
-                linkedSample?.doctor_name ||
-                '—';
-
-              const rawDate = r.approved_at || r.generated_at || r.created_at || r.report_date;
-              const displayDate = rawDate
-                ? (String(rawDate).includes('T') ? rawDate.split('T')[0] : new Date(rawDate).toLocaleDateString())
-                : '—';
-
-              const displayResult =
-                r.summary ||
-                r.remarks ||
-                r.result ||
-                r.findings ||
-                (r.status === 'completed' || r.status === 'approved' ? 'Verified Diagnostic Report' : 'Specimen in analysis');
-
-              const statusVal = (r.status?.toLowerCase() || 'pending');
-              const isCritical = Boolean(
-                r.is_critical ||
-                r.critical ||
-                statusVal === 'critical' ||
-                (displayResult && String(displayResult).toLowerCase().includes('critical')) ||
-                (r.remarks && String(r.remarks).toLowerCase().includes('critical'))
-              );
-
-              return {
-                id: String(r.id || r.report_id || `LAB-${100 + idx}`),
-                reportNumber: r.report_number || `REP-2026-${String(r.id || idx + 100).padStart(4, '0')}`,
-                testOrderId: Number(r.test_order_id || linkedOrder?.id || 0),
-                patientId: String(effectivePatientId || ''),
-                patientName: displayPatientName,
-                patientCode: displayPatientCode,
-                room: displayRoom,
-                testType: displayTestType,
-                orderedBy: displayDoctor,
-                status: statusVal,
-                result: displayResult,
-                remarks: r.remarks || '',
-                date: displayDate,
-                critical: isCritical,
-                technicianVerifiedBy: r.technician_verified_by,
-                technicianVerifiedAt: r.technician_verified_at,
-                technicianRemarks: r.technician_remarks,
-                doctorVerifiedBy: r.doctor_verified_by,
-                doctorVerifiedAt: r.doctor_verified_at,
-                doctorRemarks: r.doctor_remarks,
-                approvedBy: r.approved_by,
-                approvedAt: r.approved_at,
-                generatedAt: r.generated_at,
-                createdAt: r.created_at,
-                reportPath: r.report_path,
-              };
-            });
-            setReports(mappedReports);
-          } else {
-            setReports([]);
-          }
-          hasLoadedReportsRef.current = true;
-        }
+        const mappedReports = buildAssignedLabReportRows({
+          nurseLabTestPairs,
+          rawReportItems: reportItems,
+          orderById: orderLookup,
+          sampleByOrderId: sampleLookup,
+          resolvePatient: resolvePatientInfo,
+        });
+        setReports(mappedReports);
+        hasLoadedReportsRef.current = true;
 
         if (isManual) {
           const isAssignedLocally = (pId?: string | number, pCode?: string, pName?: string) => {
@@ -1339,9 +1612,8 @@ export function NurseLabPage() {
           };
 
           const matchingOrdersCount = combinedOrders.filter(o => isAssignedLocally(o.patientId, o.patientCode, o.patientName)).length;
-          const matchingReportsCount = reportItems.filter(r => isAssignedLocally(r.patient_id || r.patientId, r.patient_code || r.patientCode, r.patient_name || r.patientName)).length;
           toastRef.current.success(
-            `Lab data refreshed: ${matchingOrdersCount} test request(s), ${matchingReportsCount} diagnostic result(s) for your assigned patients.`
+            `Lab data refreshed: ${matchingOrdersCount} test request(s), ${mappedReports.length} lab report record(s) for your assigned patients.`
           );
         }
       } finally {
@@ -1351,122 +1623,108 @@ export function NurseLabPage() {
         }
       }
     },
-    [nurseId, fetchAllPages, mapRawLabOrders]
+    [nurseId, fetchAllPages, mapRawLabOrders, fetchNursePatientLabTestsForAssigned, buildAssignedLabReportRows]
   );
 
-  // Dedicated function to fetch live lab reports directly from GET /api/v1/lab/reports (paginated)
+  // Dedicated function to fetch nurse patient lab tests (GET /api/v1/nurses/{nurse_id}/patients/{patient_id}/lab-tests) + /api/v1/lab/reports
   const fetchReportsList = useCallback(async () => {
     const seq = ++reportsSeqRef.current;
     setLoadingReports(true);
     try {
-      const reportItems = await fetchAllPages((p) => listLabReportsApi(p));
+      let patientsList = assignedPatientsRef.current;
+      if ((!patientsList || patientsList.length === 0) && nurseId && nurseId > 0) {
+        patientsList = await fetchAllPages((p) => listNursePatientsApi(nurseId, p)).catch(() => []);
+        if (patientsList.length > 0 && seq === reportsSeqRef.current) {
+          setAssignedPatients(patientsList);
+        }
+      }
+
+      const [labTestPairsSettled, reportsSettled] = await Promise.allSettled([
+        fetchNursePatientLabTestsForAssigned(nurseId, patientsList),
+        fetchAllPages((p) => listLabReportsApi(p)),
+      ]);
       if (seq !== reportsSeqRef.current) return;
+
+      const nurseLabTestPairs =
+        labTestPairsSettled.status === 'fulfilled' ? labTestPairsSettled.value : [];
+      const reportItems =
+        reportsSettled.status === 'fulfilled' && Array.isArray(reportsSettled.value)
+          ? reportsSettled.value
+          : [];
 
       const currentOrders = ordersRef.current;
       const currentSamples = samplesRef.current;
-
-      const mappedReports: EnhancedLabReport[] = reportItems.map((r: any, idx: number) => {
-        const linkedOrder = currentOrders.find(
-          o => Number(o.id) === Number(r.test_order_id) || o.testOrderId === Number(r.test_order_id)
-        );
-        const linkedSample = currentSamples.find(s => Number(s.testOrderId) === Number(r.test_order_id));
-        const pInfo = patientOptions.find(p => String(p.id) === String(r.patient_id || linkedOrder?.patientId));
-
-        const effectivePatientId = r.patient_id || linkedOrder?.patientId || pInfo?.id || '';
-        const displayPatientName =
-          r.patient_name ||
-          linkedOrder?.patientName ||
-          linkedSample?.patientName ||
-          pInfo?.name ||
-          (effectivePatientId ? `Patient #${effectivePatientId}` : '—');
-
-        const displayPatientCode =
-          r.patient_code ||
-          linkedOrder?.patientCode ||
-          linkedSample?.patientCode ||
-          pInfo?.code ||
-          (effectivePatientId ? `P-${effectivePatientId}` : '—');
-
-        const displayRoom =
-          linkedOrder?.room ||
-          linkedSample?.room ||
-          pInfo?.room ||
-          '—';
-
-        const displayTestType =
-          r.test_name ||
-          r.test_type ||
-          linkedOrder?.testType ||
-          linkedSample?.testType ||
-          'Diagnostic Investigation';
-
-        const displayDoctor =
-          r.doctor_name ||
-          r.ordered_by ||
-          linkedOrder?.doctorName ||
-          linkedSample?.doctorName ||
-          '—';
-
-        const rawDate = r.approved_at || r.generated_at || r.created_at || r.report_date;
-        const displayDate = rawDate
-          ? (String(rawDate).includes('T') ? rawDate.split('T')[0] : new Date(rawDate).toLocaleDateString())
-          : '—';
-
-        const displayResult =
-          r.summary ||
-          r.remarks ||
-          r.result ||
-          r.findings ||
-          (r.status === 'completed' || r.status === 'approved' ? 'Verified Diagnostic Report' : 'Specimen in analysis');
-
-        const statusVal = (r.status?.toLowerCase() || 'pending');
-        const isCritical = Boolean(
-          r.is_critical ||
-          r.critical ||
-          statusVal === 'critical' ||
-          (displayResult && String(displayResult).toLowerCase().includes('critical')) ||
-          (r.remarks && String(r.remarks).toLowerCase().includes('critical'))
-        );
-
-        return {
-          id: String(r.id || r.report_id || `LAB-${100 + idx}`),
-          reportNumber: r.report_number || `REP-2026-${String(r.id || idx + 100).padStart(4, '0')}`,
-          testOrderId: Number(r.test_order_id || linkedOrder?.id || 0),
-          patientId: String(effectivePatientId || ''),
-          patientName: displayPatientName,
-          patientCode: displayPatientCode,
-          room: displayRoom,
-          testType: displayTestType,
-          orderedBy: displayDoctor,
-          status: statusVal,
-          result: displayResult,
-          remarks: r.remarks || '',
-          date: displayDate,
-          critical: isCritical,
-          technicianVerifiedBy: r.technician_verified_by,
-          technicianVerifiedAt: r.technician_verified_at,
-          technicianRemarks: r.technician_remarks,
-          doctorVerifiedBy: r.doctor_verified_by,
-          doctorVerifiedAt: r.doctor_verified_at,
-          doctorRemarks: r.doctor_remarks,
-          approvedBy: r.approved_by,
-          approvedAt: r.approved_at,
-          generatedAt: r.generated_at,
-          createdAt: r.created_at,
-          reportPath: r.report_path,
-        };
+      const orderById = new Map<number, any>();
+      currentOrders.forEach((o) => {
+        const oid = Number(o.testOrderId || o.id || 0);
+        if (oid > 0) {
+          orderById.set(oid, {
+            ...o,
+            patient_id: o.patientId,
+            patient_name: o.patientName,
+            patient_code: o.patientCode,
+            test_name: o.testType,
+            test_code: o.testCode,
+            doctor_name: o.doctorName,
+          });
+        }
       });
+      const sampleByOrderId = new Map<number, any>();
+      currentSamples.forEach((s) => {
+        const oid = Number(s.testOrderId || 0);
+        if (oid > 0) {
+          sampleByOrderId.set(oid, {
+            ...s,
+            patient_name: s.patientName,
+            patient_code: s.patientCode,
+            test_type: s.testType,
+            sample_type: s.sampleType,
+            doctor_name: s.doctorName,
+          });
+        }
+      });
+
+      const resolvePatient = (pId: any) => {
+        const sId = String(pId ?? '');
+        const pat =
+          patientsList.find((p) => String(p.id || (p as any).dbId || (p as any).patient_id) === sId) ||
+          backendPatientsRef.current.find((p) => String(p.id || (p as any).dbId) === sId);
+        if (pat) {
+          const fullName = `${pat.first_name || ''} ${pat.last_name || ''}`.trim() || pat.name;
+          return {
+            name: fullName || `Patient #${sId}`,
+            code: pat.patient_code || `P-${pat.id || (pat as any).dbId || sId}`,
+            room: pat.bed_allocation?.bed_number || pat.room || '—',
+            patientObj: pat,
+          };
+        }
+        return {
+          name: sId ? `Patient #${sId}` : '—',
+          code: sId ? `P-${sId}` : '—',
+          room: '—',
+          patientObj: null,
+        };
+      };
+
+      const mappedReports = buildAssignedLabReportRows({
+        nurseLabTestPairs,
+        rawReportItems: reportItems,
+        orderById,
+        sampleByOrderId,
+        resolvePatient,
+      });
+
       setReports(mappedReports);
       hasLoadedReportsRef.current = true;
     } catch (err: any) {
-      console.warn('Direct fetch lab reports note:', err?.message || err);
+      console.warn('Direct fetch nurse patient lab tests / reports note:', err?.message || err);
       toastRef.current.error('Could not refresh lab reports from the server.');
     } finally {
       if (seq === reportsSeqRef.current) {
         setLoadingReports(false);
       }
     }
-  }, [fetchAllPages, patientOptions]);
+  }, [nurseId, fetchAllPages, fetchNursePatientLabTestsForAssigned, buildAssignedLabReportRows]);
 
   // Mount effect: wait until authoritative nurseId resolves so initial fetch triggers only once cleanly
   useEffect(() => {
@@ -1494,7 +1752,7 @@ export function NurseLabPage() {
     handleRefresh(false);
   }, [nursesLoaded, nurseId, handleRefresh]);
 
-  // Live API search & filters for Test Requests (GET /api/v1/lab/orders?search=...&priority=...&status=...)
+  // Live API search & filters for Test Requests (GET /api/v1/lab/orders?search=...&priority=...&status=...&patient_id=...)
   useEffect(() => {
     if (!nursesLoaded || !nurseId || tab !== 'requests') return;
 
@@ -1502,10 +1760,63 @@ export function NurseLabPage() {
     const isDefaultQuery = !trimmedSearch && priorityFilter === 'All' && statusFilter === 'All';
 
     if (isDefaultQuery) {
-      orderQuerySeqRef.current++;
+      const wasActive = hasActiveOrderQueryRef.current;
       hasActiveOrderQueryRef.current = false;
-      setSearchedOrders(null);
-      setSearchingOrders(false);
+
+      if (!wasActive) {
+        orderQuerySeqRef.current++;
+        setSearchedOrders(null);
+        setSearchingOrders(false);
+        return;
+      }
+
+      const seq = ++orderQuerySeqRef.current;
+      setSearchingOrders(true);
+      clearApiCache('/lab');
+
+      Promise.allSettled([
+        fetchLabOrdersForAssignedPatients(assignedPatientsRef.current),
+        fetchAllPages((p) => listLabSamplesApi(p), 25),
+      ])
+        .then(([ordersResSettled, samplesResSettled]) => {
+          if (seq !== orderQuerySeqRef.current) return;
+
+          const nextSampleLookup = new Map(rawSampleLookupRef.current);
+          if (samplesResSettled.status === 'fulfilled' && Array.isArray(samplesResSettled.value)) {
+            samplesResSettled.value.forEach((s: any) => {
+              const sOrderId = Number(s?.test_order_id || 0);
+              if (sOrderId > 0) {
+                nextSampleLookup.set(sOrderId, selectBestSampleForOrder(samplesResSettled.value, sOrderId) || s);
+              }
+            });
+            recentlyCollectedSamplesRef.current.forEach((cachedSample, cachedOrderId) => {
+              if (!nextSampleLookup.has(cachedOrderId)) {
+                nextSampleLookup.set(cachedOrderId, cachedSample);
+              }
+            });
+            rawSampleLookupRef.current = nextSampleLookup;
+          }
+
+          if (ordersResSettled.status === 'fulfilled' && ordersResSettled.value.succeeded) {
+            const mapped = mapRawLabOrders(
+              ordersResSettled.value.items,
+              nextSampleLookup,
+              assignedPatientsRef.current,
+              backendPatientsRef.current
+            );
+            setOrders(mapped);
+          }
+          setSearchedOrders(null);
+        })
+        .catch((err) => {
+          console.warn('Lab orders reset refetch error:', err);
+        })
+        .finally(() => {
+          if (seq === orderQuerySeqRef.current) {
+            setSearchingOrders(false);
+          }
+        });
+
       return;
     }
 
@@ -1523,16 +1834,12 @@ export function NurseLabPage() {
             ? statusFilter
             : undefined;
 
-        const baseParams = buildLabOrdersQueryParams({
-          page: 1,
-          size: 20,
-          search: trimmedSearch,
-          priority: priorityFilter,
-          status: apiStatusParam,
-        });
-
         const [ordersResSettled, samplesResSettled] = await Promise.allSettled([
-          fetchAllPages((p) => listLabOrdersApi({ ...baseParams, page: p.page, size: p.size })),
+          fetchLabOrdersForAssignedPatients(assignedPatientsRef.current, {
+            search: trimmedSearch,
+            priority: priorityFilter,
+            status: apiStatusParam,
+          }),
           statusFilter === 'collected'
             ? fetchAllPages((p) => listLabSamplesApi({ ...p, status: 'collected' }))
             : Promise.resolve(null),
@@ -1552,8 +1859,8 @@ export function NurseLabPage() {
         }
 
         const rawItems =
-          ordersResSettled.status === 'fulfilled' && Array.isArray(ordersResSettled.value)
-            ? ordersResSettled.value
+          ordersResSettled.status === 'fulfilled' && ordersResSettled.value.succeeded
+            ? ordersResSettled.value.items
             : null;
 
         if (rawItems !== null) {
@@ -1579,6 +1886,9 @@ export function NurseLabPage() {
           );
 
           setSearchedOrders(mapped);
+          if (mapped.length > 0) {
+            setOrders((prev) => mergeLabOrderItems([prev, mapped]));
+          }
         }
       } catch (err) {
         console.warn('Lab order search API error:', err);
@@ -1592,7 +1902,7 @@ export function NurseLabPage() {
     return () => {
       window.clearTimeout(timer);
     };
-  }, [tab, search, priorityFilter, statusFilter, nursesLoaded, nurseId, fetchAllPages, mapRawLabOrders]);
+  }, [tab, search, priorityFilter, statusFilter, nursesLoaded, nurseId, fetchAllPages, fetchLabOrdersForAssignedPatients, mapRawLabOrders]);
 
   // Open Sample Collection Modal with intelligent doctor instruction handling
   const handleOpenCollectModal = (order: EnhancedTestOrder) => {
@@ -2480,20 +2790,29 @@ export function NurseLabPage() {
     }
   };
 
-  // View specific patient lab report via GET /api/v1/lab/reports/{report_id}
+  // View specific patient lab report via GET /api/v1/lab/reports/{report_id} when a formal report exists
   const handleViewReportDetail = async (report: EnhancedLabReport) => {
     const reqSeq = ++reportModalReqRef.current;
     setSelectedReport(report);
     setIsReportModalOpen(true);
+
+    const numericReportId =
+      report.reportId ??
+      (typeof report.id === 'number'
+        ? report.id
+        : /^\d+$/.test(String(report.id))
+        ? Number(report.id)
+        : 0);
+
+    if (!numericReportId || numericReportId <= 0) {
+      setLoadingReportDetail(false);
+      return;
+    }
+
     setLoadingReportDetail(true);
 
     try {
-      const numericId = typeof report.id === 'number'
-        ? report.id
-        : parseInt(String(report.id).replace(/\D/g, ''), 10);
-      const targetId = !isNaN(numericId) && numericId > 0 ? numericId : report.id;
-
-      const res = await getLabReportByIdApi(targetId);
+      const res = await getLabReportByIdApi(numericReportId);
       if (reqSeq !== reportModalReqRef.current) return;
       const detail: any = (res as any)?.data ?? res;
 
@@ -2505,6 +2824,7 @@ export function NurseLabPage() {
         setSelectedReport(prev => ({
           ...(prev || report),
           id: String(detail.id || report.id),
+          reportId: Number(detail.id || numericReportId),
           reportNumber: detail.report_number || report.reportNumber,
           testOrderId: orderIdNum,
           status: (detail.status || report.status || 'completed').toLowerCase(),
@@ -2553,6 +2873,105 @@ export function NurseLabPage() {
     }
   };
 
+  // Download formal lab report PDF or generate structured clinical summary PDF
+  const handleDownloadReport = async (report: EnhancedLabReport) => {
+    const safeName = String(report.reportNumber || `Lab-Report-${report.testOrderId || report.id}`)
+      .replace(/[^A-Za-z0-9._-]+/g, '-');
+    setDownloadingReportId(String(report.id));
+    try {
+      const numericReportId =
+        report.reportId ?? (/^\d+$/.test(String(report.id)) ? Number(report.id) : 0);
+
+      if (numericReportId > 0) {
+        try {
+          const { blob, filename } = await downloadLabReportFileApi(numericReportId);
+          if (blob && blob.size > 0) {
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename || `${safeName}.pdf`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(url);
+            toast.success(`Downloaded ${filename || `${safeName}.pdf`}`);
+            return;
+          }
+        } catch (downloadErr) {
+          console.warn('Backend report download fallback to client PDF:', downloadErr);
+        }
+      }
+
+      const { default: jsPDF } = await import('jspdf');
+      const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+      const pageWidth = doc.internal.pageSize.getWidth();
+      let y = 48;
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(16);
+      doc.text('NexaCare 360 — Laboratory Test Report', 40, y);
+      y += 20;
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10);
+      doc.setTextColor(90, 90, 90);
+      doc.text(`Generated: ${new Date().toLocaleString()}`, 40, y);
+      y += 14;
+      doc.setDrawColor(210, 210, 210);
+      doc.line(40, y, pageWidth - 40, y);
+      y += 22;
+
+      const rows: Array<[string, string]> = [
+        ['Report / Order #', report.reportNumber || '—'],
+        ['Patient Name', report.patientName || '—'],
+        ['Patient Code', report.patientCode || '—'],
+        ['Test Name', report.testType || '—'],
+        ['Test Code', report.testCode || '—'],
+        ['Ordered By', report.orderedBy || '—'],
+        ['Date', report.date || '—'],
+        ['Status', formatLabStatusLabel(report.status)],
+        ['Priority', String(report.priority || (report.critical ? 'Critical' : 'Normal')).toUpperCase()],
+      ];
+
+      rows.forEach(([label, val]) => {
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(60, 60, 60);
+        doc.text(`${label}:`, 40, y);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(20, 20, 20);
+        doc.text(String(val || '—'), 175, y);
+        y += 18;
+      });
+
+      y += 10;
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(30, 30, 30);
+      doc.text('Result / Summary:', 40, y);
+      y += 16;
+      doc.setFont('helvetica', 'normal');
+      const resultLines = doc.splitTextToSize(String(report.result || '—'), pageWidth - 80);
+      doc.text(resultLines, 40, y);
+      y += resultLines.length * 14 + 12;
+
+      if (report.remarks && report.remarks.trim()) {
+        doc.setFont('helvetica', 'bold');
+        doc.text('Clinical Notes / Remarks:', 40, y);
+        y += 16;
+        doc.setFont('helvetica', 'normal');
+        const noteLines = doc.splitTextToSize(String(report.remarks), pageWidth - 80);
+        doc.text(noteLines, 40, y);
+      }
+
+      doc.save(`${safeName}.pdf`);
+      toast.success(`Downloaded ${safeName}.pdf`);
+    } catch (err: any) {
+      console.error('Download lab report failed:', err);
+      toast.error(err?.message || 'Failed to download lab report.');
+    } finally {
+      setDownloadingReportId(null);
+    }
+  };
+
   // Sample collection is final and irreversible - undo retraction permanently removed
   const handleToggleSampleDirect = async (order: EnhancedTestOrder) => {
     if (!order.sampleCollected) {
@@ -2572,16 +2991,14 @@ export function NurseLabPage() {
     return reports.filter(r => isPatientAssigned(r.patientId, r.patientCode, r.patientName));
   }, [reports, isPatientAssigned]);
 
-  // Strict pool of reports: assigned patients only, and only Pending or Approved reports
+  // Strict pool of reports: assigned patients only, and only Pending or Approved/Completed records
   const displayReportsPool = useMemo(() => {
     return assignedReports.filter(r => {
       const s = (r.status || '').toLowerCase();
       if (s.includes('reject') || s.includes('declin') || s.includes('cancel')) {
         return false;
       }
-      const isApproved = s.includes('appr') || s.includes('verif') || s.includes('completed');
-      const isPending = s.includes('pend') || s.includes('draft') || s.includes('proc') || s.includes('prog');
-      return isApproved || isPending;
+      return true;
     });
   }, [assignedReports]);
 
@@ -2605,15 +3022,13 @@ export function NurseLabPage() {
   const totalRequests = assignedOrders.length;
 
   // Report KPI metrics - accurately computed from displayReportsPool
+  const isApprovedReportStatus = (statusStr?: string) => {
+    const s = (statusStr || '').toLowerCase();
+    return s.includes('appr') || s.includes('verif') || s.includes('comp');
+  };
   const totalReportsCount = displayReportsPool.length;
-  const approvedReportsCount = displayReportsPool.filter(r => {
-    const s = (r.status || '').toLowerCase();
-    return s.includes('appr') || s.includes('verif') || s.includes('completed');
-  }).length;
-  const pendingReportsCount = displayReportsPool.filter(r => {
-    const s = (r.status || '').toLowerCase();
-    return s.includes('pend') || s.includes('draft') || s.includes('proc') || s.includes('prog');
-  }).length;
+  const approvedReportsCount = displayReportsPool.filter(r => isApprovedReportStatus(r.status)).length;
+  const pendingReportsCount = displayReportsPool.filter(r => !isApprovedReportStatus(r.status)).length;
   const criticalReportsCount = displayReportsPool.filter(
     r => r.critical ||
       (r.result && (r.result.toLowerCase().includes('critical') || r.result.toLowerCase().includes('abnormal'))) ||
@@ -2651,12 +3066,13 @@ export function NurseLabPage() {
         (r.remarks && r.remarks.toLowerCase().includes(q));
 
       const statusLower = (r.status || '').toLowerCase();
+      const isApproved = isApprovedReportStatus(statusLower);
       const matchFilter =
         filter === 'All' ||
-        (filter === 'Approved' && (statusLower.includes('appr') || statusLower.includes('verif') || statusLower.includes('completed'))) ||
+        (filter === 'Approved' && isApproved) ||
         (filter === 'Critical' && (r.critical || statusLower.includes('crit'))) ||
-        (filter === 'Completed' && (statusLower.includes('comp') || statusLower.includes('appr') || statusLower.includes('verif') || statusLower.includes('done') || statusLower.includes('ready'))) ||
-        (filter === 'Pending' && (statusLower.includes('pend') || statusLower.includes('draft') || statusLower.includes('proc') || statusLower.includes('prog')));
+        (filter === 'Completed' && isApproved) ||
+        (filter === 'Pending' && !isApproved);
 
       return matchSearch && matchFilter;
     });
@@ -2788,9 +3204,7 @@ export function NurseLabPage() {
                 hasActiveOrderQueryRef.current = false;
                 setSearch('');
                 setCurrentPage(1);
-                if (!hasLoadedReportsRef.current) {
-                  await fetchReportsList();
-                }
+                await fetchReportsList();
               }}
               className={cn(
                 'px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer',
@@ -2942,54 +3356,48 @@ export function NurseLabPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex items-center gap-2">
-                      <label
-                        htmlFor="nurse-lab-orders-priority-filter"
-                        className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider shrink-0"
-                      >
-                        {nt.lab.priorityLabel}
-                      </label>
-                      <select
-                        id="nurse-lab-orders-priority-filter"
-                        value={priorityFilter}
-                        onChange={(e) => {
-                          setPriorityFilter(e.target.value);
-                          setCurrentPage(1);
-                        }}
-                        className="h-9 px-3 rounded-lg border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-neutral-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
-                      >
-                        <option value="All">{nt.common.allPriorities}</option>
-                        <option value="normal">{nt.common.normal}</option>
-                        <option value="urgent">{nt.common.urgent}</option>
-                        <option value="stat">{nt.lab.priorityStat}</option>
-                      </select>
-                    </div>
+                    <select
+                      id="nurse-lab-orders-priority-filter"
+                      aria-label="Priority"
+                      value={
+                        priorityFilter === 'low' ||
+                        priorityFilter === 'normal' ||
+                        priorityFilter === 'high' ||
+                        priorityFilter === 'urgent'
+                          ? priorityFilter
+                          : 'All'
+                      }
+                      onChange={(e) => {
+                        setPriorityFilter(e.target.value);
+                        setCurrentPage(1);
+                      }}
+                      className="h-9 px-3 rounded-lg border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-neutral-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                    >
+                      <option value="All">Priority</option>
+                      <option value="low">Low</option>
+                      <option value="normal">{nt.common.normal}</option>
+                      <option value="high">High</option>
+                      <option value="urgent">{nt.common.urgent}</option>
+                    </select>
 
-                    <div className="flex items-center gap-2">
-                      <label
-                        htmlFor="nurse-lab-orders-status-filter"
-                        className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider shrink-0"
-                      >
-                        {nt.lab.statusLabel}
-                      </label>
-                      <select
-                        id="nurse-lab-orders-status-filter"
-                        value={statusFilter}
-                        onChange={(e) => {
-                          setStatusFilter(e.target.value);
-                          setCurrentPage(1);
-                        }}
-                        className="h-9 px-3 rounded-lg border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-neutral-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
-                      >
-                        <option value="All">{nt.lab.allStatuses}</option>
-                        <option value="pending">{nt.lab.statusPendingOrdered}</option>
-                        <option value="collected">{nt.lab.statusCollected}</option>
-                        <option value="in_transit">{nt.lab.statusInTransit}</option>
-                        <option value="in_progress">{nt.lab.statusInProgress}</option>
-                        <option value="completed">{nt.common.completed}</option>
-                        <option value="approved">{nt.common.approved}</option>
-                      </select>
-                    </div>
+                    <select
+                      id="nurse-lab-orders-status-filter"
+                      aria-label="Status"
+                      value={
+                        statusFilter === 'pending' || statusFilter === 'completed'
+                          ? statusFilter
+                          : 'All'
+                      }
+                      onChange={(e) => {
+                        setStatusFilter(e.target.value);
+                        setCurrentPage(1);
+                      }}
+                      className="h-9 px-3 rounded-lg border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-neutral-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                    >
+                      <option value="All">Status</option>
+                      <option value="completed">{nt.common.completed}</option>
+                      <option value="pending">{nt.lab.statusPendingOrdered}</option>
+                    </select>
                   </div>
                 </div>
 
@@ -3262,24 +3670,20 @@ export function NurseLabPage() {
                   />
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <label htmlFor="nurse-lab-status-filter" className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider shrink-0">
-                    {nt.lab.statusLabel}
-                  </label>
-                  <select
-                    id="nurse-lab-status-filter"
-                    value={filter === 'Pending' || filter === 'Approved' ? filter : 'All'}
-                    onChange={(e) => {
-                      setFilter(e.target.value);
-                      setCurrentPage(1);
-                    }}
-                    className="h-9 px-3 rounded-lg border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-neutral-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
-                  >
-                    <option value="All">{nt.common.all} ({totalReportsCount})</option>
-                    <option value="Pending">{nt.common.pending} ({pendingReportsCount})</option>
-                    <option value="Approved">{nt.common.approved} ({approvedReportsCount})</option>
-                  </select>
-                </div>
+                <select
+                  id="nurse-lab-status-filter"
+                  aria-label="Status"
+                  value={filter === 'Pending' || filter === 'Approved' ? filter : 'All'}
+                  onChange={(e) => {
+                    setFilter(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="h-9 px-3 rounded-lg border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-neutral-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                >
+                  <option value="All">Status ({totalReportsCount})</option>
+                  <option value="Pending">{nt.common.pending} ({pendingReportsCount})</option>
+                  <option value="Approved">{nt.common.approved} ({approvedReportsCount})</option>
+                </select>
               </div>
 
               {filter !== 'All' && (
@@ -3344,19 +3748,8 @@ export function NurseLabPage() {
                     </thead>
                     <tbody className="divide-y divide-neutral-200 dark:divide-white/10 text-neutral-700 dark:text-neutral-200 font-medium">
                       {paginatedReports.map((report, index) => {
-                        const statusLower = (report.status || '').toLowerCase();
-                        let displayStatus = 'Pending';
-                        if (statusLower.includes('reject') || statusLower.includes('declin') || statusLower.includes('cancel')) {
-                          displayStatus = 'Rejected';
-                        } else if (statusLower.includes('appr') || statusLower.includes('verif')) {
-                          displayStatus = 'Approved';
-                        } else if (statusLower.includes('comp') || statusLower.includes('done') || statusLower.includes('ready')) {
-                          displayStatus = 'Completed';
-                        } else if (statusLower.includes('prog') || statusLower.includes('proc')) {
-                          displayStatus = 'In Progress';
-                        }
-
-                        const displayPriority = report.critical ? 'Urgent' : 'Normal';
+                        const isApproved = isApprovedReportStatus(report.status);
+                        const displayStatus = isApproved ? 'Approved' : 'Pending';
 
                         return (
                           <tr
@@ -3412,15 +3805,10 @@ export function NurseLabPage() {
                                   <CheckCircle2 size={12} className="shrink-0 text-emerald-600" />
                                   <span>Approved</span>
                                 </span>
-                              ) : displayStatus === 'Rejected' ? (
-                                <span className="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
-                                  <X size={12} className="shrink-0 text-rose-600" />
-                                  <span>Rejected</span>
-                                </span>
                               ) : (
                                 <span className="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
                                   <Clock size={12} className="shrink-0 text-amber-600" />
-                                  <span>{displayStatus}</span>
+                                  <span>Pending</span>
                                 </span>
                               )}
                             </td>
@@ -3438,11 +3826,6 @@ export function NurseLabPage() {
                                   Critical Value Alert
                                 </span>
                               )}
-                              {displayStatus === 'Rejected' && report.remarks && (
-                                <span className="text-[10px] text-rose-500 dark:text-rose-400 italic block truncate" title={report.remarks}>
-                                  Note: {report.remarks}
-                                </span>
-                              )}
                             </td>
                             <td className="py-3 px-4 text-right whitespace-nowrap">
                               <div className="flex items-center justify-end gap-1.5 shrink-0">
@@ -3454,6 +3837,20 @@ export function NurseLabPage() {
                                 >
                                   <Eye size={13} />
                                   <span>View</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={downloadingReportId === String(report.id)}
+                                  onClick={() => void handleDownloadReport(report)}
+                                  className="h-7 px-2.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors cursor-pointer text-xs font-semibold flex items-center gap-1 disabled:opacity-60 disabled:cursor-wait"
+                                  title="Download lab test report"
+                                >
+                                  {downloadingReportId === String(report.id) ? (
+                                    <Loader2 size={13} className="animate-spin" />
+                                  ) : (
+                                    <Download size={13} />
+                                  )}
+                                  <span>Download</span>
                                 </button>
                                 <button
                                   type="button"
@@ -4345,13 +4742,16 @@ export function NurseLabPage() {
                           <X size={12} className="shrink-0" />
                           <span>Rejected</span>
                         </span>
-                      ) : (selectedReport.status?.toLowerCase().includes('appr') || selectedReport.status?.toLowerCase().includes('verif') || selectedReport.status?.toLowerCase().includes('completed')) ? (
+                      ) : isApprovedReportStatus(selectedReport.status) ? (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400">
                           <Check size={12} className="shrink-0" />
                           <span>Approved</span>
                         </span>
                       ) : (
-                        <StatusBadge status={selectedReport.status} />
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-400">
+                          <Clock size={12} className="shrink-0" />
+                          <span>Pending</span>
+                        </span>
                       )}
                     </div>
                     {selectedReport.critical && (
@@ -4544,6 +4944,20 @@ export function NurseLabPage() {
                 Nexacare360 LIS • Patient Safety System
               </span>
               <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={downloadingReportId === String(selectedReport.id)}
+                  onClick={() => void handleDownloadReport(selectedReport)}
+                  className="h-8 text-xs border border-emerald-300 text-emerald-700 hover:bg-emerald-50 bg-white flex items-center gap-1.5 font-medium"
+                >
+                  {downloadingReportId === String(selectedReport.id) ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : (
+                    <Download size={13} />
+                  )}
+                  Download Report
+                </Button>
                 <Button
                   size="sm"
                   variant="outline"

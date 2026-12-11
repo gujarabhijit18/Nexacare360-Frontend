@@ -11,6 +11,7 @@ import {
   matchesLabOrderPriority,
   matchesLabOrderStatus,
   matchesLabOrderFilters,
+  mergeLabOrderItems,
 } from '../src/modules/nurse/services/nurseLabStatusRules.ts';
 
 test('unwrapApiObject extracts object across single and double envelopes', () => {
@@ -151,10 +152,15 @@ test('buildLabOrdersQueryParams includes search, priority, and status only when 
   );
 });
 
-test('matchesLabOrderPriority handles normal/routine, urgent, and stat/critical', () => {
+test('matchesLabOrderPriority handles low, normal/routine, high, and urgent', () => {
+  assert.equal(matchesLabOrderPriority('low', 'low'), true);
+  assert.equal(matchesLabOrderPriority('normal', 'low'), false);
   assert.equal(matchesLabOrderPriority('routine', 'normal'), true);
   assert.equal(matchesLabOrderPriority('normal', 'normal'), true);
+  assert.equal(matchesLabOrderPriority('high', 'high'), true);
+  assert.equal(matchesLabOrderPriority('high', 'urgent'), false);
   assert.equal(matchesLabOrderPriority('urgent', 'urgent'), true);
+  assert.equal(matchesLabOrderPriority('stat', 'urgent'), true);
   assert.equal(matchesLabOrderPriority('stat', 'stat'), true);
   assert.equal(matchesLabOrderPriority('critical', 'stat'), true);
   assert.equal(matchesLabOrderPriority('normal', 'urgent'), false);
@@ -202,4 +208,56 @@ test('matchesLabOrderFilters combines search query, priority, and status filters
   assert.equal(matchesLabOrderFilters(order, { search: 'bh', priority: 'urgent', status: 'collected' }), true);
   assert.equal(matchesLabOrderFilters(order, { search: 'harshal', priority: 'normal', status: 'collected' }), false);
   assert.equal(matchesLabOrderFilters(order, { search: 'bh', priority: 'urgent', status: 'pending' }), false);
+});
+
+test('buildLabOrdersQueryParams includes positive patient_id and omits invalid values', () => {
+  assert.deepEqual(
+    buildLabOrdersQueryParams({ page: 1, size: 20, patient_id: 86 }),
+    { page: 1, size: 20, patient_id: 86 }
+  );
+
+  assert.deepEqual(
+    buildLabOrdersQueryParams({ page: 1, size: 20, patient_id: '86', search: 'veda' }),
+    { page: 1, size: 20, patient_id: 86, search: 'veda' }
+  );
+
+  assert.deepEqual(
+    buildLabOrdersQueryParams({ page: 1, size: 20, patient_id: 0 }),
+    { page: 1, size: 20 }
+  );
+
+  assert.deepEqual(
+    buildLabOrdersQueryParams({ page: 1, size: 20, patient_id: null }),
+    { page: 1, size: 20 }
+  );
+});
+
+test('mergeLabOrderItems deduplicates across lists and prefers fresher entries', () => {
+  const hospitalPage = [
+    { id: 101, order_number: 'LAB-20261209DFA639', status: 'ordered' },
+    { id: 102, order_number: 'LAB-20261209B51B69', status: 'ordered' },
+  ];
+  const perPatientPage = [
+    { id: 102, order_number: 'LAB-20261209B51B69', status: 'collected' },
+    { id: 103, order_number: 'LAB-202612099D4009', status: 'completed' },
+  ];
+  const mappedFresh = [
+    { id: '101', testOrderId: 101, orderNumber: 'LAB-20261209DFA639', status: 'ordered' },
+  ];
+
+  const mergedRaw = mergeLabOrderItems([hospitalPage, perPatientPage]);
+  assert.equal(mergedRaw.length, 3);
+  assert.equal(mergedRaw[0].id, 101);
+  assert.equal(mergedRaw[1].status, 'collected');
+  assert.equal(mergedRaw[2].id, 103);
+
+  const mergedMapped = mergeLabOrderItems([
+    [
+      { id: '101', testOrderId: 101, orderNumber: 'LAB-20261209DFA639', status: 'pending' },
+      { id: '102', testOrderId: 102, orderNumber: 'LAB-20261209B51B69', status: 'ordered' },
+    ],
+    mappedFresh,
+  ]);
+  assert.equal(mergedMapped.length, 2);
+  assert.equal(mergedMapped[0].status, 'ordered');
 });

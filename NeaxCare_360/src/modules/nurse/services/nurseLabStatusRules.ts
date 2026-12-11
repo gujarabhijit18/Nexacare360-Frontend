@@ -238,11 +238,19 @@ export function buildLabOrdersQueryParams(opts: {
   search?: string;
   priority?: string;
   status?: string;
+  patient_id?: number | string | null;
 }): Record<string, string | number> {
   const params: Record<string, string | number> = {
     page: Math.max(1, Number(opts.page || 1) || 1),
     size: Math.max(1, Number(opts.size || 20) || 20),
   };
+
+  if (opts.patient_id !== undefined && opts.patient_id !== null && String(opts.patient_id).trim() !== '') {
+    const parsedPatientId = Number(opts.patient_id);
+    if (Number.isInteger(parsedPatientId) && parsedPatientId > 0) {
+      params.patient_id = parsedPatientId;
+    }
+  }
 
   const trimmedSearch = typeof opts.search === 'string' ? opts.search.trim() : '';
   if (trimmedSearch) {
@@ -263,6 +271,58 @@ export function buildLabOrdersQueryParams(opts: {
 }
 
 /**
+ * Merges and deduplicates lab order lists across hospital-wide and per-patient
+ * responses, preferring later/fresher entries for the same canonical order key.
+ */
+export function mergeLabOrderItems<T extends Record<string, any>>(lists: T[][]): T[] {
+  const merged: T[] = [];
+  const keyToIndex = new Map<string, number>();
+
+  const resolveKey = (item: T): string => {
+    if (!item || typeof item !== 'object') return '';
+    const numericCandidate =
+      item.testOrderId ?? item.id ?? item.order_id ?? item.test_order_id;
+    if (
+      numericCandidate !== undefined &&
+      numericCandidate !== null &&
+      String(numericCandidate).trim() !== ''
+    ) {
+      return `id:${String(numericCandidate).trim()}`;
+    }
+    const orderNumCandidate = item.orderNumber ?? item.order_number;
+    if (
+      orderNumCandidate !== undefined &&
+      orderNumCandidate !== null &&
+      String(orderNumCandidate).trim() !== ''
+    ) {
+      return `num:${String(orderNumCandidate).trim().toLowerCase()}`;
+    }
+    return '';
+  };
+
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue;
+      const key = resolveKey(item);
+      if (!key) {
+        merged.push(item);
+        continue;
+      }
+      const existingIdx = keyToIndex.get(key);
+      if (existingIdx !== undefined) {
+        merged[existingIdx] = item;
+      } else {
+        keyToIndex.set(key, merged.length);
+        merged.push(item);
+      }
+    }
+  }
+
+  return merged;
+}
+
+/**
  * Matches an order's priority against a selected priority filter value.
  */
 export function matchesLabOrderPriority(
@@ -273,11 +333,17 @@ export function matchesLabOrderPriority(
   if (!filterNorm || filterNorm === 'all') return true;
 
   const priorityNorm = normalizeStatusToken(orderPriority) || 'normal';
+  if (filterNorm === 'low') {
+    return priorityNorm === 'low';
+  }
   if (filterNorm === 'normal' || filterNorm === 'routine') {
     return priorityNorm === 'normal' || priorityNorm === 'routine';
   }
+  if (filterNorm === 'high') {
+    return priorityNorm === 'high';
+  }
   if (filterNorm === 'urgent') {
-    return priorityNorm === 'urgent' || priorityNorm === 'high';
+    return priorityNorm === 'urgent' || priorityNorm === 'stat' || priorityNorm === 'critical';
   }
   if (filterNorm === 'stat' || filterNorm === 'critical') {
     return priorityNorm === 'stat' || priorityNorm === 'critical';
