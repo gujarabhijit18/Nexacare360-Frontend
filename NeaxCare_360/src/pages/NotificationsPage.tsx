@@ -2,10 +2,10 @@ import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Bell, BellOff, Search, RefreshCw, CheckCheck,
+  Bell, BellOff, Search, CheckCheck,
   Siren, Pill, Stethoscope, HeartPulse, User, ClipboardList, Server,
-  Clock, Check, ChevronRight, X, AlertTriangle, ArrowUpDown, Volume2, VolumeX,
-  Timer, CircleDot, Inbox, ChevronLeft, Loader2, Smartphone, Trash2, Plus, BellRing
+  Clock, Check, ChevronRight, X, AlertTriangle, ArrowUpDown,
+  Timer, CircleDot, Inbox, ChevronLeft, Smartphone, Trash2, Plus, BellRing
 } from 'lucide-react';
 import {
   CATEGORY_CONFIG, PRIORITY_CONFIG, STATUS_CONFIG,
@@ -28,15 +28,6 @@ import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { useToast } from '@/hooks/useToast';
 import { PageTitleBlock } from '@/components/ui/typography';
 import { RefreshButton } from '@/components/ui/RefreshButton';
-import { PageHeader } from '@/components/layout/PageHeader';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
 import { PushSubscriptionModal } from '@/components/notifications/PushSubscriptionModal';
 import {
   readStoredPushSubscription,
@@ -159,52 +150,59 @@ function NotificationCard({
       transition={{ duration: 0.2 }}
       onClick={() => onSelect(n)}
       className={`
-        group relative flex gap-3 p-4 rounded-xl border cursor-pointer transition-all
-        ${isSelected ? 'ring-1 ring-indigo-500/50 border-indigo-500/30 bg-indigo-500/5' : ''}
-        ${isUnread
-          ? `${cat.bg} ${cat.border} hover:border-opacity-60`
-          : 'bg-white/[0.02] border-white/5 opacity-70 hover:opacity-100'
+        group relative flex gap-3 p-3.5 sm:p-4 rounded-2xl border cursor-pointer transition-all
+        bg-white dark:bg-slate-900/70 shadow-sm
+        ${isSelected
+          ? 'border-indigo-300 dark:border-indigo-500/40 ring-2 ring-indigo-500/15 bg-indigo-50/70 dark:bg-indigo-500/10'
+          : isUnread
+            ? `${cat.border} hover:shadow-md hover:border-indigo-200 dark:hover:border-indigo-500/30`
+            : 'border-neutral-200 dark:border-white/10 hover:border-neutral-300 dark:hover:border-white/20 hover:shadow-md'
         }
-        ${isCritical && isUnread ? 'animate-[pulse-border_2s_ease-in-out_infinite]' : ''}
+        ${!isUnread && !isSelected ? 'opacity-90' : ''}
       `}
     >
-      {/* Unread dot */}
       {isUnread && (
-        <div className="absolute top-3 right-3">
-          <span className={`block h-2.5 w-2.5 rounded-full ${pri.dot} ${isCritical ? 'animate-ping' : ''}`} />
-          <span className={`absolute top-0 block h-2.5 w-2.5 rounded-full ${pri.dot}`} />
+        <span className={`absolute left-0 top-4 bottom-4 w-1 rounded-r-full ${isCritical ? 'bg-rose-500' : 'bg-indigo-500'}`} />
+      )}
+
+      {isUnread && (
+        <div className="absolute top-3.5 right-3.5">
+          <span className={`block h-2 w-2 rounded-full ${pri.dot} ${isCritical ? 'animate-ping' : ''}`} />
+          <span className={`absolute top-0 block h-2 w-2 rounded-full ${pri.dot}`} />
         </div>
       )}
 
-      {/* Icon */}
-      <div className={`shrink-0 h-10 w-10 rounded-xl ${cat.bg} border ${cat.border} flex items-center justify-center ${cat.color} ${isCritical && isUnread ? 'animate-pulse' : ''}`}>
+      <div className={`shrink-0 h-10 w-10 rounded-xl ${cat.bg} border ${cat.border} flex items-center justify-center ${cat.color}`}>
         <Icon size={18} />
       </div>
 
-      {/* Content */}
-      <div className="flex-1 min-w-0 space-y-1.5">
+      <div className="flex-1 min-w-0 space-y-1.5 pr-4">
         <div className="flex items-center gap-2 flex-wrap">
-          <h4 className={`text-sm font-bold ${isUnread ? 'text-white' : 'text-neutral-300'} truncate`}>{n.title}</h4>
-          <span className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${pri.bg} ${pri.color}`}>{pri.label}</span>
+          <h4 className={`text-sm font-semibold truncate ${isUnread ? 'text-neutral-900 dark:text-white' : 'text-neutral-700 dark:text-neutral-300'}`}>
+            {n.title}
+          </h4>
+          <span className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md border ${pri.bg} ${pri.color}`}>
+            {pri.label}
+          </span>
         </div>
 
         {n.patient && (
-          <div className="flex items-center gap-2 text-xs text-neutral-400">
-            <img src={n.patient.photo} alt="" className="h-5 w-5 rounded-full bg-neutral-700" />
-            <span className="font-semibold text-neutral-300">{n.patient.name}</span>
-            <span className="text-neutral-500">·</span>
+          <div className="flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
+            <img src={n.patient.photo} alt="" className="h-5 w-5 rounded-full bg-neutral-200 dark:bg-neutral-700" />
+            <span className="font-semibold text-neutral-700 dark:text-neutral-200">{n.patient.name}</span>
+            <span className="text-neutral-300 dark:text-neutral-600">·</span>
             <span>{n.patient.id}</span>
-            <span className="text-neutral-500">·</span>
+            <span className="text-neutral-300 dark:text-neutral-600">·</span>
             <span>{n.patient.room}</span>
           </div>
         )}
 
-        <p className="text-xs text-neutral-400 leading-relaxed">
-          <ExpandableText text={n.description} maxLength={80} />
+        <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
+          <ExpandableText text={n.description} maxLength={90} />
         </p>
 
         {n.medication && (
-          <div className="flex items-center gap-3 text-[10px] font-mono text-blue-300/70 mt-1">
+          <div className="flex items-center gap-3 text-[10px] font-mono text-blue-600 dark:text-blue-300/80 mt-1">
             <span className="flex items-center gap-1"><Pill size={10} />{n.medication.name}</span>
             <span>{n.medication.dosage}</span>
             <span>{n.medication.route}</span>
@@ -212,9 +210,9 @@ function NotificationCard({
           </div>
         )}
 
-        <div className="flex items-center justify-between pt-1">
-          <span className="text-[10px] text-neutral-500 flex items-center gap-1">
-            <Clock size={10} /> {n.relativeTime}
+        <div className="flex items-center justify-between pt-0.5">
+          <span className="text-[11px] text-neutral-400 dark:text-neutral-500 flex items-center gap-1">
+            <Clock size={11} /> {n.relativeTime}
           </span>
           <div className="flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
             {n.actions.slice(0, 2).map((a) => (
@@ -229,12 +227,12 @@ function NotificationCard({
 
 // ─── Action Button ─────────────────────────────────────────────────
 function ActionButton({ action, size = 'md' }: { action: NotificationAction; size?: 'sm' | 'md' }) {
-  const base = size === 'sm' ? 'px-2 py-0.5 text-[9px]' : 'px-3 py-1.5 text-xs';
+  const base = size === 'sm' ? 'px-2 py-0.5 text-[10px]' : 'px-3 py-1.5 text-xs';
   const variants: Record<string, string> = {
     primary: 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-500/50',
-    secondary: 'bg-white/5 hover:bg-white/10 text-neutral-300 border-white/10',
+    secondary: 'bg-neutral-50 dark:bg-white/5 hover:bg-neutral-100 dark:hover:bg-white/10 text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-white/10',
     danger: 'bg-rose-600 hover:bg-rose-700 text-white border-rose-500/50',
-    ghost: 'hover:bg-white/5 text-neutral-400 border-transparent',
+    ghost: 'hover:bg-neutral-50 dark:hover:bg-white/5 text-neutral-500 dark:text-neutral-400 border-transparent',
   };
   return (
     <button
@@ -261,84 +259,79 @@ function DetailPanel({ notification: n, onClose }: { notification: NurseNotifica
       exit={{ opacity: 0, x: 20 }}
       className="h-full flex flex-col"
     >
-      {/* Header */}
-      <div className="flex items-center justify-between p-4 border-b border-white/5">
-        <h3 className="text-sm font-bold text-white">{t('notificationsPage.details.title', 'Notification Details')}</h3>
-        <button onClick={onClose} className="p-1 rounded-lg hover:bg-white/5 text-neutral-400 cursor-pointer">
+      <div className="flex items-center justify-between px-4 py-3.5 border-b border-neutral-200 dark:border-white/10">
+        <h3 className="text-sm font-bold text-neutral-900 dark:text-white">{t('notificationsPage.details.title', 'Notification Details')}</h3>
+        <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-white/5 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 cursor-pointer">
           <X size={16} />
         </button>
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 space-y-5">
-        {/* Category + Priority */}
         <div className="flex items-center gap-2">
-          <div className={`h-8 w-8 rounded-lg ${cat.bg} border ${cat.border} flex items-center justify-center ${cat.color}`}>
+          <div className={`h-9 w-9 rounded-xl ${cat.bg} border ${cat.border} flex items-center justify-center ${cat.color}`}>
             <Icon size={16} />
           </div>
           <span className={`text-xs font-bold uppercase tracking-wider ${cat.color}`}>{cat.label}</span>
           <span className={`ml-auto text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${pri.bg} ${pri.color}`}>{pri.label}</span>
         </div>
 
-        {/* Title */}
-        <h2 className="text-lg font-bold text-white leading-tight">{n.title}</h2>
-        <p className="text-sm text-neutral-400 leading-relaxed whitespace-pre-wrap break-words">
+        <h2 className="text-lg font-bold text-neutral-900 dark:text-white leading-tight">{n.title}</h2>
+        <p className="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed whitespace-pre-wrap break-words">
           {n.description}
         </p>
 
-        {/* Patient Info */}
         {n.patient && (
-          <div className="rounded-xl bg-white/[0.03] border border-white/5 p-4 space-y-3">
-            <h4 className="text-xs font-bold text-neutral-300 uppercase tracking-wider">{t('notificationsPage.details.patientInfo', 'Patient Information')}</h4>
+          <div className="rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-200 dark:border-white/5 p-4 space-y-3">
+            <h4 className="text-xs font-bold text-neutral-500 dark:text-neutral-300 uppercase tracking-wider">{t('notificationsPage.details.patientInfo', 'Patient Information')}</h4>
             <div className="flex items-center gap-3">
-              <img src={n.patient.photo} alt="" className="h-12 w-12 rounded-xl bg-neutral-700" />
+              <img src={n.patient.photo} alt="" className="h-12 w-12 rounded-xl bg-neutral-200 dark:bg-neutral-700" />
               <div>
-                <p className="text-sm font-bold text-white">{n.patient.name}</p>
-                <p className="text-xs text-neutral-400">{n.patient.id} · {n.patient.room}</p>
+                <p className="text-sm font-bold text-neutral-900 dark:text-white">{n.patient.name}</p>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400">{n.patient.id} · {n.patient.room}</p>
               </div>
             </div>
           </div>
         )}
 
-        {/* Medication Details */}
         {n.medication && (
-          <div className="rounded-xl bg-blue-500/5 border border-blue-500/20 p-4 space-y-2">
-            <h4 className="text-xs font-bold text-blue-300 uppercase tracking-wider">{t('notificationsPage.details.medicationDetails', 'Medication Details')}</h4>
+          <div className="rounded-xl bg-blue-50 dark:bg-blue-500/5 border border-blue-100 dark:border-blue-500/20 p-4 space-y-2">
+            <h4 className="text-xs font-bold text-blue-700 dark:text-blue-300 uppercase tracking-wider">{t('notificationsPage.details.medicationDetails', 'Medication Details')}</h4>
             <div className="grid grid-cols-2 gap-2 text-xs">
-              <div><span className="text-neutral-500">{t('notificationsPage.details.medicine', 'Medicine')}:</span> <span className="text-blue-200 font-semibold">{n.medication.name}</span></div>
-              <div><span className="text-neutral-500">{t('notificationsPage.details.dosage', 'Dosage')}:</span> <span className="text-blue-200 font-semibold">{n.medication.dosage}</span></div>
-              <div><span className="text-neutral-500">{t('notificationsPage.details.route', 'Route')}:</span> <span className="text-blue-200 font-semibold">{n.medication.route}</span></div>
-              <div><span className="text-neutral-500">{t('notificationsPage.details.scheduled', 'Scheduled')}:</span> <span className="text-blue-200 font-semibold">{n.medication.scheduledTime}</span></div>
+              <div><span className="text-neutral-500">{t('notificationsPage.details.medicine', 'Medicine')}:</span> <span className="text-blue-800 dark:text-blue-200 font-semibold">{n.medication.name}</span></div>
+              <div><span className="text-neutral-500">{t('notificationsPage.details.dosage', 'Dosage')}:</span> <span className="text-blue-800 dark:text-blue-200 font-semibold">{n.medication.dosage}</span></div>
+              <div><span className="text-neutral-500">{t('notificationsPage.details.route', 'Route')}:</span> <span className="text-blue-800 dark:text-blue-200 font-semibold">{n.medication.route}</span></div>
+              <div><span className="text-neutral-500">{t('notificationsPage.details.scheduled', 'Scheduled')}:</span> <span className="text-blue-800 dark:text-blue-200 font-semibold">{n.medication.scheduledTime}</span></div>
             </div>
             {n.medication.remainingMinutes <= 0 && (
-              <div className="flex items-center gap-1 text-[10px] font-bold text-rose-400 mt-1">
+              <div className="flex items-center gap-1 text-[10px] font-bold text-rose-500 dark:text-rose-400 mt-1">
                 <AlertTriangle size={12} /> {t('notificationsPage.details.overdueBy', 'Overdue by {{minutes}} minutes', { minutes: Math.abs(n.medication.remainingMinutes) })}
               </div>
             )}
           </div>
         )}
 
-        {/* Status + Time */}
         <div className="flex items-center justify-between text-xs">
           <span className={`font-semibold ${statusCfg.color}`}>{statusCfg.label}</span>
-          <span className="text-neutral-500 flex items-center gap-1"><Clock size={12} />{n.relativeTime}</span>
+          <span className="text-neutral-400 dark:text-neutral-500 flex items-center gap-1"><Clock size={12} />{n.relativeTime}</span>
         </div>
       </div>
 
-      {/* Actions */}
-      <div className="p-4 border-t border-white/5 space-y-2">
-        {n.actions.map((a) => (
-          <button
-            key={a.label}
-            className={`w-full rounded-xl border font-semibold text-sm py-2.5 transition-colors cursor-pointer ${a.variant === 'primary' ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-500/50' :
-              a.variant === 'danger' ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-500/50' :
-                a.variant === 'secondary' ? 'bg-white/5 hover:bg-white/10 text-neutral-300 border-white/10' :
-                  'hover:bg-white/5 text-neutral-400 border-white/5'
-              }`}
-          >
-            {a.label}
-          </button>
-        ))}
-      </div>
+      {n.actions.length > 0 && (
+        <div className="p-4 border-t border-neutral-200 dark:border-white/10 space-y-2">
+          {n.actions.map((a) => (
+            <button
+              key={a.label}
+              className={`w-full rounded-xl border font-semibold text-sm py-2.5 transition-colors cursor-pointer ${a.variant === 'primary' ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-500/50' :
+                a.variant === 'danger' ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-500/50' :
+                  a.variant === 'secondary' ? 'bg-neutral-50 dark:bg-white/5 hover:bg-neutral-100 dark:hover:bg-white/10 text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-white/10' :
+                    'hover:bg-neutral-50 dark:hover:bg-white/5 text-neutral-500 dark:text-neutral-400 border-neutral-200 dark:border-white/5'
+                }`}
+            >
+              {a.label}
+            </button>
+          ))}
+        </div>
+      )}
     </motion.div>
   );
 }
@@ -351,20 +344,20 @@ function CategorySidebar({
 }) {
   const { t } = useTranslation();
   const items: { id: FilterTab; label: string; icon: React.ElementType; color: string }[] = [
-    { id: 'all', label: t('notificationsPage.sidebarCategories.all', 'All'), icon: Inbox, color: 'text-neutral-400' },
-    { id: 'critical', label: t('notificationsPage.sidebarCategories.critical', 'Critical'), icon: Siren, color: 'text-rose-400' },
-    { id: 'medication', label: t('notificationsPage.sidebarCategories.medication', 'Medication'), icon: Pill, color: 'text-blue-400' },
-    { id: 'doctor', label: t('notificationsPage.sidebarCategories.doctor', 'Doctors'), icon: Stethoscope, color: 'text-purple-400' },
-    { id: 'vitals', label: t('notificationsPage.sidebarCategories.vitals', 'Vitals'), icon: HeartPulse, color: 'text-amber-400' },
-    { id: 'patient', label: t('notificationsPage.sidebarCategories.patient', 'Updates'), icon: User, color: 'text-emerald-400' },
-    { id: 'tasks', label: t('notificationsPage.sidebarCategories.tasks', 'Tasks'), icon: ClipboardList, color: 'text-cyan-400' },
-    { id: 'system', label: t('notificationsPage.sidebarCategories.system', 'System'), icon: Server, color: 'text-neutral-400' },
-    { id: 'unread', label: t('notificationsPage.sidebarCategories.unread', 'Unread'), icon: CircleDot, color: 'text-blue-400' },
-    { id: 'completed', label: t('notificationsPage.sidebarCategories.completed', 'Completed'), icon: Check, color: 'text-emerald-400' },
+    { id: 'all', label: t('notificationsPage.sidebarCategories.all', 'All'), icon: Inbox, color: 'text-neutral-500 dark:text-neutral-400' },
+    { id: 'critical', label: t('notificationsPage.sidebarCategories.critical', 'Critical'), icon: Siren, color: 'text-rose-500 dark:text-rose-400' },
+    { id: 'medication', label: t('notificationsPage.sidebarCategories.medication', 'Medication'), icon: Pill, color: 'text-blue-500 dark:text-blue-400' },
+    { id: 'doctor', label: t('notificationsPage.sidebarCategories.doctor', 'Doctors'), icon: Stethoscope, color: 'text-purple-500 dark:text-purple-400' },
+    { id: 'vitals', label: t('notificationsPage.sidebarCategories.vitals', 'Vitals'), icon: HeartPulse, color: 'text-amber-500 dark:text-amber-400' },
+    { id: 'patient', label: t('notificationsPage.sidebarCategories.patient', 'Updates'), icon: User, color: 'text-emerald-500 dark:text-emerald-400' },
+    { id: 'tasks', label: t('notificationsPage.sidebarCategories.tasks', 'Tasks'), icon: ClipboardList, color: 'text-cyan-500 dark:text-cyan-400' },
+    { id: 'system', label: t('notificationsPage.sidebarCategories.system', 'System'), icon: Server, color: 'text-neutral-500 dark:text-neutral-400' },
+    { id: 'unread', label: t('notificationsPage.sidebarCategories.unread', 'Unread'), icon: CircleDot, color: 'text-indigo-500 dark:text-blue-400' },
+    { id: 'completed', label: t('notificationsPage.sidebarCategories.completed', 'Completed'), icon: Check, color: 'text-emerald-500 dark:text-emerald-400' },
   ];
 
   return (
-    <div className="space-y-1">
+    <div className="space-y-0.5">
       {items.map((it) => {
         const isActive = active === it.id;
         const count = counts[it.id] || 0;
@@ -374,13 +367,15 @@ function CategorySidebar({
             onClick={() => onChange(it.id)}
             className={`
               w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer
-              ${isActive ? 'bg-indigo-600/20 text-indigo-300 border border-indigo-500/30' : 'text-neutral-400 hover:text-white hover:bg-white/5 border border-transparent'}
+              ${isActive
+                ? 'bg-indigo-50 dark:bg-indigo-600/20 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30'
+                : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-50 dark:hover:bg-white/5 border border-transparent'}
             `}
           >
-            <it.icon size={14} className={isActive ? 'text-indigo-400' : it.color} />
+            <it.icon size={14} className={isActive ? 'text-indigo-600 dark:text-indigo-400' : it.color} />
             <span className="flex-1 text-left">{it.label}</span>
             {count > 0 && (
-              <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${isActive ? 'bg-indigo-500/30 text-indigo-200' : 'bg-white/5 text-neutral-500'}`}>
+              <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums ${isActive ? 'bg-indigo-100 dark:bg-indigo-500/30 text-indigo-700 dark:text-indigo-200' : 'bg-neutral-100 dark:bg-white/5 text-neutral-500'}`}>
                 {count}
               </span>
             )}
@@ -394,12 +389,12 @@ function CategorySidebar({
 // ─── Skeleton Loader ───────────────────────────────────────────────
 function SkeletonCard() {
   return (
-    <div className="flex gap-3 p-4 rounded-xl border border-white/5 bg-white/[0.02] animate-pulse">
-      <div className="h-10 w-10 rounded-xl bg-white/5" />
+    <div className="flex gap-3 p-4 rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900/60 animate-pulse">
+      <div className="h-10 w-10 rounded-xl bg-neutral-100 dark:bg-white/5" />
       <div className="flex-1 space-y-2">
-        <div className="h-3 w-3/4 bg-white/5 rounded" />
-        <div className="h-2 w-1/2 bg-white/5 rounded" />
-        <div className="h-2 w-full bg-white/5 rounded" />
+        <div className="h-3 w-3/4 bg-neutral-100 dark:bg-white/5 rounded" />
+        <div className="h-2 w-1/2 bg-neutral-100 dark:bg-white/5 rounded" />
+        <div className="h-2 w-full bg-neutral-100 dark:bg-white/5 rounded" />
       </div>
     </div>
   );
@@ -420,36 +415,36 @@ function BrowserPushStatusBanner({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="rounded-2xl border border-white/10 bg-gradient-to-r from-indigo-950/40 via-blue-950/20 to-purple-950/20 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xl">
-      <div className="flex items-start sm:items-center gap-3.5">
+    <div className="rounded-2xl border border-indigo-200/80 dark:border-indigo-500/20 bg-indigo-50 dark:bg-indigo-950/30 px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+      <div className="flex items-center gap-3.5 min-w-0">
         <div
-          className={`shrink-0 h-12 w-12 rounded-2xl border flex items-center justify-center shadow-lg ${
+          className={`shrink-0 h-11 w-11 rounded-xl flex items-center justify-center shadow-sm ${
             pushEnabled
-              ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400 shadow-emerald-950/40'
-              : 'bg-indigo-500/15 border-indigo-500/30 text-indigo-400 shadow-indigo-950/40'
+              ? 'bg-emerald-600 text-white'
+              : 'bg-indigo-600 text-white'
           }`}
         >
-          {pushEnabled ? <BellRing size={22} className="animate-pulse" /> : <Bell size={22} />}
+          {pushEnabled
+            ? <BellRing size={20} className="text-white" strokeWidth={2} />
+            : <Bell size={20} className="text-white" strokeWidth={2} />}
         </div>
-        <div className="space-y-1">
+        <div className="min-w-0 space-y-0.5">
           <div className="flex items-center gap-2 flex-wrap">
-            <h3 className="text-sm font-bold text-white tracking-tight">Web Push Notifications</h3>
+            <h3 className="text-sm font-bold text-neutral-900 dark:text-white tracking-tight">
+              Web Push Notifications
+            </h3>
             <span
               className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                 pushEnabled
-                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                  : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                  ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30'
+                  : 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30'
               }`}
             >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  pushEnabled ? 'bg-emerald-400 animate-ping' : 'bg-amber-400'
-                }`}
-              />
+              <span className={`h-1.5 w-1.5 rounded-full ${pushEnabled ? 'bg-emerald-500' : 'bg-amber-500'}`} />
               {pushEnabled ? 'Active Device' : 'Not Subscribed'}
             </span>
           </div>
-          <p className="text-xs text-neutral-400 max-w-2xl leading-relaxed">
+          <p className="text-xs text-neutral-500 dark:text-neutral-400 max-w-2xl leading-relaxed">
             {pushEnabled
               ? t('notificationsPage.pushBanner.activeDesc', 'This device is registered to receive instant browser push alerts for emergency alarms, medication schedules, and vitals updates.')
               : t('notificationsPage.pushBanner.inactiveDesc', 'Subscribe this device to receive real-time push alerts even when the browser tab or NexaCare 360 is in the background.')}
@@ -457,11 +452,11 @@ function BrowserPushStatusBanner({
         </div>
       </div>
 
-      <div className="flex items-center gap-2 self-start md:self-center shrink-0 flex-wrap">
+      <div className="flex items-center gap-2 sm:self-center shrink-0 flex-wrap pl-[3.25rem] sm:pl-0">
         <button
           type="button"
           onClick={onOpenSubscribe}
-          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs shadow-lg shadow-indigo-900/30 cursor-pointer transition-all active:scale-95"
+          className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-sm cursor-pointer transition-all active:scale-95"
         >
           <Plus size={14} />
           {pushEnabled ? t('notificationsPage.pushBanner.newCustom', 'New / Custom Subscription') : t('notificationsPage.pushBanner.subscribeDevice', 'Subscribe This Device')}
@@ -472,7 +467,7 @@ function BrowserPushStatusBanner({
             <button
               type="button"
               onClick={onOpenInfo}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-neutral-300 border border-white/10 font-bold text-xs cursor-pointer transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-3 rounded-xl bg-white dark:bg-white/5 hover:bg-neutral-50 dark:hover:bg-white/10 text-neutral-700 dark:text-neutral-300 border border-neutral-200 dark:border-white/10 font-semibold text-xs cursor-pointer transition-colors"
             >
               <Smartphone size={13} />
               {t('notificationsPage.pushBanner.keysInfo', 'Keys & Info')}
@@ -480,7 +475,7 @@ function BrowserPushStatusBanner({
             <button
               type="button"
               onClick={onOpenUnsubscribe}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-bold text-xs cursor-pointer transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-3 rounded-xl bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 font-semibold text-xs cursor-pointer transition-colors"
             >
               <Trash2 size={13} />
               {t('notificationsPage.pushBanner.unsubscribe', 'Unsubscribe')}
@@ -497,11 +492,11 @@ function EmptyState() {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center justify-center py-20 text-center">
-      <div className="h-20 w-20 rounded-2xl bg-white/[0.03] border border-white/5 flex items-center justify-center mb-4">
-        <BellOff size={32} className="text-neutral-600" />
+      <div className="h-16 w-16 rounded-2xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-200 dark:border-white/5 flex items-center justify-center mb-4">
+        <BellOff size={28} className="text-neutral-400 dark:text-neutral-500" />
       </div>
-      <h3 className="text-lg font-bold text-neutral-300 mb-1">{t('notificationsPage.noNotifications', 'No Notifications')}</h3>
-      <p className="text-sm text-neutral-500 max-w-xs">{t('notificationsPage.allCaughtUp', "You're all caught up. New patient alerts, medication reminders, and updates will appear here.")}</p>
+      <h3 className="text-base font-bold text-neutral-800 dark:text-neutral-200 mb-1">{t('notificationsPage.noNotifications', 'No Notifications')}</h3>
+      <p className="text-sm text-neutral-500 dark:text-neutral-400 max-w-xs">{t('notificationsPage.allCaughtUp', "You're all caught up. New patient alerts, medication reminders, and updates will appear here.")}</p>
     </div>
   );
 }
@@ -515,7 +510,6 @@ export const NotificationsPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedNotification, setSelectedNotification] = useState<NurseNotification | null>(null);
   const [sortBy, setSortBy] = useState<'time' | 'priority'>('time');
-  const [soundEnabled, setSoundEnabled] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showMobileDetail, setShowMobileDetail] = useState(false);
@@ -683,7 +677,13 @@ export const NotificationsPage: React.FC = () => {
       return {
         id: String(api.id),
         category: (normalizedCategory as NotificationCategory),
-        priority: (api.priority?.toLowerCase() as NotificationPriority) || 'low',
+        priority: (() => {
+          const pRaw = (api.priority || '').toLowerCase();
+          if (pRaw.includes('crit')) return 'critical' as NotificationPriority;
+          if (pRaw.includes('high')) return 'high' as NotificationPriority;
+          if (pRaw.includes('low')) return 'low' as NotificationPriority;
+          return 'medium' as NotificationPriority;
+        })(),
         status: api.is_read ? 'read' : 'unread',
         title: api.title,
         description: api.message,
@@ -811,32 +811,24 @@ export const NotificationsPage: React.FC = () => {
   }, [notifications, searchQuery, sortBy]);
 
   return (
-    <ResponsiveLayout className="space-y-5 text-left" fullWidth padding="none" noOverflow>
-      {/* ── Header ─────────────────────────────────── */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
-        <div className="flex items-start gap-3">
-          <PageTitleBlock
-            title={t('notificationsPage.title', 'Notifications')}
-            subtitle={t('notificationsPage.subtitle', 'Monitor patient alerts, medication reminders, and doctor instructions.')}
-          />
-          {unreadCount > 0 && (
-            <span className="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-bold animate-pulse mt-1">
-              {t('notificationsPage.unreadCount', '{{count}} unread', { count: unreadCount })}
-            </span>
-          )}
-        </div>
+    <ResponsiveLayout className="space-y-5 text-left" fullWidth padding="default" noOverflow>
+      <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+        <PageTitleBlock
+          className="min-w-0"
+          title={t('notificationsPage.title', 'Notifications')}
+          subtitle={t('notificationsPage.subtitle', 'Monitor patient alerts, medication reminders, and doctor instructions.')}
+        />
 
-        <div className="flex items-center gap-2 flex-wrap mr-[100px]">
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
           <RefreshButton onRefresh={handleRefresh} isRefreshing={isRefreshing || isLoading} />
 
-          {/* Add Push Subscription Button */}
           <button
             type="button"
             onClick={() => {
               setPushModalTab('subscribe');
               setPushModalOpen(true);
             }}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-indigo-700 hover:from-blue-500 hover:to-indigo-600 text-white font-bold text-xs cursor-pointer transition-all shadow-md shadow-indigo-900/30 active:scale-95"
+            className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs cursor-pointer transition-all shadow-sm active:scale-95"
           >
             <Plus size={14} />
             {t('notificationsPage.addPushSubscription', 'Add Push Subscription')}
@@ -849,7 +841,7 @@ export const NotificationsPage: React.FC = () => {
                 setPushModalTab('unsubscribe');
                 setPushModalOpen(true);
               }}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/35 font-bold text-xs cursor-pointer transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-3 rounded-xl bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-500/35 font-semibold text-xs cursor-pointer transition-colors"
             >
               <Trash2 size={13} />
               {t('notificationsPage.unsubscribePush', 'Unsubscribe push')}
@@ -859,7 +851,7 @@ export const NotificationsPage: React.FC = () => {
           {unreadCount > 0 && (
             <button
               onClick={handleMarkAllRead}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/20 font-bold text-xs cursor-pointer transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-3 rounded-xl bg-white dark:bg-indigo-500/10 hover:bg-indigo-50 dark:hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-500/20 font-semibold text-xs cursor-pointer transition-colors"
             >
               <CheckCheck size={13} />
               {t('notificationsPage.markAllRead', 'Mark All Read')}
@@ -886,14 +878,14 @@ export const NotificationsPage: React.FC = () => {
       />
 
       {/* ── Filter Tabs (mobile-friendly horizontal scroll) ── */}
-      <div className="flex gap-1.5 overflow-x-auto pb-1 lg:hidden">
+      <div className="flex gap-1.5 overflow-x-auto pb-1 lg:hidden scrollbar-thin">
         {FILTER_TABS.map((tab) => (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${activeTab === tab.id
-              ? 'bg-indigo-600 text-white'
-              : 'text-neutral-400 hover:text-white hover:bg-white/5 bg-white/[0.02]'
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer border ${activeTab === tab.id
+              ? 'bg-indigo-600 text-white border-indigo-600'
+              : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-50 dark:hover:bg-white/5 bg-white dark:bg-white/[0.02] border-neutral-200 dark:border-white/10'
               }`}
           >
             {t('notificationsPage.categories.' + tab.id, tab.label)}
@@ -904,26 +896,45 @@ export const NotificationsPage: React.FC = () => {
         ))}
       </div>
 
-      {/* ── Main Layout ─────────────────────────────── */}
-      <div className="flex gap-5 min-h-[calc(100vh-220px)]">
-        {/* Left: Category sidebar (desktop) */}
-        <div className="hidden lg:block w-48 shrink-0">
-          <div className="sticky top-4 rounded-xl bg-white/[0.02] border border-white/5 p-3">
-            <h3 className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest mb-3 px-2">{t('notificationsPage.categoriesTitle', 'Categories')}</h3>
+      <div className="flex gap-4 lg:gap-5 min-h-[calc(100vh-280px)] items-start">
+        <div className="hidden lg:block w-52 shrink-0">
+          <div className="sticky top-4 rounded-2xl bg-white dark:bg-slate-900/70 border border-neutral-200 dark:border-white/10 p-3 shadow-sm">
+            <h3 className="text-[10px] font-bold text-neutral-400 dark:text-neutral-500 uppercase tracking-widest mb-2 px-2">{t('notificationsPage.categoriesTitle', 'Categories')}</h3>
             <CategorySidebar active={activeTab} onChange={setActiveTab} counts={counts} />
           </div>
         </div>
 
-        {/* Center: Notification list */}
-        <div className="flex-1 min-w-0">
+        <div className="flex-1 min-w-0 rounded-2xl bg-white dark:bg-slate-900/50 border border-neutral-200 dark:border-white/10 shadow-sm overflow-hidden flex flex-col">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 px-3 sm:px-4 py-3 border-b border-neutral-200 dark:border-white/10">
+            <div className="relative flex-1 min-w-0">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
+              <input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t('notificationsPage.searchPlaceholder', 'Search notifications...')}
+                className="w-full h-9 pl-9 pr-3 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-slate-800/80 text-sm text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setSortBy((s) => (s === 'time' ? 'priority' : 'time'))}
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-slate-800 hover:bg-neutral-100 dark:hover:bg-slate-700 text-neutral-700 dark:text-neutral-200 font-semibold text-xs cursor-pointer shrink-0"
+            >
+              <ArrowUpDown size={13} />
+              {sortBy === 'time'
+                ? t('notificationsPage.sortByTime', 'Sort by time')
+                : t('notificationsPage.sortByPriority', 'Sort by priority')}
+            </button>
+          </div>
+
           {isLoading ? (
-            <div className="space-y-3">
+            <div className="space-y-3 p-3 sm:p-4">
               {Array.from({ length: 6 }).map((_, i) => <SkeletonCard key={i} />)}
             </div>
           ) : filtered.length === 0 ? (
             <EmptyState />
           ) : (
-            <div className="space-y-2.5 max-h-[calc(100vh-240px)] overflow-y-auto pr-1 scrollbar-thin">
+            <div className="space-y-2.5 p-3 sm:p-4 max-h-[calc(100vh-360px)] overflow-y-auto scrollbar-thin">
               <AnimatePresence mode="popLayout">
                 {filtered.map((n) => (
                   <NotificationCard
@@ -935,19 +946,21 @@ export const NotificationsPage: React.FC = () => {
                 ))}
               </AnimatePresence>
 
-              <div className="flex items-center justify-between py-4 mt-2 border-t border-white/5">
+              <div className="flex items-center justify-between py-3 mt-1 border-t border-neutral-200 dark:border-white/10">
                 <button
                   onClick={() => loadData(currentPage - 1)}
                   disabled={currentPage <= 1 || isLoading}
-                  className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-neutral-400 disabled:opacity-50 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-neutral-50 dark:bg-white/5 hover:bg-neutral-100 dark:hover:bg-white/10 text-neutral-600 dark:text-neutral-400 disabled:opacity-50 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer border border-neutral-200 dark:border-white/10"
                 >
                   <ChevronLeft size={14} /> {t('notificationsPage.previous', 'Previous')}
                 </button>
-                <p className="text-[10px] text-neutral-600">{t('notificationsPage.showingPage', 'Showing page {{current}} of {{total}} (Total: {{count}})', { current: currentPage, total: Math.max(totalPages, 1), count: totalItems })}</p>
+                <p className="text-[11px] text-neutral-400 dark:text-neutral-500 text-center px-2">
+                  {t('notificationsPage.showingPage', 'Showing page {{current}} of {{total}} (Total: {{count}})', { current: currentPage, total: Math.max(totalPages, 1), count: totalItems })}
+                </p>
                 <button
                   onClick={() => loadData(currentPage + 1)}
                   disabled={currentPage >= totalPages || isLoading}
-                  className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-neutral-400 disabled:opacity-50 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-neutral-50 dark:bg-white/5 hover:bg-neutral-100 dark:hover:bg-white/10 text-neutral-600 dark:text-neutral-400 disabled:opacity-50 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer border border-neutral-200 dark:border-white/10"
                 >
                   {t('notificationsPage.next', 'Next')} <ChevronRight size={14} />
                 </button>
@@ -956,9 +969,8 @@ export const NotificationsPage: React.FC = () => {
           )}
         </div>
 
-        {/* Right: Detail panel (desktop) */}
-        <div className="hidden xl:block w-80 shrink-0">
-          <div className="sticky top-4 rounded-xl bg-white/[0.02] border border-white/5 h-[calc(100vh-240px)] overflow-hidden">
+        <div className="hidden xl:block w-[22rem] shrink-0">
+          <div className="sticky top-4 rounded-2xl bg-white dark:bg-slate-900/70 border border-neutral-200 dark:border-white/10 h-[calc(100vh-280px)] min-h-[420px] overflow-hidden shadow-sm">
             <AnimatePresence mode="wait">
               {selectedNotification ? (
                 <DetailPanel
@@ -968,10 +980,10 @@ export const NotificationsPage: React.FC = () => {
                 />
               ) : (
                 <div className="flex flex-col items-center justify-center h-full text-center px-6">
-                  <div className="h-14 w-14 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-center mb-3">
-                    <Bell size={24} className="text-neutral-600" />
+                  <div className="h-14 w-14 rounded-2xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-200 dark:border-white/5 flex items-center justify-center mb-3">
+                    <Bell size={22} className="text-neutral-300 dark:text-neutral-600" />
                   </div>
-                  <p className="text-xs text-neutral-500">{t('notificationsPage.details.selectPrompt', 'Select a notification to view details')}</p>
+                  <p className="text-sm font-medium text-neutral-500 dark:text-neutral-400">{t('notificationsPage.details.selectPrompt', 'Select a notification to view details')}</p>
                 </div>
               )}
             </AnimatePresence>
@@ -986,7 +998,7 @@ export const NotificationsPage: React.FC = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm xl:hidden"
+            className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm xl:hidden"
             onClick={() => setShowMobileDetail(false)}
           >
             <motion.div
@@ -994,7 +1006,7 @@ export const NotificationsPage: React.FC = () => {
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="absolute right-0 top-0 h-full w-full max-w-md bg-[#0a0e1a] border-l border-white/5"
+              className="absolute right-0 top-0 h-full w-full max-w-md bg-white dark:bg-slate-950 border-l border-neutral-200 dark:border-white/10 shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               <DetailPanel
