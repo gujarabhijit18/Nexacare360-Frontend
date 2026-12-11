@@ -2413,6 +2413,8 @@ export interface LabDashboardData {
   total_reports?: number;
   reports_pending_approval: number;
   approved_reports: number;
+  technician_verified_reports?: number;
+  doctor_approved_reports?: number;
   critical_reports: number;
   reports_delivered: number;
   recent_test_orders: LabDashboardRecentOrder[];
