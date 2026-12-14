@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 import { useState, useMemo, useEffect, useCallback } from 'react';
+=======
+import { useState, useMemo, useEffect } from 'react';
+>>>>>>> 9380e153 (Patched labs issues)
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Search, Share2, Mail, MessageSquare, Globe, Send, CheckCircle2, X, ShieldCheck, History, Loader2, Eye, Clock } from 'lucide-react';
@@ -357,6 +361,7 @@ export function LabResultSharingPage() {
 
     setSendingShare(true);
     try {
+<<<<<<< HEAD
       const reportDbId = Number(selectedReport.dbId ?? selectedReport.id);
       if (shareMethod === 'Email' && hasApiAccessToken() && Number.isFinite(reportDbId) && reportDbId > 0) {
         await sendLabReportEmailApi(reportDbId, {
@@ -376,6 +381,17 @@ export function LabResultSharingPage() {
           method: shareMethod,
         });
       }
+=======
+      shareReport({
+        reportId: selectedReport.id,
+        recipientName,
+        email: shareMethod === 'Email' ? emailAddress : undefined,
+        subject: shareMethod === 'Email' ? emailSubject.trim() : undefined,
+        message: shareMethod === 'Email' ? emailMessage.trim() : undefined,
+        mobileNumber: shareMethod === 'SMS' ? mobileNumber : undefined,
+        method: shareMethod,
+      });
+>>>>>>> 9380e153 (Patched labs issues)
 
       toast.success(
         t('labResultSharingPage.toasts.shareSuccess', 'Results shared successfully via {{method}}!', {
