@@ -4202,16 +4202,6 @@ export function NurseLabPage() {
                         </div>
                         <div>
                           <label className="block text-[11px] font-semibold text-neutral-600 dark:text-slate-300 mb-1">
-                            Sample Code
-                          </label>
-                          <Input
-                            readOnly
-                            value={selectedSample.sampleCode || '—'}
-                            className="bg-white dark:bg-slate-900 border-neutral-200 dark:border-slate-700 text-xs font-mono font-semibold text-neutral-800 dark:text-neutral-200 h-9 cursor-default"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-semibold text-neutral-600 dark:text-slate-300 mb-1">
                             Test Name
                           </label>
                           <Input
@@ -4479,15 +4469,6 @@ export function NurseLabPage() {
                         </span>
                       </div>
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 text-xs">
-                        <div>
-                          <span className="text-neutral-500 dark:text-slate-400 block text-[10px] font-semibold uppercase">
-                            Sample Code
-                          </span>
-                          <span className="font-mono font-bold text-neutral-900 dark:text-white">
-                            {selectedSample.sampleCode || '—'}
-                          </span>
-                        </div>
-
                         <div>
                           <span className="text-neutral-500 dark:text-slate-400 block text-[10px] font-semibold uppercase">
                             Sample Type

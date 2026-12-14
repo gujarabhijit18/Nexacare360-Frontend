@@ -6275,6 +6275,10 @@ export const listNurseTasksApi = async (nurseId, params = {}) =>
     if (params.status && params.status !== "All") queryParams.status = params.status;
     if (params.priority && params.priority !== "All") queryParams.priority = params.priority;
     if (params.search && String(params.search).trim()) queryParams.search = String(params.search).trim();
+    if (params.staff_schedule_id !== undefined && params.staff_schedule_id !== null && params.staff_schedule_id !== "") {
+      const schedId = Number(params.staff_schedule_id);
+      if (Number.isInteger(schedId) && schedId > 0) queryParams.staff_schedule_id = schedId;
+    }
     if (params.sort_by) queryParams.sort_by = params.sort_by;
     if (params.sort_order) queryParams.sort_order = params.sort_order;
     const requestConfig = { params: queryParams, headers: { 'Cache-Control': 'no-cache' } };

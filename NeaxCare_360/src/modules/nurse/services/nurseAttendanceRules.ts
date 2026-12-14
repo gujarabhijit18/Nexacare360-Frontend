@@ -591,7 +591,11 @@ export function cleanAttendanceNotes(raw?: string | null): string {
     ''
   );
   text = text.replace(/\s*\(Scheduled(?:\s+duty\s+end)?:\s*[^)]*\)/gi, '');
-  return text.trim();
+  const trimmed = text.trim();
+  if (!trimmed || /^(?:string|null|undefined|n\/a|none)$/i.test(trimmed)) {
+    return '';
+  }
+  return trimmed;
 }
 
 /**

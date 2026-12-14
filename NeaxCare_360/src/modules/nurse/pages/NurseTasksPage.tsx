@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   ClipboardList,
   Clock,
+  Check,
   CheckCircle2,
   AlertTriangle,
   RefreshCw,
@@ -10,7 +11,6 @@ import {
   WifiOff,
   SlidersHorizontal,
   Calendar,
-  ArrowUpDown,
   RotateCcw,
   Flag,
   Loader2,
@@ -52,14 +52,15 @@ import {
   resolveValidEntityId,
 } from '../services/nurseIdentityRules';
 import {
+  buildNurseDailyTasksQueryParams,
+  cleanTaskDescription,
   enrichTaskWithPatientLookup,
   extractIsoDateOnly,
+  extractNurseTaskCounts,
   extractPatientDisplayName,
   extractPatientRoom,
-  filterDailyActiveTasks,
   isPlaceholderPatientName,
   isTaskDueDateOver,
-  mergeTasksForHistory,
   type PatientLookupEntry,
 } from '../services/nurseTaskRules';
 
@@ -108,6 +109,7 @@ export function NurseTasksPage() {
   const [authResolvedNurseId, setAuthResolvedNurseId] = useState<number | null>(null);
 
   // Patients fetched from backend & on-demand per-patient fallback cache
+  const [assignedPatientsList, setAssignedPatientsList] = useState<any[]>([]);
   const [backendPatients, setBackendPatients] = useState<any[]>([]);
   const [patientsLoaded, setPatientsLoaded] = useState<boolean>(false);
   const [resolvedPatientsById, setResolvedPatientsById] = useState<
@@ -123,7 +125,7 @@ export function NurseTasksPage() {
   const viewTaskReqRef = useRef(0);
   const lastDailyQueryKeyRef = useRef<string>('');
   const lastHistoryQueryKeyRef = useRef<string>('');
-  const pastDueFromDailyRef = useRef<NurseTask[]>([]);
+  const lastDailyCountScopeRef = useRef<string>('');
 
   // Match logged-in nurse record strictly from backend identity rules
   const loggedInNurseRecord = useMemo(() => {
@@ -201,13 +203,23 @@ export function NurseTasksPage() {
 
   // Search & Filter state
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filter, setFilter] = useState('All');
   const [typeFilter, setTypeFilter] = useState('All');
+  const [patientFilter, setPatientFilter] = useState<string>('All');
   const [dateFilter, setDateFilter] = useState<string>('');
   const [priorityFilter, setPriorityFilter] = useState<'All' | 'High' | 'Medium' | 'Low'>('All');
-  const [sortBy, setSortBy] = useState<'priority' | 'due_date' | 'created_at' | 'status'>('priority');
-  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [isAdvanceFilterOpen, setIsAdvanceFilterOpen] = useState<boolean>(false);
+
+  // Debounce search input before sending to backend search param
+  useEffect(() => {
+    const trimmed = search.trim();
+    if (trimmed === debouncedSearch) return;
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(trimmed);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search, debouncedSearch]);
 
   // Action pending state
   const [actionTaskId, setActionTaskId] = useState<string | null>(null);
@@ -286,12 +298,13 @@ export function NurseTasksPage() {
       historyFetchIdRef.current += 1;
       lastDailyQueryKeyRef.current = '';
       lastHistoryQueryKeyRef.current = '';
-      pastDueFromDailyRef.current = [];
+      lastDailyCountScopeRef.current = '';
       requestedPatientIdsRef.current.clear();
       setTasks([]);
       setHistoryTasks([]);
       setServerCounts(null);
       setHistoryServerCounts(null);
+      setAssignedPatientsList([]);
       setBackendPatients([]);
       setPatientsLoaded(false);
     }
@@ -322,6 +335,9 @@ export function NurseTasksPage() {
 
         if (nursePats.status === 'fulfilled' && Array.isArray(nursePats.value)) {
           nursePats.value.forEach(collectPatient);
+          if (isMounted) {
+            setAssignedPatientsList(nursePats.value);
+          }
         }
         if (hospitalPats.status === 'fulfilled' && Array.isArray(hospitalPats.value)) {
           hospitalPats.value.forEach(collectPatient);
@@ -451,7 +467,7 @@ export function NurseTasksPage() {
       }
 
       const status = normalizeStatus(item?.status);
-      const notes = item?.description || item?.notes || '';
+      const notes = cleanTaskDescription(item?.description || item?.notes);
 
       return {
         id,
@@ -472,7 +488,7 @@ export function NurseTasksPage() {
     []
   );
 
-  // Shared status-cased + paginated fetch helper so all pages up to 10 are loaded
+  // Shared status/priority-cased + paginated fetch helper so all pages are loaded properly
   const fetchTaskEndpointWithStatusFallback = useCallback(
     async (
       fetcher: (params: Record<string, any>) => Promise<any>,
@@ -481,18 +497,40 @@ export function NurseTasksPage() {
     ) => {
       let resolvedStatusParam: string | undefined =
         statusFilter !== 'All' ? statusFilter : undefined;
+      let effectiveBaseParams = { ...baseParams };
       const initialRes = await fetcher({
-        ...baseParams,
+        ...effectiveBaseParams,
         status: resolvedStatusParam,
       });
       const initialParsed = extractTaskResponse(initialRes);
       let activeDataObj = initialParsed.dataObj;
       let activeItems = initialParsed.fetchedItems;
 
+      // Retry Title Case priority if lowercase priority returned 0 items
+      if (effectiveBaseParams.priority && activeItems.length === 0) {
+        const lowerPrio = String(effectiveBaseParams.priority);
+        const titlePrio = lowerPrio.charAt(0).toUpperCase() + lowerPrio.slice(1).toLowerCase();
+        if (titlePrio !== lowerPrio) {
+          try {
+            const prioRes = await fetcher({
+              ...effectiveBaseParams,
+              priority: titlePrio,
+              status: resolvedStatusParam,
+            });
+            const prioParsed = extractTaskResponse(prioRes);
+            if (prioParsed.fetchedItems.length > 0) {
+              effectiveBaseParams = { ...effectiveBaseParams, priority: titlePrio };
+              activeDataObj = prioParsed.dataObj;
+              activeItems = prioParsed.fetchedItems;
+            }
+          } catch (_) {}
+        }
+      }
+
       if (statusFilter !== 'All' && activeItems.length === 0) {
         try {
           const lowerRes = await fetcher({
-            ...baseParams,
+            ...effectiveBaseParams,
             status: statusFilter.toLowerCase(),
           });
           const lowerParsed = extractTaskResponse(lowerRes);
@@ -509,7 +547,7 @@ export function NurseTasksPage() {
                 : 'pending_tasks';
             const expectedCount = activeDataObj?.[targetCountKey];
             if (expectedCount === undefined || expectedCount === null || Number(expectedCount) > 0) {
-              const allRes = await fetcher(baseParams);
+              const allRes = await fetcher(effectiveBaseParams);
               const allParsed = extractTaskResponse(allRes);
               if (allParsed.fetchedItems.length > 0) {
                 activeDataObj = allParsed.dataObj;
@@ -533,7 +571,7 @@ export function NurseTasksPage() {
         const extraResults = await Promise.allSettled(
           Array.from({ length: maxPages - 1 }, (_, i) =>
             fetcher({
-              ...baseParams,
+              ...effectiveBaseParams,
               page: i + 2,
               status: resolvedStatusParam,
             })
@@ -560,14 +598,7 @@ export function NurseTasksPage() {
     []
   );
 
-  const computeCountsFromList = (list: NurseTask[]) => ({
-    total: list.length,
-    pending: list.filter((t) => t.status === 'Pending').length,
-    completed: list.filter((t) => t.status === 'Completed').length,
-    delayed: list.filter((t) => t.status === 'Delayed').length,
-  });
-
-  // Fetch Nurse daily tasks from GET /api/v1/nurses/{nurse_id}/tasks
+  // Fetch Nurse daily tasks from GET /api/v1/nurses/{nurse_id}/tasks (Swagger: Get Nurse Daily Tasks by ID)
   const fetchDailyTasks = useCallback(
     async (isManual = false, silent = false) => {
       if (!resolvedNurseId) return;
@@ -584,20 +615,35 @@ export function NurseTasksPage() {
           localStorage.removeItem('nexacare_nurse_tasks');
         } catch (_) {}
 
-        const baseParams = {
+        const baseParams = buildNurseDailyTasksQueryParams({
           date: dateFilter || undefined,
           page: 1,
           size: 20,
+          patient_id: patientFilter !== 'All' ? patientFilter : undefined,
           priority: priorityFilter !== 'All' ? priorityFilter : undefined,
-          sort_by: sortBy,
-          sort_order: sortOrder,
-        };
+          search: debouncedSearch || undefined,
+        });
 
-        const { activeDataObj, activeItems } = await fetchTaskEndpointWithStatusFallback(
-          (params) => listNurseTasksApi(resolvedNurseId, params),
-          baseParams,
-          filter
-        );
+        const countScope = `${resolvedNurseId}|${dateFilter}|${priorityFilter}|${patientFilter}|${debouncedSearch}`;
+        const shouldFetchUnfilteredCounts =
+          filter !== 'All' && (lastDailyCountScopeRef.current !== countScope || isManual);
+
+        const [mainSettled, countSettled] = await Promise.allSettled([
+          fetchTaskEndpointWithStatusFallback(
+            (params) => listNurseTasksApi(resolvedNurseId, params),
+            baseParams,
+            filter
+          ),
+          shouldFetchUnfilteredCounts
+            ? listNurseTasksApi(resolvedNurseId, { ...baseParams, page: 1, size: 1 })
+            : Promise.resolve(null),
+        ]);
+
+        if (mainSettled.status !== 'fulfilled') {
+          throw mainSettled.reason;
+        }
+
+        const { activeDataObj, activeItems } = mainSettled.value;
 
         if (!mountedRef.current || currentFetchId !== fetchIdRef.current) return;
 
@@ -606,43 +652,34 @@ export function NurseTasksPage() {
           mapApiTaskToNurseTask(item, idx, currentPatients)
         );
 
-        // Move daily assigned tasks whose due date is over out of Daily Tasks into Tasks History
-        const todayIso = getTodayDateStr();
-        const dailyActive = filterDailyActiveTasks(mapped, {
-          todayIso,
-          explicitDateFilter: dateFilter,
-        });
-
-        // Carry any past-due tasks filtered out from daily response into Tasks History cache as well
-        const pastDueTasks = mapped.filter((t) => isTaskDueDateOver(t.dueDate, todayIso));
-        pastDueFromDailyRef.current = pastDueTasks;
-        if (pastDueTasks.length > 0 && filter === 'All') {
-          setHistoryTasks((prev) => mergeTasksForHistory(prev, pastDueTasks));
+        if (filter === 'All') {
+          setServerCounts(extractNurseTaskCounts(activeDataObj, mapped));
+          lastDailyCountScopeRef.current = countScope;
+        } else if (
+          countSettled.status === 'fulfilled' &&
+          countSettled.value
+        ) {
+          const parsedCounts = extractTaskResponse(countSettled.value);
+          setServerCounts(extractNurseTaskCounts(parsedCounts.dataObj, mapped));
+          lastDailyCountScopeRef.current = countScope;
+        } else if (
+          activeDataObj &&
+          typeof activeDataObj.total_tasks === 'number' &&
+          (Number(activeDataObj.completed_tasks || 0) > 0 ||
+            Number(activeDataObj.delayed_tasks || 0) > 0 ||
+            Number(activeDataObj.pending_tasks || 0) !== Number(activeDataObj.total_tasks || 0))
+        ) {
+          setServerCounts(extractNurseTaskCounts(activeDataObj, mapped));
+          lastDailyCountScopeRef.current = countScope;
         }
 
-        if (dailyActive.length !== mapped.length) {
-          if (filter === 'All') {
-            setServerCounts(computeCountsFromList(dailyActive));
-          }
-          // Retain existing canonical serverCounts when filter !== 'All' so KPI totals do not jump
-        } else if (activeDataObj && typeof activeDataObj.total_tasks === 'number') {
-          setServerCounts({
-            total: Number(activeDataObj.total_tasks) || 0,
-            pending: Number(activeDataObj.pending_tasks) || 0,
-            completed: Number(activeDataObj.completed_tasks) || 0,
-            delayed: Number(activeDataObj.delayed_tasks) || 0,
-          });
-        } else if (filter === 'All') {
-          setServerCounts(computeCountsFromList(dailyActive));
-        }
-
-        setTasks(dailyActive);
+        setTasks(mapped);
         setIsLiveApi(true);
         setHasFetchedOnce(true);
         if (isManual && activeTabRef.current === 'daily') {
           toastRef.current.success(
-            dailyActive.length > 0
-              ? `Loaded ${dailyActive.length} daily task(s) from server.`
+            mapped.length > 0
+              ? `Loaded ${mapped.length} daily task(s) from server.`
               : 'No active daily tasks found on server.'
           );
         }
@@ -673,9 +710,9 @@ export function NurseTasksPage() {
       resolvedNurseId,
       dateFilter,
       filter,
+      patientFilter,
       priorityFilter,
-      sortBy,
-      sortOrder,
+      debouncedSearch,
       mapApiTaskToNurseTask,
       fetchTaskEndpointWithStatusFallback,
     ]
@@ -694,13 +731,21 @@ export function NurseTasksPage() {
       setHistoryApiError(null);
 
       try {
-        const baseParams = {
+        const baseParams: Record<string, any> = {
           page: 1,
           size: 20,
-          priority: priorityFilter !== 'All' ? priorityFilter : undefined,
-          sort_by: sortBy === 'priority' ? 'due_date' : sortBy,
-          sort_order: sortOrder,
+          sort_by: 'due_date',
+          sort_order: 'desc',
         };
+        if (patientFilter !== 'All' && /^\d+$/.test(patientFilter)) {
+          baseParams.patient_id = Number(patientFilter);
+        }
+        if (priorityFilter !== 'All') {
+          baseParams.priority = priorityFilter.toLowerCase();
+        }
+        if (debouncedSearch) {
+          baseParams.search = debouncedSearch;
+        }
 
         const { activeDataObj, activeItems } = await fetchTaskEndpointWithStatusFallback(
           (params) => listAllNurseTasksApi(resolvedNurseId, params),
@@ -715,32 +760,24 @@ export function NurseTasksPage() {
           mapApiTaskToNurseTask(item, idx, currentPatients)
         );
 
-        const shouldMergePastDue =
-          filter === 'All' && priorityFilter === 'All' && pastDueFromDailyRef.current.length > 0;
-        const finalHistory = shouldMergePastDue
-          ? mergeTasksForHistory(mappedHistory, pastDueFromDailyRef.current)
-          : mappedHistory;
-
-        if (shouldMergePastDue && finalHistory.length > mappedHistory.length) {
-          setHistoryServerCounts(computeCountsFromList(finalHistory));
-        } else if (activeDataObj && typeof activeDataObj.total_tasks === 'number') {
-          setHistoryServerCounts({
-            total: Number(activeDataObj.total_tasks) || 0,
-            pending: Number(activeDataObj.pending_tasks) || 0,
-            completed: Number(activeDataObj.completed_tasks) || 0,
-            delayed: Number(activeDataObj.delayed_tasks) || 0,
-          });
-        } else if (filter === 'All') {
-          setHistoryServerCounts(computeCountsFromList(finalHistory));
+        if (filter === 'All') {
+          setHistoryServerCounts(extractNurseTaskCounts(activeDataObj, mappedHistory));
+        } else if (
+          activeDataObj &&
+          typeof activeDataObj.total_tasks === 'number' &&
+          (Number(activeDataObj.completed_tasks || 0) > 0 ||
+            Number(activeDataObj.delayed_tasks || 0) > 0)
+        ) {
+          setHistoryServerCounts(extractNurseTaskCounts(activeDataObj, mappedHistory));
         }
 
-        setHistoryTasks(finalHistory);
+        setHistoryTasks(mappedHistory);
         setIsLiveApi(true);
         setHasFetchedOnce(true);
         if (isManual && activeTabRef.current === 'history') {
           toastRef.current.success(
-            finalHistory.length > 0
-              ? `Loaded ${finalHistory.length} assigned task(s) from Tasks History.`
+            mappedHistory.length > 0
+              ? `Loaded ${mappedHistory.length} assigned task(s) from Tasks History.`
               : 'No assigned tasks found in Tasks History.'
           );
         }
@@ -769,9 +806,9 @@ export function NurseTasksPage() {
     [
       resolvedNurseId,
       filter,
+      patientFilter,
       priorityFilter,
-      sortBy,
-      sortOrder,
+      debouncedSearch,
       mapApiTaskToNurseTask,
       fetchTaskEndpointWithStatusFallback,
     ]
@@ -781,8 +818,8 @@ export function NurseTasksPage() {
   useEffect(() => {
     if (!nursesLoaded || !resolvedNurseId) return;
 
-    const dailyQueryKey = `${resolvedNurseId}|${dateFilter}|${filter}|${priorityFilter}|${sortBy}|${sortOrder}`;
-    const historyQueryKey = `${resolvedNurseId}|${filter}|${priorityFilter}|${sortBy}|${sortOrder}`;
+    const dailyQueryKey = `${resolvedNurseId}|${dateFilter}|${filter}|${patientFilter}|${priorityFilter}|${debouncedSearch}`;
+    const historyQueryKey = `${resolvedNurseId}|${filter}|${patientFilter}|${priorityFilter}|${debouncedSearch}`;
     const isInitialLoad = !lastDailyQueryKeyRef.current && !lastHistoryQueryKeyRef.current;
 
     if (isInitialLoad) {
@@ -805,9 +842,9 @@ export function NurseTasksPage() {
     activeTab,
     dateFilter,
     filter,
+    patientFilter,
     priorityFilter,
-    sortBy,
-    sortOrder,
+    debouncedSearch,
     fetchDailyTasks,
     fetchHistoryTasks,
   ]);
@@ -815,12 +852,12 @@ export function NurseTasksPage() {
   const handleManualRefresh = useCallback(() => {
     clearApiCache('/nurses');
     clearApiCache('/patients');
-    const dailyQueryKey = `${resolvedNurseId}|${dateFilter}|${filter}|${priorityFilter}|${sortBy}|${sortOrder}`;
-    const historyQueryKey = `${resolvedNurseId}|${filter}|${priorityFilter}|${sortBy}|${sortOrder}`;
+    const dailyQueryKey = `${resolvedNurseId}|${dateFilter}|${filter}|${patientFilter}|${priorityFilter}|${debouncedSearch}`;
+    const historyQueryKey = `${resolvedNurseId}|${filter}|${patientFilter}|${priorityFilter}|${debouncedSearch}`;
     lastDailyQueryKeyRef.current = dailyQueryKey;
     lastHistoryQueryKeyRef.current = historyQueryKey;
     void Promise.all([fetchDailyTasks(true), fetchHistoryTasks(true)]);
-  }, [resolvedNurseId, dateFilter, filter, priorityFilter, sortBy, sortOrder, fetchDailyTasks, fetchHistoryTasks]);
+  }, [resolvedNurseId, dateFilter, filter, patientFilter, priorityFilter, debouncedSearch, fetchDailyTasks, fetchHistoryTasks]);
 
   const applyServerCountStatusTransition = useCallback(
     (
@@ -1063,6 +1100,29 @@ export function NurseTasksPage() {
   const dailyTabCount = serverCounts ? serverCounts.total : tasks.length;
   const historyTabCount = historyServerCounts ? historyServerCounts.total : historyTasks.length;
 
+  // Assigned patient dropdown options built from assigned patients + active tasks
+  const patientFilterOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    assignedPatientsList.forEach((p) => {
+      const pid = String(p?.id ?? p?.dbId ?? p?.patient_id ?? '').trim();
+      const name = extractPatientDisplayName(p);
+      if (pid) {
+        map.set(pid, name || `Patient #${pid}`);
+      }
+    });
+    [...enrichedDailyTasks, ...enrichedHistoryTasks].forEach((t) => {
+      if (t.patientId !== undefined && t.patientId !== null) {
+        const pid = String(t.patientId).trim();
+        if (pid && (!map.has(pid) || isPlaceholderPatientName(map.get(pid)))) {
+          map.set(pid, !isPlaceholderPatientName(t.patientName) ? t.patientName : `Patient #${pid}`);
+        }
+      }
+    });
+    return Array.from(map.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [assignedPatientsList, enrichedDailyTasks, enrichedHistoryTasks]);
+
   // Filtered & sorted rows for whichever tab is active
   const filteredRows = useMemo(() => {
     const priorityRank: Record<string, number> = {
@@ -1090,47 +1150,37 @@ export function NurseTasksPage() {
         filter === 'All' ||
         String(t.status || '').toLowerCase().trim() === String(filter || '').toLowerCase().trim();
       const matchType = typeFilter === 'All' || t.type === typeFilter;
+      const matchPatient =
+        patientFilter === 'All' || String(t.patientId ?? '').trim() === String(patientFilter);
       const matchPriority =
         priorityFilter === 'All' ||
         String(t.priority || 'Medium').toLowerCase() === priorityFilter.toLowerCase();
       const matchDate =
-        activeTab !== 'history' ||
         !normalizedDateFilter ||
         extractIsoDateOnly(t.dueDate) === normalizedDateFilter;
 
-      return matchSearch && matchStatus && matchType && matchPriority && matchDate;
+      return matchSearch && matchStatus && matchType && matchPatient && matchPriority && matchDate;
     });
-
-    const effectiveSortBy = activeTab === 'history' && sortBy === 'priority' ? 'due_date' : sortBy;
 
     return [...filtered].sort((a, b) => {
-      let comparison = 0;
-      if (effectiveSortBy === 'priority') {
-        const rankA = priorityRank[a.priority || 'Medium'] || 2;
-        const rankB = priorityRank[b.priority || 'Medium'] || 2;
-        comparison = rankA - rankB;
-      } else if (effectiveSortBy === 'due_date') {
+      if (activeTab === 'history') {
         const dateA = a.dueDate || a.scheduledTime || '';
         const dateB = b.dueDate || b.scheduledTime || '';
-        comparison = String(dateA).localeCompare(String(dateB));
-      } else if (effectiveSortBy === 'created_at') {
-        const createdA = a.createdAt || a.scheduledTime || '';
-        const createdB = b.createdAt || b.scheduledTime || '';
-        comparison = String(createdA).localeCompare(String(createdB));
-      } else if (effectiveSortBy === 'status') {
-        comparison = String(a.status).localeCompare(String(b.status));
+        return String(dateB).localeCompare(String(dateA));
       }
-      return sortOrder === 'desc' ? -comparison : comparison;
+      const rankA = priorityRank[a.priority || 'Medium'] || 2;
+      const rankB = priorityRank[b.priority || 'Medium'] || 2;
+      return rankB - rankA;
     });
-  }, [activeRawTasks, activeTab, search, filter, typeFilter, priorityFilter, dateFilter, sortBy, sortOrder]);
+  }, [activeRawTasks, activeTab, search, filter, typeFilter, patientFilter, priorityFilter, dateFilter]);
 
   const activeAdvanceFilterCount = useMemo(() => {
     let count = 0;
     if (dateFilter) count += 1;
     if (priorityFilter !== 'All') count += 1;
-    if (sortBy !== 'priority' || sortOrder !== 'desc') count += 1;
+    if (patientFilter !== 'All') count += 1;
     return count;
-  }, [dateFilter, priorityFilter, sortBy, sortOrder]);
+  }, [dateFilter, priorityFilter, patientFilter]);
 
   const activeNurseInfo = availableNurses.find(n => n.id === resolvedNurseId);
   const loggedInNurseName =
@@ -1182,7 +1232,7 @@ export function NurseTasksPage() {
             </div>
             <p className="text-xs text-neutral-500 dark:text-neutral-400 font-medium break-words">
               {activeTab === 'daily'
-                ? 'Assigned Daily Tasks • Overdue tasks move automatically to Tasks History after due date'
+                ? 'Assigned Daily Tasks • Synced with Nurse Daily Tasks API'
                 : 'Tasks History • All assigned tasks fetched for this nurse'}
             </p>
           </div>
@@ -1410,10 +1460,10 @@ export function NurseTasksPage() {
           <button
             type="button"
             onClick={() => setIsAdvanceFilterOpen(prev => !prev)}
-            title="Advance Filters (Date, Priority, Sort By)"
+            title="Advance Filters (Date, Priority, Patient)"
             className={cn(
               'h-9 px-3 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shrink-0 whitespace-nowrap shadow-2xs',
-              isAdvanceFilterOpen || priorityFilter !== 'All' || sortBy !== 'priority' || sortOrder !== 'desc'
+              isAdvanceFilterOpen || activeAdvanceFilterCount > 0
                 ? 'bg-primary-600 text-white border-primary-600 shadow-xs'
                 : 'bg-white dark:bg-[#0b0f19]/70 text-neutral-700 dark:text-neutral-200 border-neutral-200 dark:border-white/10 hover:bg-neutral-50 dark:hover:bg-neutral-800'
             )}
@@ -1424,7 +1474,7 @@ export function NurseTasksPage() {
               <span
                 className={cn(
                   'px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold shrink-0',
-                  isAdvanceFilterOpen || priorityFilter !== 'All' || sortBy !== 'priority' || sortOrder !== 'desc'
+                  isAdvanceFilterOpen || activeAdvanceFilterCount > 0
                     ? 'bg-white/20 text-white'
                     : 'bg-primary-100 dark:bg-primary-900/50 text-primary-700 dark:text-primary-300'
                 )}
@@ -1435,7 +1485,7 @@ export function NurseTasksPage() {
           </button>
         </SearchFilterBar>
 
-        {/* Advance Filter Panel (Date Filter, Priority Filter, Sort By) */}
+        {/* Advance Filter Panel (Date Filter, Priority Filter, Patient Filter) */}
         {isAdvanceFilterOpen && (
           <div className="p-4 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19]/90 shadow-sm space-y-3 animate-in fade-in duration-150 min-w-0 overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 dark:border-white/10 pb-2.5 min-w-0">
@@ -1448,8 +1498,7 @@ export function NurseTasksPage() {
                 onClick={() => {
                   setDateFilter('');
                   setPriorityFilter('All');
-                  setSortBy('priority');
-                  setSortOrder('desc');
+                  setPatientFilter('All');
                 }}
                 className="text-xs font-semibold text-primary-600 dark:text-primary-400 hover:text-primary-700 flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
               >
@@ -1523,32 +1572,27 @@ export function NurseTasksPage() {
                 </select>
               </div>
 
-              {/* 3. Sort By Filter */}
+              {/* 3. Patient Filter (GET /api/v1/nurses/{nurse_id}/tasks?patient_id=...) */}
               <div className="space-y-1.5 min-w-0">
-                <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider flex items-center gap-1 whitespace-nowrap">
-                  <ArrowUpDown size={12} className="text-primary-600 dark:text-primary-400 shrink-0" />
-                  <span>{nt.tasks.sortByLabel}</span>
+                <label
+                  htmlFor="nurse-task-patient-filter"
+                  className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider flex items-center gap-1 whitespace-nowrap"
+                >
+                  <UserCheck size={12} className="text-primary-600 dark:text-primary-400 shrink-0" />
+                  <span>Patient</span>
                 </label>
                 <select
-                  value={`${sortBy}-${sortOrder}`}
-                  onChange={e => {
-                    const [newSortBy, newSortOrder] = e.target.value.split('-') as [
-                      'priority' | 'due_date' | 'created_at' | 'status',
-                      'desc' | 'asc'
-                    ];
-                    setSortBy(newSortBy);
-                    setSortOrder(newSortOrder);
-                  }}
+                  id="nurse-task-patient-filter"
+                  value={patientFilter}
+                  onChange={e => setPatientFilter(e.target.value)}
                   className="w-full min-w-0 max-w-full h-9 px-3 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-slate-900 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 cursor-pointer"
                 >
-                  <option value="priority-desc">{nt.tasks.sortPriorityDesc}</option>
-                  <option value="priority-asc">{nt.tasks.sortPriorityAsc}</option>
-                  <option value="due_date-desc">{nt.tasks.sortDueDateDesc}</option>
-                  <option value="due_date-asc">{nt.tasks.sortDueDateAsc}</option>
-                  <option value="created_at-desc">{nt.tasks.sortCreatedDesc}</option>
-                  <option value="created_at-asc">{nt.tasks.sortCreatedAsc}</option>
-                  <option value="status-desc">{nt.tasks.sortStatusDesc}</option>
-                  <option value="status-asc">{nt.tasks.sortStatusAsc}</option>
+                  <option value="All">All Patients</option>
+                  {patientFilterOptions.map((pat) => (
+                    <option key={pat.id} value={pat.id}>
+                      {pat.name}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -1776,15 +1820,6 @@ export function NurseTasksPage() {
               },
             },
             {
-              key: 'notes',
-              header: nt.tasks.thNotes,
-              render: r => (
-                <span className="text-xs text-neutral-600 dark:text-neutral-400 max-w-[220px] truncate block" title={r.notes}>
-                  {r.notes || '—'}
-                </span>
-              ),
-            },
-            {
               key: 'actions',
               header: nt.tasks.thActions,
               className: 'whitespace-nowrap',
@@ -1805,12 +1840,12 @@ export function NurseTasksPage() {
                         onClick={() => handleUpdateStatus(r.id, 'Completed')}
                         title="Complete Task"
                         aria-label="Complete Task"
-                        className="inline-flex items-center gap-1 px-2.5 h-7 rounded-lg border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-xs font-semibold transition-colors cursor-pointer shrink-0 disabled:opacity-50 whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg border border-emerald-600 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer shrink-0 disabled:opacity-50 whitespace-nowrap"
                       >
                         {isOperating ? (
                           <Loader2 size={13} className="animate-spin shrink-0" />
                         ) : (
-                          <CheckCircle2 size={13} className="shrink-0" />
+                          <Check size={13} className="stroke-[2.5] shrink-0" />
                         )}
                         <span>{nt.tasks.btnComplete}</span>
                       </button>
@@ -1844,15 +1879,14 @@ export function NurseTasksPage() {
                 <Button
                   type="button"
                   size="sm"
-                  variant="outline"
                   disabled={actionTaskId === resolvedViewingTask.id}
                   onClick={() => handleUpdateStatus(resolvedViewingTask.id, 'Completed')}
-                  className="h-8 text-xs font-semibold border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 cursor-pointer"
+                  className="h-8 px-3 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-600 shadow-xs cursor-pointer"
                 >
                   {actionTaskId === resolvedViewingTask.id ? (
                     <Loader2 size={12} className="animate-spin mr-1" />
                   ) : (
-                    <CheckCircle2 size={12} className="mr-1" />
+                    <Check size={13} className="stroke-[2.5] mr-1" />
                   )}
                   {nt.tasks.btnComplete}
                 </Button>
@@ -1929,7 +1963,7 @@ export function NurseTasksPage() {
                     Description / Notes
                   </span>
                   <p className="text-xs text-neutral-700 dark:text-neutral-300 bg-neutral-50 dark:bg-slate-800/60 p-3 rounded-xl border border-neutral-100 dark:border-white/10 leading-relaxed whitespace-pre-wrap">
-                    {resolvedViewingTask.notes || 'No task description recorded.'}
+                    {cleanTaskDescription(resolvedViewingTask.notes) || '-'}
                   </p>
                 </div>
               </DetailViewBody>
