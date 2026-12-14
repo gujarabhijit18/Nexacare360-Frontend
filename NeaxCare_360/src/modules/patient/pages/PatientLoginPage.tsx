@@ -1,22 +1,13 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Plus } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { useNavigate } from 'react-router-dom';
+import { Globe } from 'lucide-react';
 import { usePatientPortal } from '../context/PatientPortalContext';
+import type { PortalLanguage } from '../types';
 import { loginApi, sendOtpApi, forgotPasswordApi, resetPasswordApi, getApiErrorMessage, getMeApi } from '@/api/api';
-import { LoginHeroPanel } from './patient-login/LoginHeroPanel';
-import { LoginSupportLinks } from './patient-login/LoginSupportLinks';
+import { LoginHeroPanel, NexaCareBrandLogo } from './patient-login/LoginHeroPanel';
 import { PatientLoginFormCard } from './patient-login/PatientLoginFormCard';
 import type { LoginMethod } from './patient-login/PatientLoginFormCard';
 import { EMAIL_REGEX, OTP_LENGTH, OTP_RESEND_SECONDS } from './patient-login/assets';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
 
 
 function getLoginErrorMessage(err: unknown): string {
@@ -26,14 +17,58 @@ function getLoginErrorMessage(err: unknown): string {
   return getApiErrorMessage(err);
 }
 
+type LoginUserRecord = {
+  is_active?: boolean;
+  role_name?: string;
+  role?: string;
+  user_type?: string;
+  hospital_id?: string | number;
+  hospital_name?: string;
+  hospital?: { name?: string };
+};
+
+type LoginResponsePayload = {
+  success?: boolean;
+  message?: string;
+  access_token?: string;
+  refresh_token?: string;
+  token?: string;
+  role?: string;
+  user_type?: string;
+  hospital_id?: string | number;
+  hospital_name?: string;
+  hospital?: { name?: string };
+  user?: LoginUserRecord;
+  data?: LoginResponsePayload;
+};
+
+type PatientOtpPayload = Parameters<typeof sendOtpApi>[0] & {
+  user_type: 'patient';
+};
+
+function getSavedRememberEmail(): string {
+  try {
+    return localStorage.getItem('nexacare_remember_email') ?? '';
+  } catch {
+    return '';
+  }
+}
+
+const LANGUAGE_OPTIONS: Array<{ value: PortalLanguage; label: string }> = [
+  { value: 'en', label: 'English' },
+  { value: 'hi', label: 'हिंदी (Hindi)' },
+  { value: 'mr', label: 'मराठी (Marathi)' },
+];
+
 export function PatientLoginPage() {
   const navigate = useNavigate();
-  const { isLoggedIn, isGuest, selectedPatientId, commitLoginSession } = usePatientPortal();
+  const { isLoggedIn, isGuest, selectedPatientId, commitLoginSession, language, setLanguage } =
+    usePatientPortal();
 
   const [authView, setAuthView] = useState<'signin' | 'forgot'>('signin');
   const [forgotStep, setForgotStep] = useState<1 | 2>(1);
 
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => getSavedRememberEmail());
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [otp, setOtp] = useState('');
@@ -47,7 +82,7 @@ export function PatientLoginPage() {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(() => Boolean(getSavedRememberEmail()));
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
@@ -69,23 +104,19 @@ export function PatientLoginPage() {
   }, [isLoggedIn, isGuest, selectedPatientId, navigate]);
 
   useEffect(() => {
-    const saved = localStorage.getItem('nexacare_remember_email');
-    if (saved) {
-      setEmail(saved);
-      setRememberMe(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (otpSent) {
-      setOtpArray(Array(OTP_LENGTH).fill(''));
-      setOtp('');
-      setResendSeconds(OTP_RESEND_SECONDS);
-      setTimeout(() => {
-        otpInputsRef.current[0]?.focus();
-      }, 50);
-    }
+    if (!otpSent) return;
+    const focusTimer = window.setTimeout(() => {
+      otpInputsRef.current[0]?.focus();
+    }, 50);
+    return () => window.clearTimeout(focusTimer);
   }, [otpSent]);
+
+  const activateOtpSession = useCallback(() => {
+    setOtpArray(Array(OTP_LENGTH).fill(''));
+    setOtp('');
+    setResendSeconds(OTP_RESEND_SECONDS);
+    setOtpSent(true);
+  }, []);
 
   useEffect(() => {
     if (resendSeconds <= 0) return;
@@ -145,10 +176,8 @@ export function PatientLoginPage() {
   };
 
   const sendLoginOtpEmail = async () => {
-    const response = (await sendOtpApi({ email: email.trim(), user_type: 'patient' } as any)) as {
-      success?: boolean;
-      message?: string;
-    };
+    const payload: PatientOtpPayload = { email: email.trim(), user_type: 'patient' };
+    const response = await sendOtpApi(payload);
     if (response?.success) return true;
     setError(response?.message || 'Failed to send OTP');
     return false;
@@ -164,16 +193,14 @@ export function PatientLoginPage() {
       setError('Please enter a valid mobile number.');
       return false;
     }
-    const response = (await sendOtpApi({ phone: digitsOnly, user_type: 'patient' } as any)) as {
-      success?: boolean;
-      message?: string;
-    };
+    const payload: PatientOtpPayload = { phone: digitsOnly, user_type: 'patient' };
+    const response = await sendOtpApi(payload);
     if (response?.success) return true;
     setError(response?.message || 'Failed to send OTP');
     return false;
   };
 
-  const performLogin = async (otpOverride?: string) => {
+  const performLogin = async (otpOverride?: string): Promise<LoginResponsePayload> => {
     const payload: Record<string, string> = {
       login_type: 'PATIENT',
     };
@@ -187,7 +214,7 @@ export function PatientLoginPage() {
       payload.phone = phone.trim().replace(/\D/g, '');
       payload.otp = (otpOverride ?? otp).trim();
     }
-    return (await loginApi(payload)) as any;
+    return (await loginApi(payload)) as unknown as LoginResponsePayload;
   };
 
   const finishLogin = async (trimmedEmail: string, trimmedPhone: string) => {
@@ -237,11 +264,18 @@ export function PatientLoginPage() {
       // Optional profile check if role missing from login response
       if (!extractedRole) {
         try {
-          const meRes = await getMeApi(accessToken);
+          const meRes = (await getMeApi(accessToken)) as unknown as {
+            data?: LoginUserRecord & { data?: LoginUserRecord };
+          } & LoginUserRecord;
           const profile = meRes?.data || meRes;
           if (profile) {
-            const p = profile as any;
-            const apiRole = p.role_name || p.role || p.user_type || p.data?.role_name || p.data?.role || p.data?.user_type;
+            const apiRole =
+              profile.role_name ||
+              profile.role ||
+              profile.user_type ||
+              profile.data?.role_name ||
+              profile.data?.role ||
+              profile.data?.user_type;
             if (typeof apiRole === 'string' && apiRole.trim()) {
               extractedRole = apiRole.trim();
             }
@@ -360,13 +394,13 @@ export function PatientLoginPage() {
         }
         const sent = await sendLoginOtpEmail();
         if (sent) {
-          setOtpSent(true);
+          activateOtpSession();
           setSuccessMessage('OTP sent to your email.');
         }
       } else {
         const sent = await sendLoginOtpPhone();
         if (sent) {
-          setOtpSent(true);
+          activateOtpSession();
           setSuccessMessage('OTP sent to your mobile number.');
         }
       }
@@ -551,23 +585,93 @@ export function PatientLoginPage() {
   };
 
   return (
-    <div className="flex min-h-[100dvh] w-full flex-col lg:flex-row font-sans">
-      <LoginHeroPanel />
+    <div className="relative min-h-[100dvh] w-full overflow-x-clip bg-[#F2F7FF] font-sans text-[#102A56]">
+      {/* Full-Page Atmospheric Sky & Seamless Bottom-Left Hospital Backdrop (Desktop) */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden>
+        {/* Base soft sky-blue daylight gradient */}
+        <div className="absolute inset-0 bg-gradient-to-br from-[#F4F9FF] via-[#EDF5FF] to-[#E5F0FF]" />
 
-      {/* Right Panel - Full width on small screens, 50% width on large screens */}
-      <div className="flex min-h-[100dvh] w-full flex-col bg-[#F3F4F6] lg:w-1/2">
-        {/* Mobile Header (Hidden on Desktop) */}
-        <div className="flex items-center gap-2 bg-[#5B9DC5] p-5 text-white lg:hidden">
-          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-white/25 shadow-sm">
-            <span className="text-lg font-bold leading-none tracking-tight">N</span>
-          </div>
-          <span className="text-xl font-bold tracking-tight">NexaCare</span>
+        {/* Subtle desktop full-bleed hospital building rising smoothly from bottom-left */}
+        <div className="hidden lg:block absolute bottom-0 left-0 h-[54%] w-[58%] max-w-[1380px] overflow-hidden">
+          <img
+            src="/images/nexacare-hospital-building.jpg"
+            alt=""
+            className="h-full w-full object-cover object-[38%_55%]"
+            onError={(e) => {
+              const target = e.currentTarget;
+              if (!target.src.endsWith('/hospital_login_bg.png')) {
+                target.src = '/hospital_login_bg.png';
+              }
+            }}
+          />
+          {/* Seamless top sky fade into #F2F7FF */}
+          <div className="absolute inset-x-0 top-0 h-[44%] bg-gradient-to-b from-[#EFF6FF] via-[#EFF6FF]/78 to-transparent" />
+          {/* Seamless right edge fade behind the login card */}
+          <div className="absolute inset-y-0 right-0 w-[30%] bg-gradient-to-l from-[#ECF4FF] via-[#ECF4FF]/70 to-transparent" />
+          {/* Soft green sunlit foliage accents along bottom-left corner */}
+          <div className="absolute -bottom-8 -left-10 h-28 w-64 rounded-full bg-emerald-700/25 blur-xl" />
         </div>
 
-        {/* Form Container */}
-        <div className="flex flex-1 flex-col items-center justify-center p-4 sm:p-6 lg:p-8">
-          <div className="w-full max-w-[420px]">
-            <h2 className="mb-6 text-left text-[28px] font-bold text-[#111827]">Patient Login</h2>
+        {/* Soft blurred greenery accent on far bottom-right edge */}
+        <div className="hidden lg:block absolute -bottom-10 -right-8 h-44 w-44 rounded-full bg-emerald-600/[0.08] blur-2xl" />
+      </div>
+
+      {/* Main Full-Width Showcase Container */}
+      <main className="relative z-10 mx-auto flex min-h-[100dvh] w-full max-w-[1440px] 2xl:max-w-[1520px] flex-col justify-between px-3.5 py-4 min-[375px]:px-4 sm:px-7 md:px-10 lg:px-8 xl:px-14 lg:py-5">
+        {/* Mobile & Tablet Top Bar: Brand + Language Selector */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5 lg:hidden">
+          <div className="min-w-0">
+            <NexaCareBrandLogo />
+          </div>
+          <label className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#DCE7F7] bg-white px-2.5 py-1.5 min-[375px]:px-3 text-[12.5px] font-semibold text-[#102A56] shadow-xs">
+            <Globe className="h-3.5 w-3.5 shrink-0 text-[#526580]" aria-hidden />
+            <select
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as PortalLanguage)}
+              aria-label="Language"
+              className="max-w-[104px] min-[375px]:max-w-none bg-transparent pr-0.5 text-[12.5px] font-semibold text-[#102A56] outline-none cursor-pointer"
+            >
+              {LANGUAGE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        {/* Mobile & Tablet Compact Headline */}
+        <div className="mx-auto mb-4 w-full max-w-[660px] lg:hidden">
+          <LoginHeroPanel compactMobile />
+        </div>
+
+        {/* Desktop 2-Column Horizontal Layout (44% Left Branding | 54% Right Unified Card) */}
+        <div className="mx-auto my-auto flex w-full max-w-[660px] flex-col gap-6 lg:max-w-none lg:flex-row lg:items-stretch lg:justify-between lg:gap-7 xl:gap-12">
+          {/* Left Branding Panel (renders below login on mobile/tablet, left 44% on desktop) */}
+          <div className="order-2 w-full min-w-0 lg:order-1 lg:w-[44%]">
+            <LoginHeroPanel />
+          </div>
+
+          {/* Right Unified Login Card Column (54% on desktop) */}
+          <div className="order-1 flex w-full min-w-0 flex-col justify-between lg:order-2 lg:w-[54%]">
+            {/* Desktop Top-Right Language Selector */}
+            <div className="mb-3 hidden justify-end lg:flex">
+              <label className="inline-flex items-center gap-2 rounded-xl border border-[#DCE7F7] bg-white/95 px-3.5 py-2 text-[13px] font-semibold text-[#102A56] shadow-xs backdrop-blur-xs transition-colors hover:border-[#BFD3EE]">
+                <Globe className="h-4 w-4 text-[#526580]" aria-hidden />
+                <select
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value as PortalLanguage)}
+                  aria-label="Language"
+                  className="bg-transparent pr-1 text-[13px] font-semibold text-[#102A56] outline-none cursor-pointer"
+                >
+                  {LANGUAGE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
 
             <PatientLoginFormCard
               authView={authView}
@@ -616,14 +720,7 @@ export function PatientLoginPage() {
             />
           </div>
         </div>
-
-        {/* Footer */}
-        <footer className="flex flex-wrap items-center justify-center gap-x-8 gap-y-2 pb-8 pt-4 text-[13px] font-medium text-[#6B7280]">
-          <a href="#" className="hover:text-[#111827] transition-colors">Privacy Policy</a>
-          <a href="#" className="hover:text-[#111827] transition-colors">Terms of Service</a>
-          <a href="#" className="hover:text-[#111827] transition-colors">Contact Support</a>
-        </footer>
-      </div>
+      </main>
     </div>
   );
 }
