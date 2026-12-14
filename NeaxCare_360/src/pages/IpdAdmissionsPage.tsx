@@ -727,12 +727,52 @@ type AssignedPatientKeys = {
   ids: Set<string>;
   codes: Set<string>;
   names: Set<string>;
+  patients: Record<string, any>[];
 };
+
+function mergeActivePatientFields(
+  existing: Record<string, any> | undefined,
+  incoming: Record<string, any>,
+  pidStr: string
+): Record<string, any> {
+  const merged: Record<string, any> = { ...(existing || {}) };
+  for (const [k, v] of Object.entries(incoming)) {
+    if (v !== undefined && v !== null && String(v).trim() !== '') {
+      merged[k] = v;
+    }
+  }
+  if (pidStr) {
+    merged.patient_id = merged.patient_id ?? pidStr;
+  }
+  if (incoming.patient && typeof incoming.patient === 'object') {
+    merged.patient = {
+      ...(existing?.patient && typeof existing.patient === 'object' ? existing.patient : {}),
+      ...incoming.patient,
+    };
+  }
+  return merged;
+}
+
+function computeAgeFromDob(rawDob: unknown): number {
+  const dobStr = String(rawDob || '').trim();
+  if (!dobStr) return 0;
+  const dob = new Date(dobStr);
+  if (Number.isNaN(dob.getTime())) return 0;
+  const now = new Date();
+  if (dob.getTime() > now.getTime()) return 0;
+  let age = now.getFullYear() - dob.getFullYear();
+  const monthDiff = now.getMonth() - dob.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < dob.getDate())) {
+    age -= 1;
+  }
+  return age > 0 && age < 150 ? age : 0;
+}
 
 async function fetchNurseAssignedPatientKeys(nurseId: number): Promise<AssignedPatientKeys> {
   const ids = new Set<string>();
   const codes = new Set<string>();
   const names = new Set<string>();
+  const patientsByKey = new Map<string, Record<string, any>>();
   const inactiveAssignmentStatuses = new Set([
     'inactive',
     'unassigned',
@@ -760,8 +800,9 @@ async function fetchNurseAssignedPatientKeys(nurseId: number): Promise<AssignedP
     }
 
     const pid = item.patient_id ?? item.patientId ?? item.dbId ?? item.id ?? item.patient?.id;
-    if (pid !== undefined && pid !== null && String(pid).trim() !== '') {
-      ids.add(String(pid).trim());
+    const pidStr = pid !== undefined && pid !== null && String(pid).trim() !== '' ? String(pid).trim() : '';
+    if (pidStr) {
+      ids.add(pidStr);
     }
     const code = String(
       item.patient_code || item.patientCode || item.patient?.patient_code || ''
@@ -785,6 +826,17 @@ async function fetchNurseAssignedPatientKeys(nurseId: number): Promise<AssignedP
     if (normName && !/^patient\s*#?\d*$/i.test(normName)) {
       names.add(normName);
     }
+
+    const storeKey = pidStr
+      ? `id:${pidStr}`
+      : code
+        ? `code:${code}`
+        : normName && !/^patient\s*#?\d*$/i.test(normName)
+          ? `name:${normName}`
+          : '';
+    if (storeKey) {
+      patientsByKey.set(storeKey, mergeActivePatientFields(patientsByKey.get(storeKey), item, pidStr));
+    }
   };
 
   try {
@@ -798,17 +850,17 @@ async function fetchNurseAssignedPatientKeys(nurseId: number): Promise<AssignedP
       listNursePatientsApi(nurseId, { page: 1, size: 100 }),
     ]);
 
-    if (statusesRes.status === 'fulfilled') {
-      unwrapApiList(statusesRes.value).forEach(registerItem);
-    }
     if (patientsRes.status === 'fulfilled') {
       unwrapApiList(patientsRes.value).forEach(registerItem);
+    }
+    if (statusesRes.status === 'fulfilled') {
+      unwrapApiList(statusesRes.value).forEach(registerItem);
     }
   } catch (err) {
     console.warn('Failed to load nurse assigned patients:', err);
   }
 
-  return { ids, codes, names };
+  return { ids, codes, names, patients: Array.from(patientsByKey.values()) };
 }
 
 function resolveLoggedInDoctorId(
@@ -1414,12 +1466,15 @@ export function IpdAdmissionsPage() {
     setApiError(null);
     try {
       clearApiCache('/appointments');
+      if (isNurseView) {
+        clearApiCache('/nurses');
+      }
       const assignedKeysPromise: Promise<AssignedPatientKeys | null> = isNurseView
         ? (async () => {
             const nurseDbId = await resolveLoggedInNurseId(currentUser, currentNurseId);
             return nurseDbId
               ? fetchNurseAssignedPatientKeys(nurseDbId)
-              : { ids: new Set<string>(), codes: new Set<string>(), names: new Set<string>() };
+              : { ids: new Set<string>(), codes: new Set<string>(), names: new Set<string>(), patients: [] };
           })()
         : Promise.resolve(null);
 
@@ -1474,7 +1529,7 @@ export function IpdAdmissionsPage() {
       const { doctorsById: hydratedDoctorsById, appointmentDetailsById } = await hydrateDoctorLookups(
         appointmentItems,
         doctorsById,
-        pendingList
+        [...pendingList, ...(assignedKeys?.patients || [])]
       );
       doctorsById = hydratedDoctorsById;
 
@@ -1604,18 +1659,214 @@ export function IpdAdmissionsPage() {
         };
       });
 
-      const finalRecords = assignedKeys
-        ? recordsFromBeds.filter((rec) => {
-            const pid = String(rec.patientId || '').trim();
-            const code = String(rec.uhid || '').trim().toLowerCase();
-            const nameKey = normalizePersonNameKey(rec.patientName);
-            return Boolean(
-              (pid && assignedKeys.ids.has(pid)) ||
-              (code && assignedKeys.codes.has(code)) ||
-              (nameKey && assignedKeys.names.has(nameKey))
-            );
-          })
-        : recordsFromBeds;
+      const matchesAssigned = (pid?: unknown, code?: unknown, name?: unknown): boolean => {
+        if (!assignedKeys) return true;
+        const pidStr = String(pid ?? '').trim();
+        const codeStr = String(code ?? '').trim().toLowerCase();
+        const nameKey = normalizePersonNameKey(String(name ?? ''));
+        return Boolean(
+          (pidStr && assignedKeys.ids.has(pidStr)) ||
+          (codeStr && assignedKeys.codes.has(codeStr)) ||
+          (nameKey && !/^patient\s*#?\d*$/i.test(nameKey) && assignedKeys.names.has(nameKey))
+        );
+      };
+
+      const seenIds = new Set<string>();
+      const seenCodes = new Set<string>();
+      const seenNames = new Set<string>();
+
+      const isAlreadyAdded = (pid?: unknown, code?: unknown, name?: unknown): boolean => {
+        const pidStr = String(pid ?? '').trim();
+        const codeStr = String(code ?? '').trim().toLowerCase();
+        const nameKey = normalizePersonNameKey(String(name ?? ''));
+        return Boolean(
+          (pidStr && seenIds.has(pidStr)) ||
+          (codeStr && seenCodes.has(codeStr)) ||
+          (nameKey && nameKey !== '—' && !/^patient\s*#?\d*$/i.test(nameKey) && seenNames.has(nameKey))
+        );
+      };
+
+      const markAdded = (pid?: unknown, code?: unknown, name?: unknown) => {
+        const pidStr = String(pid ?? '').trim();
+        const codeStr = String(code ?? '').trim().toLowerCase();
+        const nameKey = normalizePersonNameKey(String(name ?? ''));
+        if (pidStr) seenIds.add(pidStr);
+        if (codeStr) seenCodes.add(codeStr);
+        if (nameKey && nameKey !== '—' && !/^patient\s*#?\d*$/i.test(nameKey)) {
+          seenNames.add(nameKey);
+        }
+      };
+
+      const finalRecords: AdmissionRecord[] = [];
+
+      // Pass 1: Assigned patients already on occupied floor beds
+      recordsFromBeds.forEach((rec) => {
+        if (!matchesAssigned(rec.patientId, rec.uhid, rec.patientName)) return;
+        if (isAlreadyAdded(rec.patientId, rec.uhid, rec.patientName)) return;
+        finalRecords.push(rec);
+        markAdded(rec.patientId, rec.uhid, rec.patientName);
+      });
+
+      // Pass 2: Assigned patients in pending-admissions queue
+      pendingList.forEach((pending) => {
+        const pid = patientIdFromRecord(pending);
+        const code = pending.patient?.patient_code || pending.patient_code || '';
+        const patName = resolvePatientDisplayName(pending);
+        if (!matchesAssigned(pid, code, patName)) return;
+        if (isAlreadyAdded(pid, code, patName)) return;
+        const record = mapPendingAdmissionToRecord(
+          pending,
+          findOccupiedBedForPending(pending, floors),
+          doctorsById,
+          patientDoctorLookups
+        );
+        const finalRec: AdmissionRecord = {
+          ...record,
+          patientId: record.patientId || pid || undefined,
+        };
+        finalRecords.push(finalRec);
+        markAdded(finalRec.patientId, finalRec.uhid || code, finalRec.patientName || patName);
+      });
+
+      // Pass 3: Assigned patients with IPD / admitted / bed-allocated appointments
+      const ipdCandidatesByPatient = new Map<string, any[]>();
+      mergedAppointments.forEach((item) => {
+        const stLower = String(item.appointment_status || item.status || '').toLowerCase();
+        const admLower = String(item.admission_status || '').toLowerCase();
+        if (stLower.includes('cancel') || admLower.includes('discharge')) return;
+        const pid = patientIdFromRecord(item);
+        const code = item.patient?.patient_code || item.patient_code || '';
+        const patName = resolvePatientDisplayName(item);
+        if (!matchesAssigned(pid, code, patName)) return;
+
+        const indicatesIpd =
+          isIpdAppointmentItem(item) ||
+          admLower.includes('admit') ||
+          admLower.includes('pending') ||
+          Boolean(item.admission_recommended) ||
+          extractAppointmentBed(item).hasBed;
+        if (!indicatesIpd) return;
+
+        const groupKey = pid
+          ? `id:${pid}`
+          : code
+            ? `code:${String(code).trim().toLowerCase()}`
+            : `name:${normalizePersonNameKey(patName)}`;
+        const arr = ipdCandidatesByPatient.get(groupKey) || [];
+        arr.push(item);
+        ipdCandidatesByPatient.set(groupKey, arr);
+      });
+
+      ipdCandidatesByPatient.forEach((matches) => {
+        const bestAppt = pickBestAppointment(matches);
+        if (!bestAppt) return;
+        const mergedAppt = mergePendingIntoAppointment(bestAppt);
+        const pid = patientIdFromRecord(mergedAppt);
+        const code = mergedAppt.patient?.patient_code || mergedAppt.patient_code || '';
+        const patName = resolvePatientDisplayName(mergedAppt);
+        if (isAlreadyAdded(pid, code, patName)) return;
+        const record = mapPendingAdmissionToRecord(
+          mergedAppt,
+          findOccupiedBedForPending(mergedAppt, floors),
+          doctorsById,
+          patientDoctorLookups
+        );
+        const finalRec: AdmissionRecord = {
+          ...record,
+          patientId: record.patientId || pid || undefined,
+        };
+        finalRecords.push(finalRec);
+        markAdded(finalRec.patientId, finalRec.uhid || code, finalRec.patientName || patName);
+      });
+
+      // Pass 4: Remaining active assigned patients from nurse assignment endpoints
+      (assignedKeys?.patients || []).forEach((pat) => {
+        const pid = String(
+          pat.patient_id ?? pat.patientId ?? pat.dbId ?? pat.id ?? pat.patient?.id ?? ''
+        ).trim();
+        const code = String(
+          pat.patient_code || pat.patientCode || pat.patient?.patient_code || ''
+        ).trim();
+        const patName =
+          resolvePatientDisplayName(pat) ||
+          `${pat.first_name || ''} ${pat.last_name || ''}`.trim() ||
+          pat.full_name ||
+          pat.patient_name ||
+          pat.name ||
+          '';
+        if (isAlreadyAdded(pid, code, patName)) return;
+
+        const matchingAppts = mergedAppointments.filter((item) => {
+          const stLower = String(item.appointment_status || item.status || '').toLowerCase();
+          if (stLower.includes('cancel')) return false;
+          const itemPid = patientIdFromRecord(item);
+          const itemCode = String(item.patient?.patient_code || item.patient_code || '').trim().toLowerCase();
+          const itemName = normalizePersonNameKey(resolvePatientDisplayName(item));
+          const targetName = normalizePersonNameKey(patName);
+          return Boolean(
+            (pid && itemPid && pid === itemPid) ||
+            (code && itemCode && code.toLowerCase() === itemCode) ||
+            (targetName && itemName && targetName === itemName)
+          );
+        });
+        const bestAppt = pickBestAppointment(matchingAppts);
+        const matchedPending =
+          (pid ? pendingByPatientId[pid] : undefined) ||
+          (bestAppt?.id ? pendingByAppointmentId[String(bestAppt.id)] : undefined);
+
+        const resolvedAge = Number(
+          pat.age ?? pat.patient?.age ?? bestAppt?.age ?? bestAppt?.patient?.age ?? 0
+        ) || computeAgeFromDob(pat.date_of_birth ?? pat.dob ?? pat.patient?.date_of_birth);
+
+        const combined: Record<string, any> = {
+          ...(bestAppt || {}),
+          ...(matchedPending || {}),
+          ...pat,
+          patient: {
+            ...(bestAppt?.patient && typeof bestAppt.patient === 'object' ? bestAppt.patient : {}),
+            ...pat,
+          },
+          patient_id: pid || bestAppt?.patient_id,
+          patient_name: patName || resolvePatientDisplayName(bestAppt || {}) || '—',
+          patient_code: code || bestAppt?.patient?.patient_code || bestAppt?.patient_code || '',
+          age: resolvedAge,
+          gender: pat.gender || pat.patient?.gender || bestAppt?.patient?.gender || bestAppt?.gender || '—',
+          blood_group: pat.blood_group || pat.patient?.blood_group || bestAppt?.blood_group,
+          doctor_id: pat.doctor_id ?? pat.assigned_doctor_id ?? bestAppt?.doctor_id ?? matchedPending?.doctor_id,
+          doctor_name: pat.doctor_name || bestAppt?.doctor_name || matchedPending?.doctor_name,
+          diagnosis:
+            pat.diagnosis ||
+            pat.admission_reason ||
+            pat.chief_complaint ||
+            pat.condition ||
+            bestAppt?.diagnosis ||
+            matchedPending?.diagnosis,
+          triage_level: pat.triage_level ?? bestAppt?.triage_level ?? matchedPending?.triage_level,
+          bed_allocation: pat.bed_allocation || bestAppt?.bed_allocation || matchedPending?.bed_allocation,
+          admission_date:
+            pat.admission_date ||
+            bestAppt?.admission_date ||
+            matchedPending?.admission_date ||
+            pat.assigned_at ||
+            bestAppt?.appointment_date ||
+            pat.created_at,
+        };
+
+        const bedMatch = findOccupiedBedForPending(combined, floors);
+        const record = mapPendingAdmissionToRecord(
+          combined,
+          bedMatch,
+          doctorsById,
+          patientDoctorLookups
+        );
+        const finalRec: AdmissionRecord = {
+          ...record,
+          patientId: record.patientId || pid || undefined,
+          patientName: record.patientName !== '—' ? record.patientName : (patName || '—'),
+        };
+        finalRecords.push(finalRec);
+        markAdded(finalRec.patientId, finalRec.uhid || code, finalRec.patientName);
+      });
 
       setAdmissions(finalRecords);
     } catch (err: any) {
@@ -1954,7 +2205,7 @@ export function IpdAdmissionsPage() {
               isDoctorView
                 ? t('ipdAdmissionsPage.subtitleDoctor', 'Patients allocated to you for IPD admission')
                 : isNurseView
-                  ? t('ipdAdmissionsPage.subtitleNurse', 'Assigned admitted IPD patients with allocated beds')
+                  ? t('ipdAdmissionsPage.subtitleNurse', 'Assigned IPD & admitted patients')
                   : t('ipdAdmissionsPage.subtitle', 'All IPD admission appointments')
             }
           />
@@ -2022,9 +2273,11 @@ export function IpdAdmissionsPage() {
             icon={Users}
             color="cyan"
             hint={
-              isDoctorView || isNurseView
+              isDoctorView
                 ? t('ipdAdmissionsPage.kpi.activeBeds', 'Active Beds')
-                : t('ipdAdmissionsPage.kpi.ipdAppointments', 'IPD appointments')
+                : isNurseView
+                  ? t('ipdAdmissionsPage.kpi.assignedPatients', 'Assigned Patients')
+                  : t('ipdAdmissionsPage.kpi.ipdAppointments', 'IPD appointments')
             }
             className="h-full"
           />

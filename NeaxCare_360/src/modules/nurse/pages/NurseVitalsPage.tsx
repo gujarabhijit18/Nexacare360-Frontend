@@ -658,12 +658,13 @@ export function NurseVitalsPage() {
     return buildTodayLatestVitalsMap(vitalsList, new Date());
   }, [vitalsList, todayDateKey]);
 
-  // Filtered Patients for the Record Vitals Table (purely client-side over canonical assigned patients)
+  // Filtered Patients for the Record Vitals Table (only assigned patients with recorded vitals today)
   const filteredPatients = useMemo(() => {
     const q = patientSearch.toLowerCase().trim();
 
     return patients.filter(p => {
       const latest = latestVitalsMap.get(String(p.id)) || latestVitalsMap.get(String(p.dbId));
+      if (!latest) return false;
       const matchSearch =
         !q ||
         p.name.toLowerCase().includes(q) ||
@@ -1353,7 +1354,7 @@ export function NurseVitalsPage() {
                   : 'bg-neutral-200/90 dark:bg-slate-700 text-neutral-800 dark:text-slate-200'
               )}
             >
-              {loadingPatients ? '...' : filteredPatients.length}
+              {loadingPatients || loadingVitals ? '...' : filteredPatients.length}
             </span>
           </button>
 
@@ -1699,7 +1700,14 @@ export function NurseVitalsPage() {
                   },
                 },
               ]}
-              emptyText="No patients found matching the selected filter."
+              emptyText={
+                patientSearch.trim() !== '' ||
+                vitalStatusFilter !== 'All' ||
+                patientGenderFilter !== 'All' ||
+                patientBloodGroupFilter !== 'All'
+                  ? 'No recorded vitals found matching the selected filter.'
+                  : 'No vitals recorded today.'
+              }
             />
           </div>
         </div>
