@@ -1,4 +1,5 @@
-import { useState, useMemo, useCallback, useRef } from 'react';
+import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   BarChart3,
@@ -18,6 +19,7 @@ import {
   Users,
   Award,
   Zap,
+  Loader2,
 } from 'lucide-react';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { PageTitleBlock } from '@/components/ui/typography';
@@ -25,9 +27,10 @@ import { Pagination } from '@/components/ui/Pagination';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { useToast } from '@/hooks/useToast';
 import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/SearchableSelect';
-import api, { hasApiAccessToken, listLabOrdersApi, type LabOrder } from '@/api/api';
+import api, { clearApiCache, hasApiAccessToken, listLabOrdersApi, type LabOrder } from '@/api/api';
 import { resolveLiveOrderNumber, resolveLivePatientName, resolveLiveTestName, resolveLiveDoctorName } from '../services/labLiveMappers';
 import {
   ResponsiveContainer,
@@ -209,8 +212,25 @@ export function LabAnalyticsPage() {
   const { t } = useTranslation();
   const { toast } = useToast();
 
+  const [searchParams] = useSearchParams();
+  const resolveAnalyticsTab = (raw: string | null): 'analytics' | 'critical' | 'ocr' => {
+    const tVal = String(raw || '').trim().toLowerCase();
+    if (tVal === 'critical' || tVal === 'alerts') return 'critical';
+    if (tVal === 'ocr') return 'ocr';
+    return 'analytics';
+  };
+
   // Active view tab
-  const [activeTab, setActiveTab] = useState<'analytics' | 'critical' | 'ocr'>('analytics');
+  const [activeTab, setActiveTab] = useState<'analytics' | 'critical' | 'ocr'>(() =>
+    resolveAnalyticsTab(searchParams.get('tab'))
+  );
+
+  useEffect(() => {
+    const paramTab = searchParams.get('tab');
+    if (paramTab !== null) {
+      setActiveTab(resolveAnalyticsTab(paramTab));
+    }
+  }, [searchParams]);
 
   // Filter state
   const [timeFilter, setTimeFilter] = useState<'7_days' | '30_days' | 'month' | 'custom'>('7_days');
@@ -230,6 +250,7 @@ export function LabAnalyticsPage() {
   const [ocrExtraction, setOcrExtraction] = useState<OcrExtractionData | null>(null);
   const [ocrRemarks, setOcrRemarks] = useState('');
   const [ocrApproving, setOcrApproving] = useState(false);
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // ── 1. Fetch Analytics API (/api/v1/lab/dashboard/analytics with /api/v1/lab/analytics fallback)
@@ -258,7 +279,10 @@ export function LabAnalyticsPage() {
 
       // 1. Primary endpoint: /lab/dashboard/analytics (officially documented in backend OpenAPI schema)
       try {
-        const res = await api.get('/lab/dashboard/analytics', { params });
+        const res = await api.get('/lab/dashboard/analytics', {
+          params,
+          headers: { 'Cache-Control': 'no-cache' },
+        });
         const raw = res.data ?? res;
         const data = (raw && typeof raw === 'object' && 'data' in raw && raw.data) ? raw.data : raw;
         if (data && typeof data === 'object' && Object.keys(data).length > 0) {
@@ -267,7 +291,10 @@ export function LabAnalyticsPage() {
       } catch (primaryErr) {
         // Fallback to /lab/analytics alias if primary fails
         try {
-          const aliasRes = await api.get('/lab/analytics', { params });
+          const aliasRes = await api.get('/lab/analytics', {
+            params,
+            headers: { 'Cache-Control': 'no-cache' },
+          });
           const rawAlias = aliasRes.data ?? aliasRes;
           const aliasData = (rawAlias && typeof rawAlias === 'object' && 'data' in rawAlias && rawAlias.data) ? rawAlias.data : rawAlias;
           if (aliasData && typeof aliasData === 'object' && Object.keys(aliasData).length > 0) {
@@ -296,7 +323,9 @@ export function LabAnalyticsPage() {
     queryKey: ['lab-critical-alerts-feed'],
     queryFn: async () => {
       try {
-        const res = await api.get('/lab/critical-alerts');
+        const res = await api.get('/lab/critical-alerts', {
+          headers: { 'Cache-Control': 'no-cache' },
+        });
         const d = res.data?.data ?? res.data;
         if (Array.isArray(d)) return d as CriticalAlertItem[];
         if (d?.items && Array.isArray(d.items)) return d.items as CriticalAlertItem[];
@@ -376,19 +405,26 @@ export function LabAnalyticsPage() {
     return availableOrders.find((o) => String(o.id) === String(ocrOrderId)) || null;
   }, [availableOrders, ocrOrderId]);
 
-  const isRefreshing = analyticsFetching || alertsFetching || ordersFetching;
+  const isRefreshing = analyticsFetching || alertsFetching || ordersFetching || isManualRefreshing;
+  const isPageRefreshing = isManualRefreshing || analyticsFetching || alertsFetching || (activeTab === 'ocr' && ordersFetching);
 
   // Unified refresh handler
   const handleRefreshAll = useCallback(async () => {
+    setIsManualRefreshing(true);
     try {
+      clearApiCache('/lab/dashboard/analytics');
+      clearApiCache('/lab/analytics');
+      clearApiCache('/lab/critical-alerts');
+      clearApiCache('/lab/orders');
       await Promise.all([
         refetchAnalytics(),
         refetchCriticalAlerts(),
         refetchOrders(),
       ]);
-      toast.success(t('labAnalyticsPage.toasts.refreshSuccess'));
     } catch {
       toast.error(t('labAnalyticsPage.toasts.refreshError'));
+    } finally {
+      setIsManualRefreshing(false);
     }
   }, [refetchAnalytics, refetchCriticalAlerts, refetchOrders, toast, t]);
 
@@ -651,6 +687,7 @@ export function LabAnalyticsPage() {
       {/* ── Header ────────────────────────────────────────────────────────── */}
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
         <PageTitleBlock
+          className="min-w-0 flex-1"
           title={
             <div className="flex items-center gap-3 flex-wrap">
               <span>{t('labAnalyticsPage.title')}</span>
@@ -664,13 +701,13 @@ export function LabAnalyticsPage() {
         />
 
         {/* Action Bar & Controls */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap sm:flex-nowrap items-center justify-end gap-2.5 shrink-0 w-full lg:w-auto">
           {/* Time Filter Pills */}
-          <div className="flex bg-neutral-100 dark:bg-slate-800/80 p-1 rounded-lg border border-neutral-200 dark:border-white/10 text-xs font-bold">
+          <div className="flex bg-neutral-100 dark:bg-slate-800/80 p-1 rounded-lg border border-neutral-200 dark:border-white/10 text-xs font-bold shrink-0">
             <button
               type="button"
               onClick={() => handleTimeFilterSelect('7_days')}
-              className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${timeFilter === '7_days'
+              className={`px-3 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap ${timeFilter === '7_days'
                   ? 'bg-[#0096B4] text-white shadow-sm'
                   : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-200/60 dark:hover:bg-slate-700/60'
                 }`}
@@ -680,7 +717,7 @@ export function LabAnalyticsPage() {
             <button
               type="button"
               onClick={() => handleTimeFilterSelect('30_days')}
-              className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${timeFilter === '30_days'
+              className={`px-3 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap ${timeFilter === '30_days'
                   ? 'bg-[#0096B4] text-white shadow-sm'
                   : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-200/60 dark:hover:bg-slate-700/60'
                 }`}
@@ -690,7 +727,7 @@ export function LabAnalyticsPage() {
             <button
               type="button"
               onClick={() => handleTimeFilterSelect('month')}
-              className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${timeFilter === 'month'
+              className={`px-3 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap ${timeFilter === 'month'
                   ? 'bg-[#0096B4] text-white shadow-sm'
                   : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-200/60 dark:hover:bg-slate-700/60'
                 }`}
@@ -700,7 +737,7 @@ export function LabAnalyticsPage() {
             <button
               type="button"
               onClick={() => handleTimeFilterSelect('custom')}
-              className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${timeFilter === 'custom'
+              className={`px-3 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap ${timeFilter === 'custom'
                   ? 'bg-[#0096B4] text-white shadow-sm'
                   : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-200/60 dark:hover:bg-slate-700/60'
                 }`}
@@ -709,14 +746,11 @@ export function LabAnalyticsPage() {
             </button>
           </div>
 
-          <Button
-            onClick={handleRefreshAll}
-            disabled={isRefreshing}
-            variant="outline"
-            className="border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900/80 hover:bg-neutral-50 dark:hover:bg-slate-800 text-neutral-700 dark:text-neutral-300 shadow-sm cursor-pointer"
-          >
-            <RefreshCw size={15} className={`mr-2 ${isRefreshing ? 'animate-spin' : ''}`} /> {t('labAnalyticsPage.refresh')}
-          </Button>
+          <RefreshButton
+            onRefresh={handleRefreshAll}
+            loading={isRefreshing}
+            className="border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900 hover:bg-neutral-50 dark:hover:bg-slate-800 text-neutral-600 dark:text-neutral-300 h-9"
+          />
         </div>
       </div>
 
@@ -761,6 +795,15 @@ export function LabAnalyticsPage() {
         </div>
       )}
 
+      {isPageRefreshing ? (
+        <div className="bg-white dark:bg-[#0b0f19] rounded-xl border border-neutral-200 dark:border-white/10 shadow-sm min-h-[420px] flex flex-col items-center justify-center gap-3">
+          <Loader2 size={30} className="text-[#0096B4] dark:text-cyan-400 animate-spin" />
+          <p className="text-sm font-medium text-neutral-600 dark:text-neutral-300">
+            {t('common.refreshing', 'Refreshing...')}
+          </p>
+        </div>
+      ) : (
+        <>
       {/* ── Navigation Tabs ────────────────────────────────────────────────── */}
       <div className="flex flex-wrap items-center gap-2 bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-xl p-1.5 shadow-sm w-fit">
         <button
@@ -1671,6 +1714,8 @@ export function LabAnalyticsPage() {
             </div>
           )}
         </div>
+      )}
+        </>
       )}
     </ResponsiveLayout>
   );

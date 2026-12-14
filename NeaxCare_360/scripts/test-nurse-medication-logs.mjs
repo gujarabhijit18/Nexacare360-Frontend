@@ -7,6 +7,8 @@ import {
   formatMedicationLogStatus,
   matchesMedicationLogFilters,
   sortMedicationLogsDesc,
+  formatMedicationFrequencyPattern,
+  deriveTimeSlotsFromFrequency,
 } from '../src/modules/nurse/services/nurseMedicationLogRules.ts';
 
 test('buildMedicationLogsQueryParams maps UI status and trims search cleanly', () => {
@@ -134,4 +136,27 @@ test('sortMedicationLogsDesc orders newest timestamp and highest id first', () =
     { id: 3, timestamp: '2026-12-01T08:00:00Z' },
   ]);
   assert.deepEqual(sorted.map((x) => x.id), [4, 3, 1]);
+});
+
+test('formatMedicationFrequencyPattern normalizes frequencies and time_of_day slots to X-X-X format', () => {
+  assert.equal(formatMedicationFrequencyPattern('0-0-1'), '0-0-1');
+  assert.equal(formatMedicationFrequencyPattern('1 - 0 - 1'), '1-0-1');
+  assert.equal(formatMedicationFrequencyPattern('1-1'), '1-0-1');
+  assert.equal(formatMedicationFrequencyPattern('Once Daily', ['Night']), '0-0-1');
+  assert.equal(formatMedicationFrequencyPattern('Once Daily', ['Afternoon']), '0-1-0');
+  assert.equal(formatMedicationFrequencyPattern('Twice Daily', ['Morning', 'Night']), '1-0-1');
+  assert.equal(formatMedicationFrequencyPattern('Twice Daily (BD)'), '1-0-1');
+  assert.equal(formatMedicationFrequencyPattern('Three Times Daily (TDS)'), '1-1-1');
+  assert.equal(formatMedicationFrequencyPattern('4 Times Daily (Q6H)'), '1-1-1-1');
+  assert.equal(formatMedicationFrequencyPattern('Once Daily (OD)'), '1-0-0');
+  assert.equal(formatMedicationFrequencyPattern('HS'), '0-0-1');
+});
+
+test('deriveTimeSlotsFromFrequency derives time slots from numeric and text frequencies', () => {
+  assert.deepEqual(deriveTimeSlotsFromFrequency('0-0-1'), ['Night']);
+  assert.deepEqual(deriveTimeSlotsFromFrequency('0-1-0'), ['Afternoon']);
+  assert.deepEqual(deriveTimeSlotsFromFrequency('1-0-1'), ['Morning', 'Night']);
+  assert.deepEqual(deriveTimeSlotsFromFrequency('1-1-1'), ['Morning', 'Afternoon', 'Night']);
+  assert.deepEqual(deriveTimeSlotsFromFrequency('1-1-1-1'), ['Morning', 'Afternoon', 'Evening', 'Night']);
+  assert.deepEqual(deriveTimeSlotsFromFrequency('Twice Daily'), ['Morning', 'Night']);
 });

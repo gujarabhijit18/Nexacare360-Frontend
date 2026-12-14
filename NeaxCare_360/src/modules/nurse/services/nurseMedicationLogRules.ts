@@ -179,6 +179,7 @@ export function matchesMedicationLogFilters(
     log.medicine_name,
     log.dosage,
     log.frequency,
+    formatMedicationFrequencyPattern(log.frequency, log.time_of_day_slot),
     log.time_of_day_slot,
     log.meal_timing,
     log.status,
@@ -207,4 +208,174 @@ export function sortMedicationLogsDesc<T extends Record<string, any>>(logs: T[])
     const idB = Number(b?.id ?? b?.log_id ?? 0) || 0;
     return idB - idA;
   });
+}
+
+function parseNumericFrequencyTuple(freq?: string | null): number[] | null {
+  const raw = String(freq ?? '').trim();
+  if (!raw) return null;
+  const match = raw.match(/\b(\d+)\s*-\s*(\d+)(?:\s*-\s*(\d+))?(?:\s*-\s*(\d+))?\b/);
+  if (!match) return null;
+  const parts = [match[1], match[2], match[3], match[4]]
+    .filter((v): v is string => v !== undefined)
+    .map((v) => Number(v));
+  return parts.length >= 2 && parts.every((n) => Number.isFinite(n)) ? parts : null;
+}
+
+/**
+ * Formats a medication frequency into standard numeric `X-X-X` (`0-0-1`, `1-0-0`,
+ * `1-0-1`, `1-1-1`, `1-1-1-1`) notation derived from explicit pattern,
+ * time-of-day slots, or clinical frequency text.
+ */
+export function formatMedicationFrequencyPattern(
+  freq?: string | null,
+  timeOfDay?: string | string[] | null
+): string {
+  const numericTuple = parseNumericFrequencyTuple(freq);
+  if (numericTuple) {
+    if (numericTuple.length === 2) {
+      return `${numericTuple[0]}-0-${numericTuple[1]}`;
+    }
+    return numericTuple.join('-');
+  }
+
+  const slotList = Array.isArray(timeOfDay)
+    ? timeOfDay
+    : typeof timeOfDay === 'string' && timeOfDay.trim()
+    ? timeOfDay.split(/[,/|]+/)
+    : [];
+
+  let morning = false;
+  let afternoon = false;
+  let evening = false;
+  let night = false;
+  let matchedSlot = false;
+
+  for (const rawSlot of slotList) {
+    const token = String(rawSlot || '').toLowerCase().trim();
+    if (!token) continue;
+    if (token.includes('morning') || token.includes('breakfast') || token === 'am') {
+      morning = true;
+      matchedSlot = true;
+    } else if (token.includes('afternoon') || token.includes('noon') || token.includes('lunch')) {
+      afternoon = true;
+      matchedSlot = true;
+    } else if (token.includes('evening')) {
+      evening = true;
+      matchedSlot = true;
+    } else if (
+      token.includes('night') ||
+      token.includes('bed') ||
+      token.includes('hs') ||
+      token.includes('dinner') ||
+      token === 'pm'
+    ) {
+      night = true;
+      matchedSlot = true;
+    }
+  }
+
+  if (matchedSlot) {
+    if (morning && afternoon && evening && night) {
+      return '1-1-1-1';
+    }
+    return `${morning ? 1 : 0}-${afternoon ? 1 : 0}-${evening || night ? 1 : 0}`;
+  }
+
+  const f = String(freq ?? '').toLowerCase().trim();
+  if (!f) return '1-0-0';
+  if (f.includes('prn') || f.includes('need') || f.includes('sos')) return 'PRN';
+  if (f.includes('four') || f.includes('4 times') || f.includes('qid') || f.includes('q6h') || f.includes('every 6')) {
+    return '1-1-1-1';
+  }
+  if (
+    f.includes('three') ||
+    f.includes('3 times') ||
+    f.includes('thrice') ||
+    f.includes('tds') ||
+    f.includes('tid') ||
+    f.includes('q8h') ||
+    f.includes('every 8')
+  ) {
+    return '1-1-1';
+  }
+  if (
+    f.includes('twice') ||
+    f.includes('2 times') ||
+    /\bbd\b/.test(f) ||
+    /\bbid\b/.test(f) ||
+    f.includes('q12h') ||
+    f.includes('every 12')
+  ) {
+    return '1-0-1';
+  }
+  if (
+    f.includes('night') ||
+    f.includes('bedtime') ||
+    /\bhs\b/.test(f) ||
+    f.includes('evening') ||
+    f.includes('dinner')
+  ) {
+    return '0-0-1';
+  }
+  if (f.includes('afternoon') || f.includes('noon') || f.includes('lunch')) {
+    return '0-1-0';
+  }
+  if (
+    f.includes('once') ||
+    f.includes('1 time') ||
+    /\bod\b/.test(f) ||
+    f.includes('daily') ||
+    f.includes('morning') ||
+    f.includes('breakfast') ||
+    f.includes('q24h') ||
+    f.includes('every 24')
+  ) {
+    return '1-0-0';
+  }
+
+  return String(freq).trim();
+}
+
+/**
+ * Derives time-of-day administration slots when a prescription omits `time_of_day`.
+ */
+export function deriveTimeSlotsFromFrequency(freq?: string | null): string[] {
+  const numericTuple = parseNumericFrequencyTuple(freq);
+  if (numericTuple) {
+    if (numericTuple.length === 4) {
+      const labels = ['Morning', 'Afternoon', 'Evening', 'Night'];
+      const picked = labels.filter((_, i) => numericTuple[i] > 0);
+      return picked.length > 0 ? picked : ['Morning'];
+    }
+    const [m, a, n] =
+      numericTuple.length === 2
+        ? [numericTuple[0], 0, numericTuple[1]]
+        : [numericTuple[0], numericTuple[1], numericTuple[2]];
+    const picked: string[] = [];
+    if (m > 0) picked.push('Morning');
+    if (a > 0) picked.push('Afternoon');
+    if (n > 0) picked.push('Night');
+    return picked.length > 0 ? picked : ['Morning'];
+  }
+
+  const f = String(freq ?? '').toLowerCase().trim();
+  if (f.includes('four') || f.includes('4 times') || f.includes('q6h') || f.includes('qid')) {
+    return ['Morning', 'Afternoon', 'Evening', 'Night'];
+  }
+  if (f.includes('three') || f.includes('3 times') || f.includes('thrice') || f.includes('tds') || f.includes('tid') || f.includes('q8h')) {
+    return ['Morning', 'Afternoon', 'Night'];
+  }
+  if (f.includes('twice') || f.includes('2 times') || /\bbd\b/.test(f) || /\bbid\b/.test(f) || f.includes('q12h')) {
+    return ['Morning', 'Night'];
+  }
+  if (f.includes('night') || f.includes('bedtime') || /\bhs\b/.test(f)) {
+    return ['Night'];
+  }
+  if (f.includes('afternoon')) {
+    return ['Afternoon'];
+  }
+  if (f.includes('prn') || f.includes('need') || f.includes('sos')) {
+    return ['As Needed'];
+  }
+  return ['Morning'];
 }

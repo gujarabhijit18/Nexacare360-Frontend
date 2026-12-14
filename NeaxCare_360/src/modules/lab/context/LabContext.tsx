@@ -387,7 +387,8 @@ interface LabContextType {
     notes: string;
     doctorId?: number | null;
     appointmentId?: number | null;
-  }) => void;
+    skipRefresh?: boolean;
+  }) => Promise<void>;
 
   updateOrderStatus: (orderId: string, status: TestOrder['status']) => void;
   cancelOrder: (orderId: string) => void;
@@ -427,6 +428,8 @@ interface LabContextType {
     reportId: string;
     recipientName: string;
     email?: string;
+    subject?: string;
+    message?: string;
     mobileNumber?: string;
     method: 'Email' | 'SMS' | 'Patient Portal';
   }) => void;
@@ -736,6 +739,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     notes: string;
     doctorId?: number | null;
     appointmentId?: number | null;
+    skipRefresh?: boolean;
   }) => {
     const isDuplicate = testOrders.some(
       o =>
@@ -797,7 +801,9 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       const res = await createLabOrderApi(payload);
       if (res?.success && res?.data) {
-        await loadLabOperationalData({ showLoading: false }).catch(() => undefined);
+        if (!orderData.skipRefresh) {
+          await loadLabOperationalData({ showLoading: false }).catch(() => undefined);
+        }
         return;
       }
     } catch (err) {
@@ -1482,6 +1488,8 @@ startxref
     reportId: string;
     recipientName: string;
     email?: string;
+    subject?: string;
+    message?: string;
     mobileNumber?: string;
     method: 'Email' | 'SMS' | 'Patient Portal';
   }) => {
@@ -1493,6 +1501,8 @@ startxref
       reportId: shareData.reportId,
       recipientName: shareData.recipientName,
       email: shareData.email,
+      subject: shareData.subject,
+      message: shareData.message,
       mobileNumber: shareData.mobileNumber,
       sharedDate: todayStr,
       sharedBy: 'Lab Technician',
