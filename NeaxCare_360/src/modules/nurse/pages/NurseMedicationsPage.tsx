@@ -2731,10 +2731,10 @@ export function NurseMedicationsPage() {
             <Button
               type="button"
               onClick={handleOpenStandaloneLogModal}
-              title={nt.medications.btnLogDose}
-              className="bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs h-9 px-3.5 rounded-xl flex items-center gap-1.5 shadow-sm shadow-cyan-600/20 cursor-pointer transition hover:scale-[1.02] active:scale-[0.98] whitespace-nowrap"
+              title={nt.medications.btnLog}
+              className="bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs sm:text-sm min-h-10 h-auto py-2.5 px-4 sm:px-5 rounded-xl flex items-center gap-2 shadow-sm shadow-cyan-600/20 cursor-pointer transition hover:scale-[1.02] active:scale-[0.98] whitespace-nowrap"
             >
-              <ClipboardCheck size={14} />
+              <ClipboardCheck size={17} className="shrink-0" />
               <span>{nt.medications.btnLog}</span>
             </Button>
             <RefreshButton

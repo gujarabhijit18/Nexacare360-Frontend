@@ -47,6 +47,29 @@ test('deriveAppointmentStatus handles Completed, Checked In, Confirmed, Cancelle
   );
 });
 
+test('deriveAppointmentStatus distinguishes localTokenCompleted vs localAppointmentCompleted on Checked-Out', () => {
+  assert.equal(
+    deriveAppointmentStatus({
+      appointmentStatus: 'Checked-Out',
+      queueStatus: 'COMPLETED',
+      localCheckedOut: true,
+      localTokenCompleted: true,
+      localAppointmentCompleted: false,
+    }),
+    'Checked Out'
+  );
+  assert.equal(
+    deriveAppointmentStatus({
+      appointmentStatus: 'Checked-Out',
+      queueStatus: 'COMPLETED',
+      localCheckedOut: true,
+      localTokenCompleted: true,
+      localAppointmentCompleted: true,
+    }),
+    'Completed'
+  );
+});
+
 test('getAppointmentJourneySteps lights up steps for all Checked-Out / Checked-In / Completed / Confirmed variants', () => {
   for (const checkedOutVariant of ['Checked-Out', 'checked_out', 'Checked Out', 'CHECKED-OUT']) {
     const steps = getAppointmentJourneySteps(checkedOutVariant);

@@ -613,7 +613,13 @@ export function isConfirmedApiAppointment(item: any): boolean {
 }
 
 export function isCompletedApiAppointment(item: any): boolean {
-  return hasStatusToken(item, isCompletedStatusToken);
+  if (!item) return false;
+  const primary = primaryAppointmentStatus(item);
+  if (primary) {
+    if (isCancelledStatusToken(primary) || isCheckedOutStatusToken(primary)) return false;
+    return isCompletedStatusToken(primary);
+  }
+  return matchesPrimaryOrFallback(item, isCompletedStatusToken);
 }
 
 export function isCheckedOutApiAppointment(item: any): boolean {

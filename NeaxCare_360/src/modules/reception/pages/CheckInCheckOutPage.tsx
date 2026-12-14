@@ -326,8 +326,7 @@ export function CheckInCheckOutPage() {
       return (
         s === 'checked out' ||
         s === 'checked-out' ||
-        s === 'checked_out' ||
-        s === 'completed'
+        s === 'checked_out'
       );
     };
 
