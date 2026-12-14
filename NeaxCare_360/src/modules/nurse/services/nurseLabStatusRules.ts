@@ -445,3 +445,54 @@ export function matchesLabOrderFilters(
 
   return haystack.some((entry) => entry.includes(query));
 }
+
+/**
+ * Selects the best matching lab report record from GET /api/v1/lab/reports
+ * for a given order ID, report number, or report ID, preferring approved
+ * reports, reports with a generated file path, and the newest numeric ID.
+ */
+export function selectBestLabReportForOrder<T extends Record<string, any>>(
+  rawReports: T[],
+  target: {
+    testOrderId?: number;
+    reportNumber?: string | null;
+    reportId?: number | null;
+  }
+): T | undefined {
+  if (!Array.isArray(rawReports) || rawReports.length === 0) return undefined;
+
+  const targetReportId = Number(target.reportId || 0);
+  const targetOrderId = Number(target.testOrderId || 0);
+  const targetReportNum = String(target.reportNumber || '').trim().toLowerCase();
+
+  const matches = rawReports.filter((r) => {
+    if (!r || typeof r !== 'object') return false;
+    const rId = Number(r.id || r.report_id || 0);
+    if (targetReportId > 0 && rId === targetReportId) return true;
+    const rOrderId = Number(r.test_order_id || r.order_id || 0);
+    if (targetOrderId > 0 && rOrderId === targetOrderId) return true;
+    const rNum = String(r.report_number || '').trim().toLowerCase();
+    if (targetReportNum && rNum && rNum === targetReportNum) return true;
+    return false;
+  });
+
+  if (matches.length === 0) return undefined;
+  if (matches.length === 1) return matches[0];
+
+  const scoreReport = (r: Record<string, any>): number => {
+    const st = normalizeStatusToken(r.status);
+    let score = 0;
+    if (st === 'approved') score += 100;
+    else if (st === 'completed' || st === 'verified') score += 50;
+    if (r.report_path) score += 20;
+    return score;
+  };
+
+  return [...matches].sort((a, b) => {
+    const scoreDiff = scoreReport(b) - scoreReport(a);
+    if (scoreDiff !== 0) return scoreDiff;
+    const bId = Number(b.id || b.report_id || 0);
+    const aId = Number(a.id || a.report_id || 0);
+    return bId - aId;
+  })[0];
+}

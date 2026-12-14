@@ -7216,11 +7216,19 @@ export const createTransactionApi = async (payload) =>
 
 function extractFilenameFromDisposition(headers = {}) {
   const disposition = headers["content-disposition"] || headers["Content-Disposition"];
-  if (!disposition || disposition.indexOf("attachment") === -1) return null;
-  const filenameRegex = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/;
+  if (!disposition) return null;
+  const utf8Match = /filename\*\s*=\s*(?:UTF-8''|utf-8'')([^;\r\n]+)/i.exec(disposition);
+  if (utf8Match && utf8Match[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].replace(/['"]/g, "").trim());
+    } catch {
+      return utf8Match[1].replace(/['"]/g, "").trim();
+    }
+  }
+  const filenameRegex = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/i;
   const matches = filenameRegex.exec(disposition);
   if (matches != null && matches[1]) {
-    return matches[1].replace(/['"]/g, "");
+    return matches[1].replace(/['"]/g, "").trim();
   }
   return null;
 }

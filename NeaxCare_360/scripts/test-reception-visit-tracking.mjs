@@ -6,6 +6,7 @@ import {
   normalizeVisitTrackingDetail,
   computeVisitDuration,
   buildVisitTrackingSteps,
+  deriveVisitStatus,
 } from '../src/modules/reception/services/visitTrackingRules.ts';
 
 test('canViewVisitTracking returns true only after check-in or check-out/completed', () => {
@@ -124,4 +125,86 @@ test('buildVisitTrackingSteps produces accurate step states for Checked In and C
     checkOutTime: '2026-12-01T11:45:00+05:30',
   });
   assert.equal(completedSteps.every((s) => s.state === 'completed'), true);
+});
+
+test('deriveVisitStatus keeps Checked Out separate from Completed when queue_status is COMPLETED', () => {
+  assert.equal(
+    deriveVisitStatus({
+      apiStatus: 'Checked-Out',
+      notes: '',
+      doctorId: '12',
+      rawItem: {
+        appointment_status: 'Checked-Out',
+        queue_status: 'COMPLETED',
+        check_out_time: '2026-12-14T11:30:00+05:30',
+      },
+    }),
+    'Checked Out'
+  );
+
+  assert.equal(
+    deriveVisitStatus({
+      apiStatus: '',
+      notes: '',
+      doctorId: '12',
+      rawItem: {
+        check_out_time: '2026-12-14T11:30:00+05:30',
+        queue_status: 'COMPLETED',
+      },
+    }),
+    'Checked Out'
+  );
+
+  assert.equal(
+    deriveVisitStatus({
+      apiStatus: 'Completed',
+      notes: '',
+      doctorId: '12',
+      rawItem: {
+        appointment_status: 'Completed',
+        queue_status: 'COMPLETED',
+        check_out_time: '2026-12-14T11:30:00+05:30',
+      },
+    }),
+    'Completed'
+  );
+
+  assert.equal(
+    deriveVisitStatus({
+      apiStatus: 'Checked-Out',
+      notes: '',
+      doctorId: '12',
+      rawItem: {
+        appointment_status: 'Checked-Out',
+        queue_status: 'COMPLETED',
+        check_out_time: '2026-12-14T11:30:00+05:30',
+      },
+      localFlags: { completed: true },
+    }),
+    'Completed'
+  );
+});
+
+test('normalizeVisitTrackingDetail keeps Checked Out when backend returns Checked-Out and queue_status COMPLETED', () => {
+  const detail = normalizeVisitTrackingDetail(
+    {
+      appointmentId: '101',
+      patientId: '37',
+      patientName: 'Aniket Kamble',
+      doctorName: 'Dr. Avinash Bachuvar',
+      appointmentDate: '2026-12-14',
+      appointmentTime: '10:50:00',
+      visitStatus: 'Completed',
+    },
+    {
+      data: {
+        id: 101,
+        appointment_status: 'Checked-Out',
+        queue_status: 'COMPLETED',
+        check_in_time: '2026-12-14T10:42:00+05:30',
+        check_out_time: '2026-12-14T11:18:00+05:30',
+      },
+    }
+  );
+  assert.equal(detail.visitStatus, 'Checked Out');
 });
