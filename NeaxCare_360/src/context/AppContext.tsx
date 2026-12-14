@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { useContext, useState, useEffect, useCallback } from 'react';
+import { createHmrSafeContext } from '@/lib/createHmrSafeContext';
 import { User, demoUsers } from '../data/users';
 import { ROLE_CREDENTIALS, ROLE_LABELS, type UserRole } from '../data/roles';
 import { Patient, demoPatients } from '../data/patients';
@@ -170,7 +171,7 @@ interface AppContextType {
   refreshPatients: () => Promise<void>;
 }
 
-const AppContext = createContext<AppContextType | undefined>(undefined);
+const AppContext = createHmrSafeContext<AppContextType | undefined>('AppContext', undefined);
 
 const SESSION_KEY = 'nexacare_session';
 const THEME_KEY = 'nexacare_theme';
@@ -336,7 +337,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const refreshPatients = useCallback(async () => {
     if (!hasApiAccessToken()) return;
     const path = window.location.pathname;
-    if (path.startsWith('/patients') || path.startsWith('/patient/login')) {
+    if (path.startsWith('/patients') || path === '/patient' || path.startsWith('/patient/')) {
       return;
     }
     const mapApiPatientsToContext = (uniqueItems: any[]) =>
