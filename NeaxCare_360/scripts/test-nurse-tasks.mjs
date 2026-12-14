@@ -10,6 +10,9 @@ import {
   extractPatientDisplayName,
   extractPatientRoom,
   enrichTaskWithPatientLookup,
+  buildNurseDailyTasksQueryParams,
+  extractNurseTaskCounts,
+  cleanTaskDescription,
 } from '../src/modules/nurse/services/nurseTaskRules.ts';
 
 test('isTaskDueDateOver accurately detects past-due tasks vs today/future tasks', () => {
@@ -116,4 +119,88 @@ test('enrichTaskWithPatientLookup reactively replaces placeholder patientName an
   );
   assert.equal(unchanged.patientName, 'Existing Custom Name');
   assert.equal(unchanged.room, 'Room 9');
+});
+
+test('buildNurseDailyTasksQueryParams builds clean Swagger GET /nurses/{nurse_id}/tasks parameters', () => {
+  assert.deepEqual(
+    buildNurseDailyTasksQueryParams({
+      date: '2026-12-14',
+      page: 1,
+      size: 20,
+      patient_id: 86,
+      status: 'Pending',
+      priority: 'High',
+      search: '  vitals  ',
+    }),
+    {
+      page: 1,
+      size: 20,
+      date: '2026-12-14',
+      patient_id: 86,
+      status: 'Pending',
+      priority: 'high',
+      search: 'vitals',
+    }
+  );
+
+  assert.deepEqual(
+    buildNurseDailyTasksQueryParams({
+      date: '',
+      patient_id: 'All',
+      status: 'All',
+      priority: 'All',
+      search: '   ',
+    }),
+    { page: 1, size: 20 }
+  );
+});
+
+test('extractNurseTaskCounts prioritizes NurseTaskListWithCountsResponse and falls back safely', () => {
+  assert.deepEqual(
+    extractNurseTaskCounts(
+      {
+        total_tasks: 5,
+        pending_tasks: 2,
+        completed_tasks: 2,
+        delayed_tasks: 1,
+      },
+      []
+    ),
+    { total: 5, pending: 2, completed: 2, delayed: 1 }
+  );
+
+  // When summary counts are zeroed despite returned items, fall back to item counts
+  assert.deepEqual(
+    extractNurseTaskCounts(
+      {
+        total_tasks: 0,
+        pending_tasks: 0,
+        completed_tasks: 0,
+        delayed_tasks: 0,
+      },
+      [{ status: 'Pending' }, { status: 'Completed' }]
+    ),
+    { total: 2, pending: 1, completed: 1, delayed: 0 }
+  );
+
+  // When summary fields are absent, compute from fallback list
+  assert.deepEqual(
+    extractNurseTaskCounts(null, [
+      { status: 'Pending' },
+      { status: 'Delayed' },
+      { status: 'Pending' },
+    ]),
+    { total: 3, pending: 2, completed: 0, delayed: 1 }
+  );
+});
+
+test('cleanTaskDescription strips placeholder strings and preserves clinical notes', () => {
+  assert.equal(cleanTaskDescription('string'), '');
+  assert.equal(cleanTaskDescription('  String  '), '');
+  assert.equal(cleanTaskDescription('null'), '');
+  assert.equal(cleanTaskDescription('undefined'), '');
+  assert.equal(cleanTaskDescription('N/A'), '');
+  assert.equal(cleanTaskDescription(''), '');
+  assert.equal(cleanTaskDescription(null), '');
+  assert.equal(cleanTaskDescription('Check BP before rounds'), 'Check BP before rounds');
 });
