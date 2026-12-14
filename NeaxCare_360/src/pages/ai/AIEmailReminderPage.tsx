@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Mail,
   Send,
@@ -15,6 +15,7 @@ import {
   FileText,
   Plus,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
@@ -22,7 +23,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
 import { ViewActionButton } from '@/components/ui/view-action-button';
-import { listPatientsApi, listAppointmentsApi, getUpcomingAppointmentsApi } from '@/api/api';
+import { listPatientsApi, listAppointmentsApi, getUpcomingAppointmentsApi, getPatientByIdApi, extractPatientRecord } from '@/api/api';
 import {
   sendTemplateEmailApi,
   sendMediaEmailApi,
@@ -173,9 +174,140 @@ function isValidEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
 
+function unwrapListItems(res: any): any[] {
+  const raw = res?.data ?? res;
+  if (Array.isArray(raw?.items)) return raw.items;
+  if (Array.isArray(raw)) return raw;
+  if (Array.isArray(raw?.data?.items)) return raw.data.items;
+  if (Array.isArray(raw?.data)) return raw.data;
+  return [];
+}
+
+function firstNonEmptyEmail(...values: unknown[]): string {
+  for (const value of values) {
+    if (typeof value !== 'string') continue;
+    const trimmed = value.trim();
+    if (trimmed && trimmed.includes('@')) return trimmed;
+  }
+  return '';
+}
+
+function extractPatientEmail(...sources: any[]): string {
+  for (const src of sources) {
+    if (!src || typeof src !== 'object') continue;
+    const found = firstNonEmptyEmail(
+      src.email,
+      src.Email,
+      src.email_address,
+      src.patient_email,
+      src.contact_email,
+      src.user_email,
+      src.mail,
+      src.user?.email,
+      src.contact?.email,
+      src.patient?.email,
+      src.patient?.email_address,
+      src.patient?.patient_email,
+      src.patient?.user?.email
+    );
+    if (found) return found;
+  }
+  return '';
+}
+
 function patientName(patient?: any) {
   if (!patient) return 'Patient';
-  return `${patient.first_name || ''} ${patient.last_name || ''}`.trim() || 'Patient';
+  return (
+    `${patient.first_name || ''} ${patient.last_name || ''}`.trim() ||
+    patient.full_name ||
+    patient.name ||
+    patient.patient_name ||
+    'Patient'
+  );
+}
+
+function appointmentPatientId(appt?: any): string {
+  return String(
+    appt?.patient_id ??
+      appt?.patientId ??
+      appt?.patient?.id ??
+      appt?.patient?.patient_id ??
+      ''
+  ).trim();
+}
+
+function appointmentPatientName(appt?: any): string {
+  return (
+    appt?.patient_name ||
+    appt?.patient?.full_name ||
+    appt?.patient?.name ||
+    `${appt?.patient?.first_name || ''} ${appt?.patient?.last_name || ''}`.trim() ||
+    ''
+  );
+}
+
+function normalizePersonName(value?: string) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function patientLookupKeys(patient?: any): string[] {
+  if (!patient || typeof patient !== 'object') return [];
+  return [
+    patient.id,
+    patient.patient_id,
+    patient.patient_code,
+    patient.uuid,
+    patient.user_id,
+  ]
+    .map((key) => String(key ?? '').trim())
+    .filter(Boolean);
+}
+
+function buildPatientIndex(patients: any[]) {
+  const byId = new Map<string, any>();
+  const byName = new Map<string, any[]>();
+
+  for (const patient of patients) {
+    for (const key of patientLookupKeys(patient)) {
+      const existing = byId.get(key);
+      if (!existing || (!extractPatientEmail(existing) && extractPatientEmail(patient))) {
+        byId.set(key, patient);
+      }
+    }
+    const nameKey = normalizePersonName(patientName(patient));
+    if (!nameKey || nameKey === 'patient') continue;
+    const list = byName.get(nameKey) || [];
+    list.push(patient);
+    byName.set(nameKey, list);
+  }
+
+  return { byId, byName };
+}
+
+function findPatientForAppointment(appt: any, index: ReturnType<typeof buildPatientIndex>) {
+  const directKeys = [
+    appointmentPatientId(appt),
+    appt?.patient?.patient_code,
+    appt?.patient_code,
+  ]
+    .map((key) => String(key ?? '').trim())
+    .filter(Boolean);
+
+  for (const key of directKeys) {
+    const match = index.byId.get(key);
+    if (match) return match;
+  }
+
+  const nameKey = normalizePersonName(appointmentPatientName(appt));
+  const named = nameKey ? index.byName.get(nameKey) : undefined;
+  if (named?.length === 1) return named[0];
+  if (named && named.length > 1) {
+    return named.find((p) => extractPatientEmail(p)) || named[0];
+  }
+  return undefined;
 }
 
 function appointmentDoctor(appt?: any) {
@@ -188,6 +320,37 @@ function appointmentDate(appt?: any) {
 
 function appointmentTime(appt?: any) {
   return appt?.appointment_time || appt?.time || 'the scheduled time';
+}
+
+function templateVariableInputType(key: string): 'text' | 'date' | 'time' {
+  const k = key.trim().toLowerCase();
+  if (k === 'date' || k.endsWith('_date')) return 'date';
+  if (k === 'time' || k.endsWith('_time')) return 'time';
+  return 'text';
+}
+
+function formatTemplateDateValue(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!match) return value;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function formatTemplateTimeValue(value: string) {
+  const match = /^(\d{1,2}):(\d{2})/.exec(value.trim());
+  if (!match) return value;
+  const date = new Date();
+  date.setHours(Number(match[1]), Number(match[2]), 0, 0);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+}
+
+function formatTemplateVariableValue(key: string, value: string) {
+  const type = templateVariableInputType(key);
+  if (type === 'date') return formatTemplateDateValue(value);
+  if (type === 'time') return formatTemplateTimeValue(value);
+  return value;
 }
 
 function stripHtml(html?: string | null) {
@@ -265,6 +428,22 @@ function mapMediaType(uiType: string): 'PDF' | 'IMAGE' | 'ATTACHMENT' {
   return 'PDF';
 }
 
+const MAX_MEDIA_FILE_BYTES = 10 * 1024 * 1024;
+
+function mediaFileAccept(mediaType: string) {
+  if (mediaType === 'Image') return 'image/*';
+  if (mediaType === 'Document') return '.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv';
+  return 'application/pdf,.pdf';
+}
+
+function inferMediaTypeFromFile(file: File): 'PDF' | 'Image' | 'Document' {
+  const name = file.name.toLowerCase();
+  const type = file.type.toLowerCase();
+  if (type.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp)$/.test(name)) return 'Image';
+  if (type === 'application/pdf' || name.endsWith('.pdf')) return 'PDF';
+  return 'Document';
+}
+
 function mapApiMessage(msg: EmailMessage): EmailReminder {
   return {
     id: msg.id,
@@ -298,6 +477,7 @@ export function AIEmailReminderPage() {
   const [loadingPatients, setLoadingPatients] = useState(false);
   const [upcomingAppointments, setUpcomingAppointments] = useState<any[]>([]);
   const [loadingUpcomingAppointments, setLoadingUpcomingAppointments] = useState(false);
+  const emailLookupAttempted = useRef<Set<string>>(new Set());
   const [emails, setEmails] = useState<EmailReminder[]>([]);
   const [loadingEmails, setLoadingEmails] = useState(false);
   const [emailCounts, setEmailCounts] = useState<EmailMessageCounts | null>(null);
@@ -330,9 +510,10 @@ export function AIEmailReminderPage() {
   const [mediaPatientIds, setMediaPatientIds] = useState<string[]>([]);
   const [mediaEmail, setMediaEmail] = useState('');
   const [mediaType, setMediaType] = useState('PDF');
-  const [mediaUrl, setMediaUrl] = useState('');
+  const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [mediaCaption, setMediaCaption] = useState('');
   const [submittingMedia, setSubmittingMedia] = useState(false);
+  const mediaFileInputRef = useRef<HTMLInputElement>(null);
 
   // Form State: 3. Send Reminder
   const [remPatientIds, setRemPatientIds] = useState<string[]>([]);
@@ -372,66 +553,61 @@ export function AIEmailReminderPage() {
   const templates = EMAIL_TEMPLATES[templateLang];
   const tplLangTemplates = EMAIL_TEMPLATES[tplLanguage];
 
+  const patientIndex = useMemo(() => buildPatientIndex(patients), [patients]);
+
   const patientSelectOptions = useMemo(
     () =>
       patients.map((p) => ({
         value: String(p.id),
         label: patientName(p),
-        details: p.email || 'No email',
+        details: extractPatientEmail(p) || 'No email',
       })),
     [patients]
   );
 
   const reminderPatientSelectOptions = useMemo(() => {
-    const patientsById = new Map(patients.map((p) => [String(p.id), p]));
     const options: Array<{ value: string; label: string; details: string }> = [];
     const seen = new Set<string>();
 
     for (const appt of upcomingAppointments) {
-      const pid = String(appt?.patient_id ?? appt?.patient?.id ?? '').trim();
+      const pid = appointmentPatientId(appt);
       if (!pid || seen.has(pid)) continue;
       seen.add(pid);
 
-      const patient = patientsById.get(pid);
-      if (patient) {
-        options.push({
-          value: pid,
-          label: patientName(patient),
-          details: patient.email || 'No email',
-        });
-        continue;
-      }
-
-      const fallbackName =
-        appt?.patient_name ||
-        appt?.patient?.full_name ||
-        appt?.patient?.name ||
-        `${appt?.patient?.first_name || ''} ${appt?.patient?.last_name || ''}`.trim() ||
-        `Patient ${pid}`;
+      const patient = findPatientForAppointment(appt, patientIndex);
+      const email = extractPatientEmail(patient, appt, appt?.patient);
       options.push({
         value: pid,
-        label: fallbackName,
-        details: appt?.patient?.email || appt?.email || 'No email',
+        label: patient ? patientName(patient) : appointmentPatientName(appt) || `Patient ${pid}`,
+        details: email || 'No email',
       });
     }
 
     return options;
-  }, [patients, upcomingAppointments]);
+  }, [patientIndex, upcomingAppointments]);
 
   const emailsForPatientIds = useCallback(
     (ids: string[]) =>
       ids
-        .map((id) => patients.find((p) => String(p.id) === id)?.email)
+        .map((id) => {
+          const fromList = patients.find((p) => patientLookupKeys(p).includes(id));
+          if (fromList) {
+            const email = extractPatientEmail(fromList);
+            if (email) return email;
+          }
+          const appt = upcomingAppointments.find((a) => appointmentPatientId(a) === id);
+          return extractPatientEmail(fromList, appt, appt?.patient);
+        })
         .filter((email): email is string => Boolean(email && String(email).trim()))
         .join(', '),
-    [patients]
+    [patients, upcomingAppointments]
   );
 
   const fetchPatients = useCallback(async () => {
     setLoadingPatients(true);
     try {
-      const res = await listPatientsApi({ page: 1, size: 200 });
-      setPatients(res?.data?.items || []);
+      const res = await listPatientsApi({ page: 1, size: 1000 });
+      setPatients(unwrapListItems(res));
     } catch (err) {
       console.error('Failed to fetch patients', err);
     } finally {
@@ -511,6 +687,77 @@ export function AIEmailReminderPage() {
   }, [fetchUpcomingAppointments]);
 
   useEffect(() => {
+    let cancelled = false;
+
+    const enrichMissingPatientEmails = async () => {
+      if (!upcomingAppointments.length) return;
+
+      const missingIds = Array.from(
+        new Set(
+          upcomingAppointments
+            .map((appt) => appointmentPatientId(appt))
+            .filter((id) => {
+              if (!id || emailLookupAttempted.current.has(id)) return false;
+              const appt = upcomingAppointments.find((a) => appointmentPatientId(a) === id);
+              const patient = appt ? findPatientForAppointment(appt, patientIndex) : undefined;
+              return !extractPatientEmail(patient, appt, appt?.patient);
+            })
+        )
+      ).slice(0, 80);
+
+      if (missingIds.length === 0) return;
+      missingIds.forEach((id) => emailLookupAttempted.current.add(id));
+
+      const results = await Promise.allSettled(missingIds.map((id) => getPatientByIdApi(id)));
+      if (cancelled) return;
+
+      const extras = results
+        .map((result) => (result.status === 'fulfilled' ? extractPatientRecord(result.value) : null))
+        .filter((patient): patient is NonNullable<typeof patient> => Boolean(patient));
+
+      if (extras.length === 0) return;
+
+      setPatients((prev) => {
+        const next = [...prev];
+        for (const extra of extras) {
+          const extraKeys = new Set(patientLookupKeys(extra));
+          const idx = next.findIndex((p) => patientLookupKeys(p).some((key) => extraKeys.has(key)));
+          if (idx >= 0) {
+            next[idx] = { ...next[idx], ...extra };
+          } else {
+            next.push(extra);
+          }
+        }
+        return next;
+      });
+    };
+
+    void enrichMissingPatientEmails();
+    return () => {
+      cancelled = true;
+    };
+  }, [upcomingAppointments, patientIndex]);
+
+  useEffect(() => {
+    const fillIfEmpty = (ids: string[], current: string, setter: (value: string) => void) => {
+      if (ids.length === 0 || current.trim()) return;
+      const next = emailsForPatientIds(ids);
+      if (next) setter(next);
+    };
+    fillIfEmpty(tplPatientIds, tplEmail, setTplEmail);
+    fillIfEmpty(mediaPatientIds, mediaEmail, setMediaEmail);
+    fillIfEmpty(remPatientIds, remEmail, setRemEmail);
+  }, [
+    emailsForPatientIds,
+    tplPatientIds,
+    tplEmail,
+    mediaPatientIds,
+    mediaEmail,
+    remPatientIds,
+    remEmail,
+  ]);
+
+  useEffect(() => {
     fetchEmails();
   }, [fetchEmails]);
 
@@ -562,7 +809,7 @@ export function AIEmailReminderPage() {
     try {
       const varsObj: Record<string, string> = { clinic: fromName };
       tplVariables.forEach((item) => {
-        if (item.key.trim()) varsObj[item.key.trim()] = item.value;
+        if (item.key.trim()) varsObj[item.key.trim()] = formatTemplateVariableValue(item.key, item.value);
       });
       const res = await sendTemplateEmailApi({
         patient_ids: tplPatientIds.map(Number),
@@ -593,10 +840,25 @@ export function AIEmailReminderPage() {
     setMediaEmail(emailsForPatientIds(ids));
   };
 
+  const handleMediaFileChange = (file: File | null) => {
+    if (!file) {
+      setMediaFile(null);
+      if (mediaFileInputRef.current) mediaFileInputRef.current.value = '';
+      return;
+    }
+    if (file.size > MAX_MEDIA_FILE_BYTES) {
+      toast.error('File must be under 10MB.');
+      if (mediaFileInputRef.current) mediaFileInputRef.current.value = '';
+      return;
+    }
+    setMediaFile(file);
+    setMediaType(inferMediaTypeFromFile(file));
+  };
+
   const handleSendMedia = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (mediaPatientIds.length === 0 || !mediaUrl.trim()) {
-      toast.error('Select at least one patient and enter a media URL.');
+    if (mediaPatientIds.length === 0 || !mediaFile) {
+      toast.error('Select at least one patient and a media file.');
       return;
     }
     const mediaEmails = mediaEmail.split(',').map((e) => e.trim()).filter(Boolean);
@@ -609,7 +871,7 @@ export function AIEmailReminderPage() {
       const caption = mediaCaption.trim() || `Please find the attached ${mediaType.toLowerCase()}.`;
       const res = await sendMediaEmailApi({
         patient_ids: mediaPatientIds.map(Number),
-        media_url: mediaUrl.trim(),
+        file: mediaFile,
         message_type: mapMediaType(mediaType),
         caption,
       });
@@ -617,7 +879,8 @@ export function AIEmailReminderPage() {
         toast.success(res?.message || `Media email sent to ${mediaPatientIds.length} patient(s)!`);
         setMediaPatientIds([]);
         setMediaEmail('');
-        setMediaUrl('');
+        setMediaFile(null);
+        if (mediaFileInputRef.current) mediaFileInputRef.current.value = '';
         setMediaCaption('');
         fetchEmails();
       }
@@ -876,7 +1139,7 @@ export function AIEmailReminderPage() {
                 </h3>
                 <form onSubmit={handleSendTemplate} className="flex flex-col flex-1 gap-3 text-xs min-w-0">
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Patients *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Patients <span className="text-rose-600">*</span></label>
                     <SearchableMultiSelect
                       options={patientSelectOptions}
                       values={tplPatientIds}
@@ -888,7 +1151,7 @@ export function AIEmailReminderPage() {
                     />
                   </div>
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Email Address *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Email Address <span className="text-rose-600">*</span></label>
                     <input
                       type="text"
                       className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
@@ -900,7 +1163,7 @@ export function AIEmailReminderPage() {
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
-                      <label className="font-semibold text-neutral-600 block mb-1">Template *</label>
+                      <label className="font-semibold text-neutral-600 block mb-1">Template <span className="text-rose-600">*</span></label>
                       <select
                         className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
                         value={tplName}
@@ -936,7 +1199,9 @@ export function AIEmailReminderPage() {
                       </button>
                     </div>
                     <div className="space-y-2">
-                      {tplVariables.map((v, idx) => (
+                      {tplVariables.map((v, idx) => {
+                        const valueType = templateVariableInputType(v.key);
+                        return (
                         <div key={idx} className="flex gap-2 items-center min-w-0">
                           <input
                             type="text"
@@ -946,9 +1211,15 @@ export function AIEmailReminderPage() {
                             onChange={(e) => updateVariable(idx, 'key', e.target.value)}
                           />
                           <input
-                            type="text"
+                            type={valueType}
                             className="flex-1 min-w-0 rounded-lg bg-neutral-50 border border-neutral-200 px-2 py-1.5 focus:ring-1 focus:ring-indigo-500"
-                            placeholder="Value"
+                            placeholder={
+                              valueType === 'date'
+                                ? 'DD MMM YYYY'
+                                : valueType === 'time'
+                                  ? 'HH:MM AM/PM'
+                                  : 'Value'
+                            }
                             value={v.value}
                             onChange={(e) => updateVariable(idx, 'value', e.target.value)}
                           />
@@ -961,7 +1232,8 @@ export function AIEmailReminderPage() {
                             <Trash2 size={12} />
                           </button>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                   <div className="flex justify-end mt-auto pt-4 border-t border-neutral-100">
@@ -989,7 +1261,7 @@ export function AIEmailReminderPage() {
                 </h3>
                 <form onSubmit={handleSendMedia} className="flex flex-col flex-1 gap-3 text-xs min-w-0">
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Patients *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Patients <span className="text-rose-600">*</span></label>
                     <SearchableMultiSelect
                       options={patientSelectOptions}
                       values={mediaPatientIds}
@@ -1001,7 +1273,7 @@ export function AIEmailReminderPage() {
                     />
                   </div>
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Email Address *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Email Address <span className="text-rose-600">*</span></label>
                     <input
                       type="text"
                       className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
@@ -1012,7 +1284,7 @@ export function AIEmailReminderPage() {
                     />
                   </div>
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Media Type *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Media Type <span className="text-rose-600">*</span></label>
                     <select
                       className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
                       value={mediaType}
@@ -1025,15 +1297,35 @@ export function AIEmailReminderPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Media URL *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Media File <span className="text-rose-600">*</span></label>
                     <input
-                      type="url"
-                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
-                      placeholder="https://example.com/reports/prescription.pdf"
-                      value={mediaUrl}
-                      onChange={(e) => setMediaUrl(e.target.value)}
-                      required
+                      ref={mediaFileInputRef}
+                      type="file"
+                      accept={mediaFileAccept(mediaType)}
+                      className="sr-only"
+                      onChange={(e) => handleMediaFileChange(e.target.files?.[0] || null)}
                     />
+                    <button
+                      type="button"
+                      onClick={() => mediaFileInputRef.current?.click()}
+                      className="w-full rounded-xl bg-neutral-50 border border-dashed border-neutral-300 px-3 py-2.5 text-left hover:border-indigo-400 hover:bg-indigo-50/40 focus:ring-1 focus:ring-indigo-500 focus:outline-none cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Upload size={14} className="text-indigo-600 shrink-0" />
+                        <span className="truncate text-neutral-700">
+                          {mediaFile ? mediaFile.name : 'Choose PDF, image, or document...'}
+                        </span>
+                      </span>
+                    </button>
+                    {mediaFile && (
+                      <button
+                        type="button"
+                        onClick={() => handleMediaFileChange(null)}
+                        className="mt-1 text-[10px] font-semibold text-rose-500 hover:text-rose-600 cursor-pointer"
+                      >
+                        Remove file
+                      </button>
+                    )}
                   </div>
                   <div>
                     <label className="font-semibold text-neutral-600 block mb-1">Caption</label>
@@ -1072,7 +1364,7 @@ export function AIEmailReminderPage() {
                 </h3>
                 <form onSubmit={handleSendReminder} className="flex flex-col flex-1 gap-3 text-xs min-w-0">
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Patients *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Patients <span className="text-rose-600">*</span></label>
                     <SearchableMultiSelect
                       options={reminderPatientSelectOptions}
                       values={remPatientIds}
@@ -1086,7 +1378,7 @@ export function AIEmailReminderPage() {
                   {remPatientIds.length <= 1 && (
                     <div>
                       <label className="font-semibold text-neutral-600 block mb-1">
-                        Patient Appointment * {loadingPatientAppts && <Loader2 className="animate-spin inline ml-1" size={10} />}
+                        Patient Appointment <span className="text-rose-600">*</span> {loadingPatientAppts && <Loader2 className="animate-spin inline ml-1" size={10} />}
                       </label>
                       <select
                         className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-neutral-800 disabled:opacity-50 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
@@ -1105,7 +1397,7 @@ export function AIEmailReminderPage() {
                     </div>
                   )}
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Email Address *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Email Address <span className="text-rose-600">*</span></label>
                     <input
                       type="text"
                       className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
@@ -1140,7 +1432,7 @@ export function AIEmailReminderPage() {
                 </h3>
                 <div className="flex flex-col flex-1 gap-3 text-xs min-w-0">
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Campaign Name *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Campaign Name <span className="text-rose-600">*</span></label>
                     <input
                       type="text"
                       className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
@@ -1179,7 +1471,7 @@ export function AIEmailReminderPage() {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="font-bold text-neutral-600 block">Recipient Emails *</label>
+                    <label className="font-bold text-neutral-600 block">Recipient Emails <span className="text-rose-600">*</span></label>
                     <div className="flex gap-2">
                       <input
                         type="email"

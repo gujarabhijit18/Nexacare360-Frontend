@@ -99,10 +99,22 @@ export interface SendTemplateEmailPayload {
 
 export interface SendMediaEmailPayload {
   patient_ids: number[];
-  media_url: string;
+  file: File;
   message_type?: EmailMediaType;
   caption?: string | null;
 }
+
+const postMultipart = (url: string, formData: FormData) =>
+  api.post(url, formData, {
+    transformRequest: [
+      (data, headers) => {
+        if (data instanceof FormData) {
+          delete (headers as Record<string, unknown>)["Content-Type"];
+        }
+        return data;
+      },
+    ],
+  });
 
 export interface SendEmailReminderPayload {
   patient_ids: number[];
@@ -151,7 +163,14 @@ export const sendTemplateEmailApi = (
 export const sendMediaEmailApi = (
   payload: SendMediaEmailPayload
 ): Promise<{ success: boolean; message?: string; data?: EmailBatchResponse }> =>
-  handleRequest(() => api.post("/email/send-media", payload));
+  handleRequest(() => {
+    const formData = new FormData();
+    payload.patient_ids.forEach((id) => formData.append("patient_ids", String(id)));
+    formData.append("file", payload.file);
+    if (payload.message_type) formData.append("message_type", payload.message_type);
+    if (payload.caption) formData.append("caption", payload.caption);
+    return postMultipart("/email/send-media", formData);
+  });
 
 export const sendEmailReminderApi = (
   payload: SendEmailReminderPayload

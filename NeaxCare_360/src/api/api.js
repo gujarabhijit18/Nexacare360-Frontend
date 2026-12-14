@@ -6,6 +6,7 @@ import {
   isNetworkFailureError,
 } from "../utils/networkConnectivity";
 import { getVerifiedOfflineProfileForRestore, markOfflineVerifiedMode, setStoredAuthSource } from "../offline";
+import { resolveTenantHospitalId } from "../utils/tenantHospitalId";
 
 initNetworkConnectivity();
 
@@ -1234,13 +1235,69 @@ export const extractPatientRecord = (res) => {
     value &&
     typeof value === "object" &&
     !Array.isArray(value) &&
-    (value.id != null || value.patient_code || value.first_name);
+    (value.id != null ||
+      value.patient_id != null ||
+      value.patient_code ||
+      value.barcode_number ||
+      value.first_name ||
+      value.patient_name);
 
   if (looksLikePatient(res) && res.success === undefined) return res;
   if (looksLikePatient(res.data)) return res.data;
   if (looksLikePatient(res.data?.data)) return res.data.data;
   if (looksLikePatient(res)) return res;
   return null;
+};
+
+const splitPatientDisplayName = (name) => {
+  const parts = String(name || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return { first_name: "", last_name: "" };
+  if (parts.length === 1) return { first_name: parts[0], last_name: "" };
+  return { first_name: parts[0], last_name: parts.slice(1).join(" ") };
+};
+
+export const mapBarcodeScanPatient = (raw) => {
+  const source = extractPatientRecord(raw) || (raw && typeof raw === "object" ? raw : null);
+  if (!source) return null;
+  const patientId = source.patient_id ?? source.id;
+  const displayName = String(source.patient_name || source.full_name || source.name || "").trim();
+  const names = {
+    first_name: source.first_name || splitPatientDisplayName(displayName).first_name,
+    last_name: source.last_name || splitPatientDisplayName(displayName).last_name,
+  };
+  const fullName = displayName || `${names.first_name} ${names.last_name}`.trim();
+  return {
+    ...source,
+    id: patientId,
+    patient_id: patientId,
+    patient_code: source.patient_code,
+    barcode_number: source.barcode_number,
+    first_name: names.first_name,
+    last_name: names.last_name,
+    name: fullName,
+    full_name: fullName,
+    gender: source.gender,
+    phone: source.phone || source.mobile_number || "",
+    mobile_number: source.mobile_number || source.phone,
+    blood_group: source.blood_group ?? null,
+    age: source.age,
+    status: source.status || source.patient_status || "active",
+    patient_status: source.patient_status || source.status,
+    created_at: source.created_at || source.registration_date,
+    hospital_id: source.hospital_id,
+    hospital_name: source.hospital_name,
+  };
+};
+
+const hospitalIdRequestConfig = (hospitalId) => {
+  const resolved = hospitalId ?? resolveTenantHospitalId();
+  if (resolved == null || Number.isNaN(Number(resolved)) || Number(resolved) <= 0) {
+    return {};
+  }
+  return { headers: { "X-Hospital-Id": String(resolved) } };
 };
 
 const wrapPatientResponse = (res) => {
@@ -1255,6 +1312,24 @@ const wrapPatientResponse = (res) => {
 
 export const getPatientByIdApi = async (id) =>
   wrapPatientResponse(await handlePatientRequest(() => api.get(`/patients/${id}`)));
+
+export const getPatientByBarcodeApi = async (barcodeNumber, hospitalId) => {
+  const barcode = String(barcodeNumber || "").trim();
+  if (!barcode) {
+    throw { message: "Barcode number is required", status: 400 };
+  }
+  const encoded = encodeURIComponent(barcode);
+  const res = await handlePatientRequest(() =>
+    api.get(`/patients/barcode/${encoded}`, hospitalIdRequestConfig(hospitalId))
+  );
+  const patient = mapBarcodeScanPatient(res);
+  if (!patient) return res;
+  return {
+    success: res?.success !== false,
+    message: res?.message || "Patient barcode scanned successfully",
+    data: patient,
+  };
+};
 
 export const createPatientApi = async (payload) => {
   clearApiCache("/patients");

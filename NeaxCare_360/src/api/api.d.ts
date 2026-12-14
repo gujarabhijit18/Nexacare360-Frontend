@@ -146,6 +146,12 @@ export interface Patient {
   is_deleted?: boolean;
   name?: string;
   full_name?: string;
+  barcode_number?: string;
+  patient_id?: number;
+  mobile_number?: string;
+  age?: number | null;
+  hospital_id?: number | null;
+  hospital_name?: string;
 }
 
 export interface PaginatedPatients {
@@ -425,8 +431,15 @@ export declare const filterPatientsApi: (params?: {
 
 export declare const extractPatientRecord: (res: unknown) => Patient | null;
 
+export declare const mapBarcodeScanPatient: (res: unknown) => Patient | null;
+
 export declare const getPatientByIdApi: (
   id: number | string
+) => Promise<ApiResponse<Patient>>;
+
+export declare const getPatientByBarcodeApi: (
+  barcodeNumber: string,
+  hospitalId?: number | string | null
 ) => Promise<ApiResponse<Patient>>;
 
 export declare const createPatientApi: (
@@ -2459,6 +2472,8 @@ export interface LabDashboardData {
   total_reports?: number;
   reports_pending_approval: number;
   approved_reports: number;
+  technician_verified_reports?: number;
+  doctor_approved_reports?: number;
   critical_reports: number;
   reports_delivered: number;
   recent_test_orders: LabDashboardRecentOrder[];
