@@ -103,6 +103,7 @@ import {
   EmptyDataState
 } from '@/shared/performance';
 import { PatientBarcodeCard } from '@/components/patients/PatientBarcodeCard';
+import { PatientDetailsView } from '@/components/patients/PatientDetailsView';
 import { PatientBarcodeCardDialog } from '@/components/patients/PatientBarcodeCardDialog';
 import { PatientBarcodeScanDialog } from '@/components/patients/PatientBarcodeScanDialog';
 import {
@@ -632,6 +633,7 @@ function normalizeHistoryItem(raw: any): PatientHistoryItem {
     (doctorObj && (`${doctorObj.first_name || ''} ${doctorObj.last_name || ''}`.trim() || doctorObj.name || doctorObj.full_name)) ||
     '';
   return {
+    ...raw,
     id: raw.id,
     visit_date:
       raw.visit_date ??
@@ -3244,6 +3246,8 @@ export function PatientsPage() {
     setHistory([]);
     setDocuments([]);
     setFamilyMembers([]);
+    setShowAppointmentsView(false);
+    setPatientAppointments([]);
     setFamilyFormErrors({});
     setFamilyName('');
     setFamilyPhone('');
@@ -3568,6 +3572,8 @@ export function PatientsPage() {
 
   return (
     <ResponsiveLayout className="w-full min-w-0 space-y-4 sm:space-y-5 lg:space-y-6 text-neutral-800 px-3 sm:px-4 lg:px-6" fullWidth padding="none" noOverflow>
+      {selectedPatientId == null ? (
+        <>
       <div className="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:flex-wrap sm:justify-between sm:items-start md:items-center border-b border-white/15 pb-3 sm:pb-4 min-w-0">
         <div className="min-w-0 flex-1 [&>div]:!mb-0">
           <PageTitleBlock
@@ -4096,41 +4102,6 @@ export function PatientsPage() {
         </DialogContent>
       </Dialog>
 
-      <PatientBarcodeCardDialog
-        open={barcodeCardPatient !== null}
-        patient={barcodeCardPatient}
-        hospitalName={currentUser?.hospitalName || DEFAULT_HOSPITAL_NAME}
-        title={barcodeCardFromCreate ? t('patientsPage.barcode.createdTitle') : t('patientsPage.barcode.cardTitle')}
-        description={barcodeCardFromCreate ? t('patientsPage.barcode.createdDescription') : undefined}
-        onOpenChange={(open) => {
-          if (!open) {
-            setBarcodeCardPatient(null);
-            setBarcodeCardFromCreate(false);
-          }
-        }}
-      />
-
-      <PatientBarcodeScanDialog
-        open={scanPatientOpen}
-        localPatients={[...patients, ...allPatients]}
-        onOpenChange={setScanPatientOpen}
-        onPatientFound={(patient) => {
-          const internalId = resolveInternalPatientId(patient as PatientApi & Record<string, unknown>);
-          if (internalId == null) {
-            showToast('Patient found, but the record has no internal ID so details cannot be opened.', 'error');
-            return;
-          }
-          if (openDrawerFromScanTimerRef.current != null) {
-            window.clearTimeout(openDrawerFromScanTimerRef.current);
-          }
-          ignoreSheetCloseUntilRef.current = Date.now() + 500;
-          openDrawerFromScanTimerRef.current = setTimeout(() => {
-            ignoreSheetCloseUntilRef.current = Date.now() + 400;
-            void openPatientDrawer(internalId, patient);
-          }, 220);
-        }}
-      />
-
       {offlineCacheNotice && (
         <OfflineCachedDataNotice
           entityLabel="patients"
@@ -4313,823 +4284,139 @@ export function PatientsPage() {
           />
         </div>
       )}
+        </>
+      ) : (
+        <PatientDetailsView
+          patient={selectedPatient}
+          loading={drawerLoading}
+          isNurseView={isNurseView}
+          history={history}
+          documents={documents}
+          familyMembers={familyMembers}
+          dbDoctors={dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors}
+          admissionStatus={selectedPatientAdmissionStatus}
+          showAppointmentsView={showAppointmentsView}
+          loadingAppointments={loadingAppointments}
+          patientAppointments={patientAppointments}
+          onToggleAppointmentsView={async () => {
+            if (showAppointmentsView) {
+              setShowAppointmentsView(false);
+              return;
+            }
+            if (!selectedPatient) return;
+            setLoadingAppointments(true);
+            try {
+              const res = await getPatientAppointmentsApi(selectedPatient.id);
+              const items = res?.data ?? [];
+              setPatientAppointments(items);
+              if ((dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors).length === 0) {
+                try {
+                  const docRes = await listDoctorsApi({ page: 1, size: 200 });
+                  const docItems = unwrapPaginated(docRes).items || [];
+                  dbDoctorsRef.current = docItems;
+                  setDbDoctors(docItems);
+                } catch { }
+              }
+              setShowAppointmentsView(true);
+            } catch {
+              setPatientAppointments([]);
+              setShowAppointmentsView(true);
+            } finally {
+              setLoadingAppointments(false);
+            }
+          }}
+          onBack={() => {
+            setSelectedPatientId(null);
+            setPatientDetail(null);
+            setShowAppointmentsView(false);
+            setShowVisitHistoryPopup(false);
+          }}
+          onEdit={(p) => openEditModal(p)}
+          onDelete={(id) => requestDelete(id)}
+          onOpenBarcodeCard={(p) => {
+            setBarcodeCardFromCreate(false);
+            setBarcodeCardPatient(p);
+          }}
+          uploadingDoc={documentUploading}
+          downloadingDocId={downloadingDocId}
+          viewingDocId={viewingDocId}
+          deletingDocId={deletingDocId}
+          onUploadDocument={handleDocumentUpload}
+          onViewDocument={handleViewDocument}
+          onDownloadDocument={handleDownloadDocument}
+          onDeleteDocument={handleDeleteDocument}
+          familyName={familyName}
+          familyRelationship={familyRelationship}
+          familyPhone={familyPhone}
+          familyEmail={familyEmail}
+          familyFormErrors={familyFormErrors}
+          familySubmitting={familySubmitting}
+          deletingFamilyMemberId={deletingFamilyMemberId}
+          onFamilyNameChange={(rawVal) => {
+            const val = rawVal.replace(/[^a-zA-Z\s.'-]/g, '');
+            setFamilyName(val);
+            if (familyFormErrors.fullName) {
+              setFamilyFormErrors((prev) => ({ ...prev, fullName: getFamilyNameError(val) }));
+            }
+          }}
+          onFamilyNameBlur={() => setFamilyFormErrors((prev) => ({ ...prev, fullName: getFamilyNameError(familyName) }))}
+          onFamilyRelationshipChange={(val) => setFamilyRelationship(val)}
+          onFamilyPhoneChange={(rawVal) => {
+            const d = rawVal.replace(/\D/g, '').slice(0, 10);
+            if (!d.length || ['6', '7', '8', '9'].includes(d[0])) {
+              setFamilyPhone(d);
+              if (familyFormErrors.phone) {
+                setFamilyFormErrors((prev) => ({ ...prev, phone: getPhoneError(d) }));
+              }
+            }
+          }}
+          onFamilyPhoneBlur={() => setFamilyFormErrors((prev) => ({ ...prev, phone: getPhoneError(familyPhone) }))}
+          onFamilyEmailChange={(val) => {
+            setFamilyEmail(val);
+            if (familyFormErrors.email) {
+              setFamilyFormErrors((prev) => ({ ...prev, email: getEmailError(val) }));
+            }
+          }}
+          onFamilyEmailBlur={() => setFamilyFormErrors((prev) => ({ ...prev, email: getEmailError(familyEmail) }))}
+          onAddFamilyMember={handleAddFamilyMember}
+          onDeleteFamilyMember={handleDeleteFamilyMember}
+        />
+      )}
 
-      <Sheet open={selectedPatientId != null} onOpenChange={(open) => {
-        if (!open) {
-          if (Date.now() < ignoreSheetCloseUntilRef.current) return;
-          setSelectedPatientId(null);
-          setPatientDetail(null);
-          setShowVisitHistoryPopup(false);
-        }
-      }}>
-        <SheetContent side="right" className="w-full max-w-lg sm:max-w-xl p-0 flex flex-col gap-0 min-w-0">
-          <SheetHeader className="flex-col items-stretch gap-3 sm:flex-row sm:items-center px-4 sm:px-6 py-3 sm:py-4">
-            <SheetTitle className="min-w-0 break-words text-base sm:text-lg">{t('patientsPage.drawer.title')}</SheetTitle>
-            <div className="flex flex-wrap gap-2 items-center justify-end min-w-0">
-              {selectedPatient && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={async () => {
-                    if (showAppointmentsView) {
-                      setShowAppointmentsView(false);
-                      return;
-                    }
-                    setLoadingAppointments(true);
-                    try {
-                      const res = await getPatientAppointmentsApi(selectedPatient.id);
-                      const items = res?.data ?? [];
-                      setPatientAppointments(items);
-                      if ((dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors).length === 0) {
-                        try {
-                          const docRes = await listDoctorsApi({ page: 1, size: 200 });
-                          const docItems = unwrapPaginated(docRes).items || [];
-                          dbDoctorsRef.current = docItems;
-                          setDbDoctors(docItems);
-                        } catch { }
-                      }
-                      setShowAppointmentsView(true);
-                    } catch {
-                      setPatientAppointments([]);
-                      setShowAppointmentsView(true);
-                    } finally {
-                      setLoadingAppointments(false);
-                    }
-                  }}
-                  className={`border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-400 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 text-xs ${showAppointmentsView ? 'bg-cyan-100 dark:bg-cyan-900/50' : ''}`}
-                >
-                  <Calendar size={12} className="mr-1 shrink-0" />
-                  <span className="hidden sm:inline">{showAppointmentsView ? t('patientsPage.drawer.backToDetails') : t('patientsPage.drawer.viewAppointments')}</span>
-                  <span className="sm:hidden">{showAppointmentsView ? t('patientsPage.drawer.back') : t('patientsPage.drawer.appts')}</span>
-                </Button>
-              )}
-              {selectedPatient && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setBarcodeCardFromCreate(false);
-                    setBarcodeCardPatient(selectedPatient);
-                  }}
-                  className="border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-400 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 text-xs"
-                >
-                  <Barcode size={12} className="mr-1 shrink-0" /> {t('patientsPage.drawer.viewBarcode')}
-                </Button>
-              )}
-              {selectedPatient && !isNurseView && (
-                <>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => openEditModal(selectedPatient)}
-                    className="border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800"
-                  >
-                    <Edit2 size={12} className="mr-1" /> {t('patientsPage.drawer.edit')}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    onClick={() => requestDelete(selectedPatient.id)}
-                    className="bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/50 hover:bg-rose-100 dark:hover:bg-rose-900/60"
-                  >
-                    <Trash2 size={12} className="mr-1" /> {t('patientsPage.drawer.delete')}
-                  </Button>
-                </>
-              )}
-              <SheetCloseButton />
-            </div>
-          </SheetHeader>
-          <SheetBody className="flex flex-col gap-5 px-4 sm:px-6 min-w-0">
+      <PatientBarcodeCardDialog
+        open={barcodeCardPatient !== null}
+        patient={barcodeCardPatient}
+        hospitalName={currentUser?.hospitalName || DEFAULT_HOSPITAL_NAME}
+        title={barcodeCardFromCreate ? t('patientsPage.barcode.createdTitle') : t('patientsPage.barcode.cardTitle')}
+        description={barcodeCardFromCreate ? t('patientsPage.barcode.createdDescription') : undefined}
+        onOpenChange={(open) => {
+          if (!open) {
+            setBarcodeCardPatient(null);
+            setBarcodeCardFromCreate(false);
+          }
+        }}
+      />
 
-            {drawerLoading && (
-              <div className="flex justify-center py-12 gap-2 text-neutral-400">
-                <Loader2 className="animate-spin" size={20} />
-                <span className="text-sm">{t('patientsPage.drawer.loadingProfile')}</span>
-              </div>
-            )}
-
-            {!drawerLoading && !selectedPatient && (
-              <p className="text-sm text-rose-600 dark:text-rose-400 py-8 text-center">
-                Patient details could not be displayed. Try scanning again or open the patient from the list.
-              </p>
-            )}
-
-            {!drawerLoading && selectedPatient && !showAppointmentsView && (
-              <DetailViewBody showClose={false}>
-                <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 bg-neutral-50 dark:bg-[#0b0f19]/50 p-3 sm:p-4 rounded-2xl border border-neutral-100 dark:border-white/10 min-w-0">
-                  <img
-                    src={`https://ui-avatars.com/api/?name=${encodeURIComponent(displayName(selectedPatient))}&background=e0f2fe&color=0369a1`}
-                    alt=""
-                    className="h-14 w-14 rounded-xl border border-neutral-200 dark:border-white/10 shrink-0"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <h2 className="text-base sm:text-lg font-bold text-neutral-900 dark:text-white break-words">{displayName(selectedPatient)}</h2>
-                    <p className="text-xs text-neutral-500 dark:text-neutral-400 break-words">
-                      {selectedPatient.patient_code ?? `#${selectedPatient.id}`} · Age{' '}
-                      {ageFromDob(selectedPatient.dob)} · {selectedPatient.gender}
-                    </p>
-                    <div className="mt-1.5 flex flex-wrap gap-1.5">
-                      <Badge variant={statusBadgeVariant(selectedPatient.status)}>
-                        {selectedPatient.status}
-                      </Badge>
-                      {selectedPatient.blood_group && selectedPatient.blood_group !== 'null' && (
-                        <Badge variant="secondary">{selectedPatient.blood_group}</Badge>
-                      )}
-                      {selectedPatient.condition_status && (
-                        <Badge variant="warning" className="text-amber-600 border-amber-200 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-900/50">
-                          {selectedPatient.condition_status}
-                        </Badge>
-                      )}
-                      {selectedPatientAdmissionStatus && (
-                        <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${getAdmissionStatusBadgeClass(selectedPatientAdmissionStatus)}`}
-                        >
-                          {selectedPatientAdmissionStatus}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {encodePatientBarcodeValue(selectedPatient) && (
-                  <div className="space-y-2">
-                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">
-                      {t('patientsPage.barcode.cardTitle')}
-                    </p>
-                    <PatientBarcodeCard
-                      patient={selectedPatient}
-                      hospitalName={currentUser?.hospitalName || DEFAULT_HOSPITAL_NAME}
-                    />
-                  </div>
-                )}
-
-                {/* Personal Info */}
-                <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider pt-1">{t('patientsPage.drawer.sections.personalInfo')}</p>
-                <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                  <DetailViewField
-                    label={t('patientsPage.drawer.fields.status')}
-                    value={selectedPatient.status}
-                    variant="badge"
-                    badgeActive={String(selectedPatient.status || '').toLowerCase() === 'active'}
-                  />
-                  <DetailViewField label={t('patientsPage.drawer.fields.bloodGroup')} value={selectedPatient.blood_group && selectedPatient.blood_group !== 'null' ? selectedPatient.blood_group : null} />
-                  <DetailViewField label={t('patientsPage.drawer.fields.maritalStatus')} value={selectedPatient.marital_status} />
-                  <DetailViewField label={t('patientsPage.drawer.fields.preferredLanguage')} value={selectedPatient.preferred_language} />
-                  <DetailViewField label={t('patientsPage.drawer.fields.dateOfBirth')} value={selectedPatient.dob} variant="mono" />
-                  <DetailViewField label={t('patientsPage.drawer.fields.gender')} value={selectedPatient.gender} />
-                </DetailViewGrid>
-
-                {/* Contact Info */}
-                <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider pt-1">{t('patientsPage.drawer.sections.contact')}</p>
-                <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                  <DetailViewField label={t('patientsPage.drawer.fields.phone')} value={format10DigitPhone(selectedPatient.phone)} variant="mono" />
-                  <DetailViewField label={t('patientsPage.drawer.fields.email')} value={selectedPatient.email} />
-                  <DetailViewField
-                    label={t('patientsPage.drawer.fields.address')}
-                    value={<ExpandableText text={[selectedPatient.address, selectedPatient.city, selectedPatient.state, selectedPatient.pincode].filter(Boolean).join(', ')} maxLength={120} />}
-                    fullWidth
-                  />
-                </DetailViewGrid>
-
-                {/* Emergency Contact */}
-                <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider pt-1">{t('patientsPage.drawer.sections.emergencyContact')}</p>
-                <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                  <DetailViewField
-                    label={t('patientsPage.drawer.fields.emergencyName')}
-                    value={
-                      selectedPatient.emergency_contact_name ||
-                      (selectedPatient as any).emergencyContactName ||
-                      undefined
-                    }
-                  />
-                  <DetailViewField
-                    label={t('patientsPage.drawer.fields.emergencyPhone')}
-                    value={format10DigitPhone(
-                      selectedPatient.emergency_contact_number ||
-                      (selectedPatient as any).emergencyContactNumber ||
-                      undefined
-                    )}
-                    variant="mono"
-                  />
-                </DetailViewGrid>
-
-                {/* Clinical Info */}
-                <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider pt-1">{t('patientsPage.drawer.sections.clinicalInfo')}</p>
-                <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                  <DetailViewField label={t('patientsPage.drawer.fields.diagnosis')} value={selectedPatient.diagnosis} fullWidth />
-                  <DetailViewField label={t('patientsPage.drawer.fields.allergies')} value={selectedPatient.allergies || t('patientsPage.drawer.fields.allergiesNone')} fullWidth />
-                  <DetailViewField label={t('patientsPage.drawer.fields.medicalHistory')} value={selectedPatient.medical_history} fullWidth />
-                  <DetailViewField label={t('patientsPage.drawer.fields.chronicDisease')} value={selectedPatient.chronic_disease} fullWidth />
-                  <DetailViewField label={t('patientsPage.drawer.fields.conditionStatus')} value={selectedPatient.condition_status} />
-                  <DetailViewField
-                    label={t('patientsPage.drawer.fields.admissionStatus', 'Admission Status')}
-                    value={
-                      <span
-                        className={`inline-flex mt-0.5 items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border whitespace-nowrap ${getAdmissionStatusBadgeClass(selectedPatientAdmissionStatus)}`}
-                      >
-                        {selectedPatientAdmissionStatus || 'Not Admitted'}
-                      </span>
-                    }
-                  />
-                  {isNurseView && selectedPatient.assignment_status && (
-                    <DetailViewField
-                      label={t('patientsPage.drawer.fields.assignmentStatus', 'Assignment Status')}
-                      value={selectedPatient.assignment_status}
-                    />
-                  )}
-                  {isNurseView && selectedPatient.assignment_notes && (
-                    <DetailViewField
-                      label={t('patientsPage.drawer.fields.assignmentNotes', 'Assignment Notes')}
-                      value={selectedPatient.assignment_notes}
-                      fullWidth
-                    />
-                  )}
-                </DetailViewGrid>
-
-                {hasActiveBedAllocation(selectedPatient) && (
-                  <>
-                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider pt-1">{t('patientsPage.drawer.sections.bedAllocation')}</p>
-                    {isBedAllocationObject(selectedPatient.bed_allocation) ? (
-                      <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                        <DetailViewField label={t('patientsPage.drawer.fields.bed')} value={selectedPatient.bed_allocation.bed_name} />
-                        <DetailViewField label={t('patientsPage.drawer.fields.bedType')} value={selectedPatient.bed_allocation.bed_type} />
-                        <DetailViewField
-                          label={t('patientsPage.drawer.fields.room')}
-                          value={
-                            selectedPatient.bed_allocation.room_name ||
-                            (selectedPatient.bed_allocation.room_number
-                              ? String(selectedPatient.bed_allocation.room_number)
-                              : undefined)
-                          }
-                        />
-                        <DetailViewField
-                          label={t('patientsPage.drawer.fields.floor')}
-                          value={
-                            selectedPatient.bed_allocation.floor_name ||
-                            (selectedPatient.bed_allocation.floor_number
-                              ? String(selectedPatient.bed_allocation.floor_number)
-                              : undefined)
-                          }
-                        />
-                        <DetailViewField
-                          label={t('patientsPage.drawer.fields.allocated')}
-                          value={formatDateTime(selectedPatient.bed_allocation.allocation_time || undefined)}
-                          variant="mono"
-                        />
-                        <DetailViewField
-                          label={t('patientsPage.drawer.fields.admission')}
-                          value={formatDateTime(selectedPatient.bed_allocation.admission_date || undefined)}
-                          variant="mono"
-                        />
-                      </DetailViewGrid>
-                    ) : (
-                      <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                        <DetailViewField
-                          label={t('patientsPage.drawer.fields.bedAllocation')}
-                          value={formatBedAllocationLabel(selectedPatient.bed_allocation) || undefined}
-                          fullWidth
-                        />
-                      </DetailViewGrid>
-                    )}
-                  </>
-                )}
-
-                {Array.isArray(selectedPatient.bed_history) && selectedPatient.bed_history.length > 0 && (
-                  <>
-                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider pt-1">{t('patientsPage.drawer.sections.bedHistory')}</p>
-                    <div className="space-y-2">
-                      {selectedPatient.bed_history.map((entry, index) => (
-                        <div
-                          key={`${entry.bed_name || 'bed'}-${entry.admitted_date || index}`}
-                          className="bg-neutral-50 p-3 rounded-xl border border-neutral-100 text-xs"
-                        >
-                          <p className="font-semibold text-neutral-800 break-words">
-                            {[entry.floor_name, entry.room_name, entry.bed_name].filter(Boolean).join(' · ') || 'Bed stay'}
-                          </p>
-                          <p className="text-neutral-500 mt-0.5">
-                            {t('patientsPage.drawer.bedHistory.admitted')} {formatDate(entry.admitted_date || undefined)} · {t('patientsPage.drawer.bedHistory.discharged')} {formatDate(entry.discharged_date || undefined)}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  </>
-                )}
-
-                {/* Insurance */}
-                {!isNurseView && (
-                  <>
-                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider pt-1">{t('patientsPage.drawer.sections.insurance')}</p>
-                    <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                      <DetailViewField
-                        label={t('patientsPage.drawer.fields.provider')}
-                        value={selectedPatient.insurance_provider}
-                      />
-                      <DetailViewField
-                        label={t('patientsPage.drawer.fields.policyNumber')}
-                        value={selectedPatient.insurance_number}
-                        variant="mono"
-                      />
-                    </DetailViewGrid>
-                  </>
-                )}
-
-                {/* Guardian Info */}
-                {(selectedPatient.guardian_patient_id || selectedPatient.relationship_to_guardian) && (
-                  <>
-                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider pt-1">{t('patientsPage.drawer.sections.guardian')}</p>
-                    <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                      <DetailViewField label={t('patientsPage.drawer.fields.guardianPatientId')} value={selectedPatient.guardian_patient_id ? String(selectedPatient.guardian_patient_id) : undefined} variant="mono" />
-                      <DetailViewField label={t('patientsPage.drawer.fields.relationship')} value={selectedPatient.relationship_to_guardian} />
-                    </DetailViewGrid>
-                  </>
-                )}
-
-                {/* Timestamps */}
-                {!isNurseView && (
-                  <>
-                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider pt-1">{t('patientsPage.drawer.sections.recordInfo')}</p>
-                    <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                      <DetailViewField label={t('patientsPage.drawer.fields.registered')} value={formatDetailDate(selectedPatient.created_at)} variant="mono" />
-                      <DetailViewField label={t('patientsPage.drawer.fields.lastUpdated')} value={formatDetailDate(selectedPatient.updated_at || selectedPatient.created_at)} variant="mono" />
-                    </DetailViewGrid>
-                  </>
-                )}
-              </DetailViewBody>
-            )}
-
-            {!drawerLoading && selectedPatient && !showAppointmentsView && (
-              <>
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={openVisitHistoryPopup}
-                      className="text-[10px] font-bold text-neutral-400 uppercase flex items-center gap-1 hover:text-indigo-600 transition-colors"
-                    >
-                      <Clock size={11} /> {t('patientsPage.visitHistory.title')}
-                      {history.length > 0 && (
-                        <span className="ml-1 px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-extrabold border border-indigo-100 normal-case">
-                          {history.length}
-                        </span>
-                      )}
-                    </button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={openVisitHistoryPopup}
-                      className="h-7 border-indigo-200 text-indigo-700 hover:bg-indigo-50 text-[11px] font-bold px-2.5"
-                    >
-                      <Eye size={12} className="mr-1" />
-                      {t('patientsPage.visitHistory.viewButton')}
-                    </Button>
-                  </div>
-                  {history.length === 0 ? (
-                    <p className="text-xs text-neutral-400 italic">{t('patientsPage.visitHistory.noHistory')}</p>
-                  ) : (
-                    <ul className="space-y-2 max-h-32 overflow-y-auto border-l border-neutral-200 pl-3">
-                      {history.slice(0, 3).map((h, i) => (
-                        <li key={h.id ?? i} className="text-xs">
-                          <p className="text-neutral-400">
-                            {formatDate(h.visit_date ?? h.date)}
-                          </p>
-                          <p className="font-semibold text-neutral-800">{h.diagnosis || 'Visit'}</p>
-                          {h.doctor_name || h.doctor ? (
-                            <p className="text-neutral-500">{t('patientsPage.visitHistory.doctor')} {h.doctor_name ?? h.doctor}</p>
-                          ) : null}
-                        </li>
-                      ))}
-                      {history.length > 3 && (
-                        <li>
-                          <button
-                            type="button"
-                            onClick={openVisitHistoryPopup}
-                            className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800"
-                          >
-                            {t('patientsPage.visitHistory.viewAll', { count: history.length })}
-                          </button>
-                        </li>
-                      )}
-                    </ul>
-                  )}
-                </div>
-
-                {prescriptionsFromHistory.length > 0 && (
-                  <div className="space-y-2">
-                    <h4 className="text-[10px] font-bold text-neutral-400 uppercase flex items-center gap-1">
-                      <Activity size={11} /> {t('patientsPage.visitHistory.prescriptionsTitle')}
-                    </h4>
-                    <div className="space-y-1">
-                      {prescriptionsFromHistory.map((h, i) => (
-                        <div
-                          key={i}
-                          className="text-xs bg-neutral-50 p-2 rounded-lg border border-neutral-100"
-                        >
-                          {h.prescription}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className="space-y-3 pt-2 min-w-0">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 min-w-0">
-                    <h4 className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider flex items-center gap-1.5 flex-wrap min-w-0">
-                      <FileText size={13} className="text-indigo-600 shrink-0" />
-                      <span className="break-words">{t('patientsPage.documents.title')}</span>
-                      {documents.length > 0 && (
-                        <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-extrabold border border-indigo-100">
-                          {documents.length}
-                        </span>
-                      )}
-                    </h4>
-
-                    {!isNurseView && (
-                      <>
-                        <input
-                          ref={documentInputRef}
-                          type="file"
-                          accept=".pdf,image/*,.doc,.docx"
-                          className="hidden"
-                          onChange={handleDocumentUpload}
-                        />
-                        <button
-                          type="button"
-                          disabled={documentUploading}
-                          onClick={() => documentInputRef.current?.click()}
-                          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white font-bold text-xs px-3.5 py-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-50 w-full sm:w-auto shrink-0"
-                        >
-                          {documentUploading ? (
-                            <>
-                              <Loader2 size={13} className="animate-spin text-white shrink-0" />
-                              <span className="break-words">Uploading... {uploadProgress}%</span>
-                            </>
-                          ) : (
-                            <>
-                              <Upload size={13} className="text-white" />
-                              <span>{t('patientsPage.documents.uploadButton')}</span>
-                            </>
-                          )}
-                        </button>
-                      </>
-                    )}
-                  </div>
-
-                  {documents.length === 0 ? (
-                    <div className="p-4 rounded-xl border border-dashed border-neutral-200 bg-neutral-50/50 text-center">
-                      <FileText size={24} className="mx-auto text-neutral-300 mb-1" />
-                      <p className="text-xs text-neutral-500 font-medium">{t('patientsPage.documents.noDocuments')}</p>
-                      {!isNurseView && (
-                        <p className="text-[10px] text-neutral-400 mt-0.5">{t('patientsPage.documents.noDocumentsHint')}</p>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      {documents.map((doc, i) => {
-                        const anyDoc = doc as any;
-                        const name = anyDoc.document_name ?? doc.file_name ?? doc.name ?? 'Patient Document';
-                        const docType = anyDoc.document_type || 'General';
-                        const filePath = anyDoc.file_path ?? anyDoc.filePath ?? doc.url ?? doc.file_url;
-
-                        let url = '';
-                        if (filePath) {
-                          if (filePath.startsWith('http://') || filePath.startsWith('https://') || filePath.startsWith('blob:') || filePath.startsWith('data:')) {
-                            url = filePath;
-                          } else {
-                            const envBase = import.meta.env.VITE_API_BASE_URL;
-                            const envProxy = import.meta.env.VITE_API_PROXY_TARGET;
-                            let backendRoot = 'https://api-testing.nexacare360.com/';
-                            if (import.meta.env.DEV) {
-                              backendRoot = envProxy ?? 'https://api-testing.nexacare360.com/';
-                            } else if (envBase && envBase.startsWith('http')) {
-                              backendRoot = envBase.replace(/\/v1\/?$/, '');
-                            }
-                            backendRoot = backendRoot.replace(/\/+$/, '');
-                            const normalizedPath = filePath.replace(/^app\//, '');
-                            const cleanPath = normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`;
-                            url = `${backendRoot}${cleanPath}`;
-                          }
-                        }
-
-                        const docId = anyDoc.id ?? anyDoc.document_id ?? doc.id;
-                        const isDownloading = downloadingDocId === docId;
-                        const isViewing = viewingDocId === docId;
-
-                        return (
-                          <div
-                            key={docId ?? `doc-${i}`}
-                            className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-white dark:bg-slate-800/80 border border-neutral-200/80 dark:border-white/10 rounded-2xl shadow-xs hover:shadow-sm hover:border-indigo-200 dark:hover:border-indigo-500/30 transition-all gap-2"
-                          >
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2 mb-0.5">
-                                <span className="px-2 py-0.5 rounded-md bg-neutral-100 dark:bg-slate-700 text-neutral-700 dark:text-neutral-200 font-bold text-[9px] uppercase tracking-wider">
-                                  {docType}
-                                </span>
-                                <p className="font-bold text-neutral-800 dark:text-white text-xs truncate" title={name}>{name}</p>
-                              </div>
-                              <p className="text-[10px] text-neutral-400 dark:text-neutral-400 flex items-center gap-1">
-                                <Clock size={10} />
-                                <span>{formatDate(doc.created_at ?? doc.uploaded_at)}</span>
-                              </p>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-stretch sm:self-center justify-end">
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                disabled={isViewing}
-                                onClick={() => handleViewDocument(docId, name, filePath || url)}
-                                className="h-7 px-2.5 text-[11px] font-semibold border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-400 bg-cyan-50/50 dark:bg-cyan-950/40 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 hover:border-cyan-300 transition-all cursor-pointer"
-                                title={t('patientsPage.documents.view')}
-                              >
-                                {isViewing ? <Loader2 size={12} className="animate-spin mr-1 text-cyan-600 dark:text-cyan-400" /> : <Eye size={12} className="mr-1 text-cyan-600 dark:text-cyan-400" />}
-                                {t('patientsPage.documents.view')}
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                disabled={isDownloading || docId == null}
-                                onClick={() => handleDownloadDocument(docId, name, filePath || url)}
-                                className="h-7 px-2.5 text-[11px] font-semibold border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 hover:border-indigo-300 transition-all cursor-pointer"
-                                title={t('patientsPage.documents.download')}
-                              >
-                                {isDownloading ? <Loader2 size={12} className="animate-spin mr-1 text-indigo-600 dark:text-indigo-400" /> : <Download size={12} className="mr-1 text-indigo-600 dark:text-indigo-400" />}
-                                {t('patientsPage.documents.download')}
-                              </Button>
-                              {!isNurseView && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={deletingDocId === docId}
-                                  onClick={() => handleDeleteDocument(docId)}
-                                  className="h-7 px-2 text-[11px] font-semibold border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-300 transition-all cursor-pointer"
-                                  title={t('patientsPage.documents.delete')}
-                                >
-                                  {deletingDocId === docId ? (
-                                    <Loader2 size={12} className="animate-spin mr-1 text-rose-600 dark:text-rose-400" />
-                                  ) : (
-                                    <Trash2 size={12} className="mr-1 text-rose-600 dark:text-rose-400" />
-                                  )}
-                                  {t('patientsPage.documents.delete')}
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-3">
-                  <h4 className="text-[10px] font-bold text-neutral-400 dark:text-neutral-400 uppercase flex items-center gap-1">
-                    <UsersRound size={11} /> {t('patientsPage.familyMembers.title')}
-                    {familyMembers.length > 0 && (
-                      <span className="ml-1 px-1.5 py-0.5 rounded-full bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-400 text-[9px] font-bold normal-case">
-                        {familyMembers.length}
-                      </span>
-                    )}
-                  </h4>
-                  {familyMembers.length === 0 ? (
-                    <p className="text-xs text-neutral-400 dark:text-neutral-400 italic">{t('patientsPage.familyMembers.noMembers')}</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {familyMembers.map((fm, i) => (
-                        <div
-                          key={fm.id ?? i}
-                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-800/80 p-3 rounded-xl border border-neutral-100 dark:border-white/10 shadow-sm min-w-0"
-                        >
-                          <div className="flex items-start gap-3 min-w-0 flex-1">
-                            <div className="h-9 w-9 rounded-full bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-100 dark:border-cyan-800 flex items-center justify-center text-[10px] font-bold text-cyan-700 dark:text-cyan-400 shrink-0">
-                              {fm.full_name
-                                .split(/\s+/)
-                                .map((n) => n[0])
-                                .join('')
-                                .slice(0, 2)
-                                .toUpperCase() || 'FM'}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <p className="font-bold text-neutral-800 dark:text-white text-xs">{fm.full_name}</p>
-                                <span className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded-md bg-neutral-100 dark:bg-slate-700 text-neutral-500 dark:text-neutral-300">
-                                  {fm.relationship_type}
-                                </span>
-                              </div>
-                              <p className="text-[10px] text-neutral-500 dark:text-neutral-400 flex items-center gap-1 mt-1">
-                                <Phone size={10} className="shrink-0" />
-                                {fm.phone}
-                              </p>
-                              {fm.email && (
-                                <p className="text-[10px] text-neutral-400 dark:text-neutral-400 flex items-center gap-1 mt-0.5">
-                                  <Mail size={10} className="shrink-0" />
-                                  {fm.email}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                          {!isNurseView && fm.id != null && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              disabled={deletingFamilyMemberId === fm.id}
-                              onClick={() => handleDeleteFamilyMember(fm.id!)}
-                              className="h-7 px-2 text-[10px] border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-300 shrink-0 self-end sm:self-center"
-                              title="Delete Family Member"
-                            >
-                              {deletingFamilyMemberId === fm.id ? (
-                                <Loader2 size={12} className="animate-spin mr-1" />
-                              ) : (
-                                <Trash2 size={12} className="mr-1 text-rose-600 dark:text-rose-400" />
-                              )}
-                              Delete
-                            </Button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  {!isNurseView && (
-                    <form
-                      noValidate
-                      onSubmit={handleAddFamilyMember}
-                      className="space-y-2 bg-neutral-50 dark:bg-slate-900/60 p-3 rounded-xl border border-neutral-100 dark:border-white/10"
-                    >
-                      <p className="text-[9px] font-bold text-neutral-400 dark:text-neutral-400 uppercase">{t('patientsPage.familyMembers.addTitle')}</p>
-                      <div>
-                        <Input
-                          placeholder={t('patientsPage.familyMembers.fullNamePlaceholder')}
-                          value={familyName}
-                          onBlur={() => {
-                            const err = getFamilyNameError(familyName);
-                            setFamilyFormErrors((prev) => ({ ...prev, fullName: err }));
-                          }}
-                          onChange={(e) => {
-                            const val = e.target.value.replace(/[^a-zA-Z\s.'-]/g, '');
-                            setFamilyName(val);
-                            if (familyFormErrors.fullName) {
-                              const err = getFamilyNameError(val);
-                              setFamilyFormErrors((prev) => ({ ...prev, fullName: err }));
-                            }
-                          }}
-                          className={`text-xs bg-white dark:bg-slate-800 dark:text-white dark:border-white/10 ${familyFormErrors.fullName ? 'border-rose-400 focus-visible:ring-rose-400' : ''}`}
-                        />
-                        {familyFormErrors.fullName && (
-                          <p className="text-[10px] text-rose-600 dark:text-rose-400 mt-0.5 font-medium">{familyFormErrors.fullName}</p>
-                        )}
-                      </div>
-                      <select
-                        className="w-full rounded-lg border border-neutral-200 dark:border-white/10 px-2 py-1.5 text-xs bg-white dark:bg-slate-800 dark:text-white"
-                        value={familyRelationship}
-                        onChange={(e) => setFamilyRelationship(e.target.value)}
-                      >
-                        {['Spouse', 'Parent', 'Child', 'Sibling', 'Other'].map((r) => (
-                          <option key={r} value={r}>
-                            {r}
-                          </option>
-                        ))}
-                      </select>
-                      <div>
-                        <Input
-                          type="tel"
-                          placeholder={t('patientsPage.familyMembers.phonePlaceholder')}
-                          value={familyPhone}
-                          onBlur={() => {
-                            const err = getPhoneError(familyPhone);
-                            setFamilyFormErrors((prev) => ({ ...prev, phone: err }));
-                          }}
-                          onChange={(e) => {
-                            const d = e.target.value.replace(/\D/g, '').slice(0, 10);
-                            if (!d.length || ['6', '7', '8', '9'].includes(d[0])) {
-                              setFamilyPhone(d);
-                              if (familyFormErrors.phone) {
-                                const err = getPhoneError(d);
-                                setFamilyFormErrors((prev) => ({ ...prev, phone: err }));
-                              }
-                            }
-                          }}
-                          className={`text-xs bg-white dark:bg-slate-800 dark:text-white dark:border-white/10 ${familyFormErrors.phone ? 'border-rose-400 focus-visible:ring-rose-400' : ''}`}
-                        />
-                        {familyFormErrors.phone && (
-                          <p className="text-[10px] text-rose-600 dark:text-rose-400 mt-0.5 font-medium">{familyFormErrors.phone}</p>
-                        )}
-                      </div>
-                      <div>
-                        <Input
-                          type="email"
-                          placeholder={t('patientsPage.familyMembers.emailPlaceholder')}
-                          value={familyEmail}
-                          onBlur={() => {
-                            const err = getEmailError(familyEmail);
-                            setFamilyFormErrors((prev) => ({ ...prev, email: err }));
-                          }}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setFamilyEmail(val);
-                            if (familyFormErrors.email) {
-                              const err = getEmailError(val);
-                              setFamilyFormErrors((prev) => ({ ...prev, email: err }));
-                            }
-                          }}
-                          className={`text-xs bg-white dark:bg-slate-800 dark:text-white dark:border-white/10 ${familyFormErrors.email ? 'border-rose-400 focus-visible:ring-rose-400' : ''}`}
-                        />
-                        {familyFormErrors.email && (
-                          <p className="text-[10px] text-rose-600 dark:text-rose-400 mt-0.5 font-medium">{familyFormErrors.email}</p>
-                        )}
-                      </div>
-                      <Button
-                        type="submit"
-                        size="sm"
-                        disabled={familySubmitting}
-                        className="bg-neutral-800 dark:bg-slate-700 hover:dark:bg-slate-600 text-white text-xs w-full"
-                      >
-                        {familySubmitting ? t('patientsPage.familyMembers.adding') : t('patientsPage.familyMembers.addMember')}
-                      </Button>
-                    </form>
-                  )}
-                </div>
-              </>
-            )}
-            {!drawerLoading && selectedPatient && showAppointmentsView && (
-              <div className="space-y-3">
-                <div className="min-w-0">
-                  <h3 className="text-sm font-bold text-neutral-800 dark:text-white flex items-start gap-2 break-words">
-                    <Calendar size={14} className="text-cyan-600 dark:text-cyan-400 shrink-0 mt-0.5" />
-                    <span>{t('patientsPage.appointmentsView.title')} — {displayName(selectedPatient)}</span>
-                  </h3>
-                </div>
-                {loadingAppointments ? (
-                  <div className="flex justify-center py-8 gap-2 text-neutral-400">
-                    <Loader2 className="animate-spin" size={18} />
-                    <span className="text-sm">{t('patientsPage.appointmentsView.loading')}</span>
-                  </div>
-                ) : patientAppointments.length === 0 ? (
-                  <div className="text-center py-8 text-neutral-400 dark:text-neutral-400">
-                    <Calendar size={32} className="mx-auto mb-2 opacity-40" />
-                    <p className="text-sm font-medium">{t('patientsPage.appointmentsView.noAppointments')}</p>
-                    <p className="text-xs mt-1">{t('patientsPage.appointmentsView.noAppointmentsHint')}</p>
-                  </div>
-                ) : (
-                  <div className="space-y-2 max-h-[70vh] overflow-y-auto">
-                    {patientAppointments.map((appt, idx) => {
-                      const dateStr = appt.appointment_date || '';
-                      const timeStr = appt.appointment_time || '';
-                      const status = appt.appointment_status || 'Scheduled';
-                      const docName = resolveAppointmentDoctorName(
-                        appt,
-                        dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors
-                      );
-                      const typeLabel = appt.appointment_type || 'Consultation';
-                      const notes = appt.notes || '';
-                      const statusColor =
-                        status === 'Completed' || status === 'confirmed'
-                          ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                          : status === 'Cancelled'
-                            ? 'bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
-                            : 'bg-indigo-100 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800';
-                      return (
-                        <div
-                          key={appt.id ?? idx}
-                          className="bg-white dark:bg-slate-800/80 border border-neutral-200 dark:border-white/10 rounded-xl p-3 shadow-sm hover:shadow-md transition-shadow"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="text-xs font-bold text-neutral-800 dark:text-white">
-                                  {dateStr ? formatDate(dateStr) : '—'}
-                                </span>
-                                <span className="text-[10px] font-mono text-neutral-500 dark:text-neutral-400">
-                                  {timeStr || '—'}
-                                </span>
-                                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border ${statusColor}`}>
-                                  {status}
-                                </span>
-                              </div>
-                              <div className="mt-1.5 space-y-0.5">
-                                <p className="text-xs text-neutral-600">
-                                  <span className="font-semibold text-neutral-700">{t('patientsPage.appointmentsView.doctor')}</span> {docName}
-                                </p>
-                                <p className="text-xs text-neutral-600">
-                                  <span className="font-semibold text-neutral-700">{t('patientsPage.appointmentsView.type')}</span> {typeLabel}
-                                </p>
-                                {notes && (
-                                  <p className="text-xs text-neutral-500 line-clamp-2">{notes}</p>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-          </SheetBody>
-        </SheetContent>
-      </Sheet>
+      <PatientBarcodeScanDialog
+        open={scanPatientOpen}
+        localPatients={[...patients, ...allPatients]}
+        onOpenChange={setScanPatientOpen}
+        onPatientFound={(patient) => {
+          const internalId = resolveInternalPatientId(patient as PatientApi & Record<string, unknown>);
+          if (internalId == null) {
+            showToast('Patient found, but the record has no internal ID so details cannot be opened.', 'error');
+            return;
+          }
+          if (openDrawerFromScanTimerRef.current != null) {
+            window.clearTimeout(openDrawerFromScanTimerRef.current);
+          }
+          ignoreSheetCloseUntilRef.current = Date.now() + 500;
+          openDrawerFromScanTimerRef.current = setTimeout(() => {
+            ignoreSheetCloseUntilRef.current = Date.now() + 400;
+            void openPatientDrawer(internalId, patient);
+          }, 220);
+        }}
+      />
 
       {showVisitHistoryPopup && createPortal(
         <div
