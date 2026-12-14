@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { usePatientPortal } from '../context/PatientPortalContext';
 import type { PatientProfile } from '../types';
-import { PatientPageHeader } from '../components';
+import { PatientPageHeader, SkeletonList } from '../components';
 import { Button } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -170,10 +170,12 @@ function profileToForm(patient: Partial<PatientProfile> & {
 }
 
 export function PatientProfilePage() {
-  const { patient, updateProfile, refreshPortalData, isRefreshing, showToast } = usePatientPortal();
+  const { patient, isLoading, updateProfile, refreshPortalData, isRefreshing, showToast } = usePatientPortal();
   const [editOpen, setEditOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<ProfileForm>(() => profileToForm(patient));
+
+  if (isLoading) return <SkeletonList count={3} />;
 
   const setField = <K extends keyof ProfileForm>(key: K, value: ProfileForm[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));

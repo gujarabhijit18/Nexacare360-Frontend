@@ -6,8 +6,6 @@ export function PatientPortalGuard({ children }: { children: React.ReactNode }) 
   const { isLoggedIn, isLoading, selectedPatientId, availablePatientsForHospital } = usePatientPortal();
   const location = useLocation();
 
-  if (isLoading) return null;
-
   const token = getApiAccessToken();
   const hasValidSession = isLoggedIn && hasApiAccessToken() && Boolean(token) && !isJwtTokenExpired(token);
 
@@ -16,6 +14,7 @@ export function PatientPortalGuard({ children }: { children: React.ReactNode }) 
   }
 
   if (
+    !isLoading &&
     !selectedPatientId &&
     availablePatientsForHospital.length > 1 &&
     location.pathname !== '/patient/select-patient' &&

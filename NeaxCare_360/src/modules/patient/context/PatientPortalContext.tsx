@@ -1,4 +1,5 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createHmrSafeContext } from '@/lib/createHmrSafeContext';
 import { useNavigate } from 'react-router-dom';
 import {
   cancelAppointmentApi,
@@ -183,7 +184,10 @@ interface PatientPortalContextValue {
   clearHospitalPatientCache: () => void;
 }
 
-const PatientPortalContext = createContext<PatientPortalContextValue | null>(null);
+const PatientPortalContext = createHmrSafeContext<PatientPortalContextValue | null>(
+  'PatientPortalContext',
+  null
+);
 
 const defaultSettings: PatientSettings = {
   smsNotifications: true,
@@ -301,6 +305,10 @@ function readInitialPortalSession(): {
 
 export function PatientPortalProvider({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
+  const navigateRef = useRef(navigate);
+  useEffect(() => {
+    navigateRef.current = navigate;
+  }, [navigate]);
   const initialPortalSession = useMemo(() => readInitialPortalSession(), []);
   const [isLoggedIn, setIsLoggedIn] = useState(initialPortalSession.hasValidToken);
   const [isLoading, setIsLoading] = useState(initialPortalSession.hasValidToken);
@@ -343,6 +351,8 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
   const [syncedAt, setSyncedAt] = useState<string | null>(null);
 
   const activeFetchSeqRef = useRef(0);
+  const hasBootstrappedRef = useRef(false);
+  const hasLoadedBundleRef = useRef(false);
 
   const t = translations[language];
 
@@ -351,6 +361,7 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
   }, []);
 
   const clearAllPortalState = useCallback(() => {
+    hasLoadedBundleRef.current = false;
     setIsLoggedIn(false);
     setAuthStep('phone');
     setLoggedInIdentifier('');
@@ -389,8 +400,8 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
     sessionStorage.removeItem(AUTH_STORAGE_KEY);
     sessionStorage.removeItem(BOOKED_APPTS_STORAGE_KEY);
     clearAllPortalState();
-    navigate('/patient/login', { replace: true });
-  }, [clearAllPortalState, navigate]);
+    navigateRef.current('/patient/login', { replace: true });
+  }, [clearAllPortalState]);
 
   const loadPortalBundle = useCallback(
     async (
@@ -399,8 +410,14 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
       options?: { silent?: boolean; hospitalHint?: HospitalLoginHint }
     ) => {
       const currentPath = typeof window !== 'undefined' ? window.location.pathname : '';
-      if (!isPatientPortalRoute(currentPath)) return;
-      if (!hasApiAccessToken()) return;
+      if (!isPatientPortalRoute(currentPath)) {
+        setIsLoading(false);
+        return;
+      }
+      if (!hasApiAccessToken()) {
+        setIsLoading(false);
+        return;
+      }
       const token = getApiAccessToken();
       if (!token || isJwtTokenExpired(token)) {
         logout();
@@ -415,7 +432,8 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
       }
 
       const seq = ++activeFetchSeqRef.current;
-      if (options?.silent) {
+      const useSilentRefresh = Boolean(options?.silent || hasLoadedBundleRef.current);
+      if (useSilentRefresh) {
         setIsRefreshing(true);
       } else {
         setIsLoading(true);
@@ -484,6 +502,7 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
           setActiveSession(sessionObj);
           sessionStorage.setItem(SESSION_KEY, JSON.stringify(sessionObj));
         }
+        hasLoadedBundleRef.current = true;
       } catch (err) {
         if (seq !== activeFetchSeqRef.current) return;
         if (err instanceof PatientPortalSecurityError) {
@@ -497,14 +516,14 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
               sessionStorage.removeItem(AUTH_STORAGE_KEY);
               clearAllPortalState();
               if (currentPath !== '/patient/login') {
-                navigate('/patient/login', { replace: true });
+                navigateRef.current('/patient/login', { replace: true });
               }
             } else if (err.kind === 'FORBIDDEN_ROLE') {
               sessionStorage.removeItem(SESSION_KEY);
               sessionStorage.removeItem(AUTH_STORAGE_KEY);
               clearAllPortalState();
               if (currentPath !== '/patient/login') {
-                navigate('/patient/login', { replace: true });
+                navigateRef.current('/patient/login', { replace: true });
               }
             }
           }
@@ -518,16 +537,19 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
         }
       }
     },
-    [clearAllPortalState, logout, navigate]
+    [clearAllPortalState, logout]
   );
 
   // Restore verified session from storage & reload live patient profile from API on mount
   useEffect(() => {
-    if (!initialPortalSession.hasValidToken) return;
+    if (!initialPortalSession.hasValidToken || hasBootstrappedRef.current) return;
+    hasBootstrappedRef.current = true;
     let cancelled = false;
     void Promise.resolve().then(() => {
       if (!cancelled) {
         void loadPortalBundle(initialPortalSession.patientId, initialPortalSession.identifier);
+      } else {
+        hasBootstrappedRef.current = false;
       }
     });
     return () => {
@@ -700,6 +722,8 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
       setPortalErrorKind(null);
       setLoggedInIdentifier(identifier);
       setIsLoggedIn(true);
+      setIsLoading(false);
+      hasLoadedBundleRef.current = true;
       setSelectedHospitalId(resolvedHospital?.id ?? null);
       setSelectedPatientId(autoResolvedPatientId);
 
@@ -723,15 +747,15 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
         setActiveSession(sessionObj);
         sessionStorage.setItem(SESSION_KEY, JSON.stringify(sessionObj));
         setAuthStep('select-patient');
-        navigate('/patient/dashboard', { replace: true });
+        navigateRef.current('/patient/dashboard', { replace: true });
       } else {
         setActiveSession(null);
         sessionStorage.removeItem(SESSION_KEY);
         setAuthStep('select-patient');
-        navigate('/patient/select-patient', { replace: true });
+        navigateRef.current('/patient/select-patient', { replace: true });
       }
     },
-    [navigate]
+    []
   );
 
   const selectHospital = useCallback(
@@ -751,34 +775,34 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
       }
 
       setAuthStep('select-patient');
-      navigate('/patient/select-patient');
+      navigateRef.current('/patient/select-patient');
     },
-    [navigate]
+    []
   );
 
   const selectPatient = useCallback(
     (patientId: string) => {
       const targetHospitalId = selectedHospitalId || hospitals[0]?.id || '';
       commitSession(targetHospitalId, patientId);
-      navigate('/patient/dashboard');
+      navigateRef.current('/patient/dashboard');
     },
-    [commitSession, hospitals, navigate, selectedHospitalId]
+    [commitSession, hospitals, selectedHospitalId]
   );
 
   const switchHospital = useCallback(() => {
-    navigate('/patient/select-patient', { replace: true });
-  }, [navigate]);
+    navigateRef.current('/patient/select-patient', { replace: true });
+  }, []);
 
   const switchPatient = useCallback(() => {
     setAuthStep('select-patient');
-    navigate('/patient/select-patient');
+    navigateRef.current('/patient/select-patient');
     showToast('Select a patient profile');
-  }, [navigate, showToast]);
+  }, [showToast]);
 
   const continueAsGuest = useCallback(() => {
     toast.error('Please sign in with your verified patient account to access your health portal.');
-    navigate('/patient/login', { replace: true });
-  }, [navigate]);
+    navigateRef.current('/patient/login', { replace: true });
+  }, []);
 
   const clearHospitalPatientCache = useCallback(() => {
     setSelectedHospitalId(null);
@@ -1095,67 +1119,125 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
     [appointments.length, labReports, prescriptions.length, records.length, unreadCount]
   );
 
-  const value: PatientPortalContextValue = {
-    isLoggedIn,
-    isGuest: false,
-    isLoading,
-    isRefreshing,
-    authStep,
-    loggedInIdentifier,
-    authAccount,
-    patient,
-    appointments,
-    records,
-    labReports,
-    prescriptions,
-    notifications,
-    vitals,
-    latestVital,
-    bills,
-    documents,
-    discharges,
-    familyCount,
-    settings,
-    language,
-    t,
-    doctors,
-    departments,
-    hospitals,
-    dashboardStats,
-    unreadCount,
-    otpHint: null,
-    authError,
-    portalError,
-    portalErrorKind,
-    syncedAt,
-    selectedHospitalId,
-    selectedPatientId,
-    selectedHospital,
-    activeSession,
-    availableHospitalsForPhone,
-    hospitalsLinkedToPhone: availableHospitalsForPhone,
-    availablePatientsForHospital,
-    setAuthStep,
-    setLanguage,
-    commitLoginSession,
-    refreshPortalData,
-    selectHospital,
-    selectPatient,
-    switchHospital,
-    switchPatient,
-    continueAsGuest,
-    logout,
-    bookAppointment,
-    cancelAppointment,
-    rescheduleAppointment,
-    markNotificationRead,
-    markAllNotificationsRead,
-    deleteNotification,
-    updateProfile,
-    updateSettings,
-    showToast,
-    clearHospitalPatientCache,
-  };
+  const value = useMemo<PatientPortalContextValue>(
+    () => ({
+      isLoggedIn,
+      isGuest: false,
+      isLoading,
+      isRefreshing,
+      authStep,
+      loggedInIdentifier,
+      authAccount,
+      patient,
+      appointments,
+      records,
+      labReports,
+      prescriptions,
+      notifications,
+      vitals,
+      latestVital,
+      bills,
+      documents,
+      discharges,
+      familyCount,
+      settings,
+      language,
+      t,
+      doctors,
+      departments,
+      hospitals,
+      dashboardStats,
+      unreadCount,
+      otpHint: null,
+      authError,
+      portalError,
+      portalErrorKind,
+      syncedAt,
+      selectedHospitalId,
+      selectedPatientId,
+      selectedHospital,
+      activeSession,
+      availableHospitalsForPhone,
+      hospitalsLinkedToPhone: availableHospitalsForPhone,
+      availablePatientsForHospital,
+      setAuthStep,
+      setLanguage,
+      commitLoginSession,
+      refreshPortalData,
+      selectHospital,
+      selectPatient,
+      switchHospital,
+      switchPatient,
+      continueAsGuest,
+      logout,
+      bookAppointment,
+      cancelAppointment,
+      rescheduleAppointment,
+      markNotificationRead,
+      markAllNotificationsRead,
+      deleteNotification,
+      updateProfile,
+      updateSettings,
+      showToast,
+      clearHospitalPatientCache,
+    }),
+    [
+      activeSession,
+      appointments,
+      authAccount,
+      authError,
+      authStep,
+      availableHospitalsForPhone,
+      availablePatientsForHospital,
+      bills,
+      bookAppointment,
+      cancelAppointment,
+      clearHospitalPatientCache,
+      commitLoginSession,
+      continueAsGuest,
+      dashboardStats,
+      deleteNotification,
+      departments,
+      discharges,
+      doctors,
+      documents,
+      familyCount,
+      hospitals,
+      isLoading,
+      isLoggedIn,
+      isRefreshing,
+      labReports,
+      language,
+      latestVital,
+      loggedInIdentifier,
+      logout,
+      markAllNotificationsRead,
+      markNotificationRead,
+      notifications,
+      patient,
+      portalError,
+      portalErrorKind,
+      prescriptions,
+      records,
+      refreshPortalData,
+      rescheduleAppointment,
+      selectHospital,
+      selectPatient,
+      selectedHospital,
+      selectedHospitalId,
+      selectedPatientId,
+      settings,
+      showToast,
+      switchHospital,
+      switchPatient,
+      syncedAt,
+      t,
+      unreadCount,
+      updateProfile,
+      updateSettings,
+      vitals,
+    ]
+  );
 
   return (
     <PatientPortalContext.Provider value={value}>

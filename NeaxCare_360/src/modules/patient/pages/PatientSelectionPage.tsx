@@ -349,7 +349,16 @@ export function PatientSelectionPage() {
           </div>
 
           {/* Cards */}
-          {filteredPatients.length === 0 ? (
+          {isLoading ? (
+            <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 lg:gap-6">
+              {Array.from({ length: 3 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="h-[280px] rounded-[20px] border border-[#e0ebfa] bg-white p-6 shadow-[0_8px_28px_rgba(47,124,246,0.07)] animate-pulse"
+                />
+              ))}
+            </div>
+          ) : filteredPatients.length === 0 ? (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}

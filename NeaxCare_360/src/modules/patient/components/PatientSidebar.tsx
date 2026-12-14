@@ -9,13 +9,11 @@ import {
   FolderOpen,
   ClipboardCheck,
   Activity,
-  Bell,
   User,
   Settings,
   LogOut,
   Heart,
   ChevronRight,
-  ShieldCheck,
   RefreshCw,
 } from 'lucide-react';
 import { usePatientPortal } from '../context/PatientPortalContext';
@@ -49,7 +47,6 @@ const navGroups = [
   {
     title: 'Account',
     items: [
-      { to: '/patient/notifications', icon: Bell, key: 'notifications' as const },
       { to: '/patient/profile', icon: User, key: 'profile' as const },
       { to: '/patient/settings', icon: Settings, key: 'settings' as const },
     ],
@@ -62,7 +59,7 @@ interface PatientSidebarProps {
 }
 
 export function PatientSidebar({ mobile, onNavigate }: PatientSidebarProps) {
-  const { t, logout, unreadCount, patient, switchPatient, availablePatientsForHospital } = usePatientPortal();
+  const { t, logout, patient, switchPatient, availablePatientsForHospital } = usePatientPortal();
   const displayName = patient.fullName || 'Patient';
   const initials = getInitials(displayName);
   const hasMultiple = availablePatientsForHospital.length > 1;
@@ -120,17 +117,6 @@ export function PatientSidebar({ mobile, onNavigate }: PatientSidebarProps) {
                       }`}
                     />
                     <span className="flex-1 min-w-0 truncate">{t.nav[key]}</span>
-                    {key === 'notifications' && unreadCount > 0 && (
-                      <span
-                        className={`h-5 min-w-5 px-1.5 rounded-full text-[10px] font-bold flex items-center justify-center transition-colors ${
-                          isActive
-                            ? 'bg-white text-indigo-700'
-                            : 'bg-rose-500 text-white shadow-sm'
-                        }`}
-                      >
-                        {unreadCount > 99 ? '99+' : unreadCount}
-                      </span>
-                    )}
                     {isActive && (
                       <ChevronRight size={14} className="text-white/70 shrink-0" />
                     )}
