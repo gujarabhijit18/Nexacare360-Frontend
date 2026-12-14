@@ -2315,6 +2315,23 @@ export const AppointmentsPage: React.FC = () => {
       const targetId = isNaN(apptIdNum) ? apptId : apptIdNum;
       const res = await checkOutAppointmentApi(targetId);
       if (!res?.success) throw new Error(res?.message || 'Unable to check out appointment.');
+      const returnedStatus = String(
+        res?.data?.appointment_status || (res?.data as any)?.status || ''
+      )
+        .toLowerCase()
+        .replace(/[_-]+/g, ' ')
+        .trim();
+      if (returnedStatus === 'completed' || returnedStatus === 'done' || returnedStatus === 'finished') {
+        try {
+          await updateAppointmentApi(targetId, { appointment_status: 'Checked-Out' } as any);
+        } catch {
+          try {
+            await updateAppointmentApi(targetId, { appointment_status: 'checked_out' } as any);
+          } catch {
+            // Keep check-out separated from appointment completion
+          }
+        }
+      }
       showStatus(t('appointmentManagement.toasts.checkedOut'), 'success');
       await refreshWorkflowAppointment(apptId);
     } catch (err: any) {
@@ -2333,6 +2350,11 @@ export const AppointmentsPage: React.FC = () => {
       const targetId = isNaN(apptIdNum) ? apptId : apptIdNum;
       const res = await completeQueueTokenApi(targetId);
       if (!res?.success) throw new Error(res?.message || 'Unable to complete queue token.');
+      try {
+        await updateAppointmentApi(targetId, { appointment_status: 'Completed' } as any);
+      } catch (updateErr) {
+        console.warn(`updateAppointmentApi for Completed failed for ${targetId}:`, updateErr);
+      }
       showStatus(t('appointmentManagement.toasts.queueCompleted'), 'success');
       await refreshWorkflowAppointment(apptId);
     } catch (err: any) {

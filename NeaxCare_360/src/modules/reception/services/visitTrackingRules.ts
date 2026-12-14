@@ -62,6 +62,162 @@ function firstNonEmpty(...values: unknown[]): string | undefined {
   return undefined;
 }
 
+export interface DeriveVisitStatusLocalFlags {
+  cancelled?: boolean;
+  completed?: boolean;
+  checkedOut?: boolean;
+  checkedIn?: boolean;
+  confirmed?: boolean;
+  override?: VisitStatus | null;
+}
+
+export interface DeriveVisitStatusInput {
+  apiStatus?: string | null;
+  notes?: string | null;
+  doctorId?: string | null;
+  isCancelledByAppt?: boolean;
+  rawItem?: any;
+  localFlags?: DeriveVisitStatusLocalFlags;
+}
+
+function normalizeVisitToken(value: unknown): string {
+  return String(value ?? '')
+    .toLowerCase()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function parseVisitStatusTag(notes?: string | null): VisitStatus | null {
+  if (!notes || typeof notes !== 'string') return null;
+  const match = notes.match(/\[VISIT_STATUS:([^\]]+)\]/);
+  return match ? (match[1] as VisitStatus) : null;
+}
+
+/**
+ * Derives VisitStatus while strictly separating Check-Out from Completed:
+ * - Backend `queue_status`/`token_status` COMPLETED never overrides an active
+ *   or Checked-Out appointment into Completed.
+ * - Explicit `Checked Out` on the appointment only transitions to `Completed`
+ *   when local appointment completion (`localFlags.completed`) is recorded.
+ */
+export function deriveVisitStatus({
+  apiStatus,
+  notes,
+  doctorId,
+  isCancelledByAppt,
+  rawItem,
+  localFlags,
+}: DeriveVisitStatusInput): VisitStatus {
+  const s = normalizeVisitToken(apiStatus || rawItem?.appointment_status || rawItem?.status);
+  const explicitVisit = normalizeVisitToken(
+    rawItem?.visit_status || rawItem?.visitStatus || rawItem?.check_in_status
+  );
+  const queueNorm = normalizeVisitToken(rawItem?.queue_status || rawItem?.token_status);
+
+  if (
+    isCancelledByAppt ||
+    s === 'cancelled' ||
+    s === 'canceled' ||
+    explicitVisit === 'cancelled' ||
+    explicitVisit === 'canceled'
+  ) {
+    return 'Cancelled';
+  }
+
+  if (
+    s === 'checked out' ||
+    s === 'checkout' ||
+    explicitVisit === 'checked out' ||
+    explicitVisit === 'checkout'
+  ) {
+    return localFlags?.completed ? 'Completed' : 'Checked Out';
+  }
+
+  if (
+    s === 'completed' ||
+    s === 'done' ||
+    s === 'finished' ||
+    s === 'success' ||
+    s === 'paid' ||
+    explicitVisit === 'completed' ||
+    explicitVisit === 'done' ||
+    explicitVisit === 'finished'
+  ) {
+    return 'Completed';
+  }
+
+  const isLiveCheckedOut =
+    Boolean(rawItem?.checked_out_at) ||
+    Boolean(rawItem?.check_out_time) ||
+    rawItem?.checked_out === true;
+
+  if (isLiveCheckedOut) {
+    return localFlags?.completed ? 'Completed' : 'Checked Out';
+  }
+
+  if (
+    s === 'in progress' ||
+    s === 'in consultation' ||
+    s === 'consulting' ||
+    explicitVisit === 'in progress' ||
+    explicitVisit === 'in consultation' ||
+    explicitVisit === 'consulting' ||
+    explicitVisit === 'calling' ||
+    (!s && !explicitVisit && (queueNorm === 'in progress' || queueNorm === 'in consultation' || queueNorm === 'calling'))
+  ) {
+    return 'In Consultation';
+  }
+
+  const isLiveCheckedIn =
+    Boolean(rawItem?.checked_in_at) ||
+    Boolean(rawItem?.check_in_time) ||
+    rawItem?.checked_in === true ||
+    rawItem?.is_checked_in === true ||
+    s === 'checked in' ||
+    explicitVisit === 'checked in';
+
+  if (isLiveCheckedIn) {
+    return 'Checked In';
+  }
+
+  if (s === 'confirmed' || s === 'confirm' || explicitVisit === 'confirmed') {
+    return 'Confirmed';
+  }
+
+  if (localFlags?.cancelled) {
+    return 'Cancelled';
+  }
+  if (localFlags?.completed) {
+    return 'Completed';
+  }
+  if (localFlags?.checkedOut) {
+    return 'Checked Out';
+  }
+  if (s !== 'scheduled' && s !== 'pending' && s !== 'arrived') {
+    if (localFlags?.checkedIn) {
+      return 'Checked In';
+    }
+    if (localFlags?.confirmed) {
+      return 'Confirmed';
+    }
+  }
+
+  const fromNotes = parseVisitStatusTag(notes);
+  if (fromNotes) {
+    return fromNotes;
+  }
+
+  if (s !== 'scheduled' && s !== 'pending' && localFlags?.override) {
+    return localFlags.override;
+  }
+
+  if (s === 'scheduled' || s === 'pending' || s === 'waiting') {
+    return doctorId ? 'Scheduled' : 'Arrived';
+  }
+  return 'Arrived';
+}
+
 function normalizeStatusFromApi(raw: any, fallback: VisitStatus): VisitStatus {
   const vs = String(
     raw?.visit_status ||
@@ -72,17 +228,27 @@ function normalizeStatusFromApi(raw: any, fallback: VisitStatus): VisitStatus {
       ''
   )
     .toLowerCase()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim();
 
-  if (!vs) return fallback;
+  if (!vs) {
+    if (raw?.check_out_time || raw?.checked_out_at) {
+      return fallback === 'Completed' ? 'Completed' : 'Checked Out';
+    }
+    return fallback;
+  }
   if (vs === 'completed' || vs === 'done' || vs === 'finished') return 'Completed';
-  if (vs === 'checked out' || vs === 'checked-out' || vs === 'checked_out' || raw?.check_out_time || raw?.checked_out_at) {
+  if (vs === 'checked out' || vs === 'checkout') {
+    return 'Checked Out';
+  }
+  if (raw?.check_out_time || raw?.checked_out_at) {
     return fallback === 'Completed' ? 'Completed' : 'Checked Out';
   }
-  if (vs === 'in consultation' || vs === 'in-consultation' || vs === 'in_consultation' || vs === 'in-progress' || vs === 'in_progress') {
+  if (vs === 'in consultation' || vs === 'in progress') {
     return 'In Consultation';
   }
-  if (vs === 'checked in' || vs === 'checked-in' || vs === 'checked_in' || raw?.check_in_time || raw?.checked_in_at) {
+  if (vs === 'checked in' || raw?.check_in_time || raw?.checked_in_at) {
     return 'Checked In';
   }
   if (vs === 'confirmed' || vs === 'confirm') return 'Confirmed';

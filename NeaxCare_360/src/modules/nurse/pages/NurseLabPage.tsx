@@ -84,6 +84,7 @@ import {
   resolveLabOrderEffectiveStatus,
   formatLabStatusLabel,
   selectBestSampleForOrder,
+  selectBestLabReportForOrder,
   buildLabOrdersQueryParams,
   matchesLabOrderPriority,
   matchesLabOrderFilters,
@@ -115,10 +116,8 @@ const SAMPLE_TYPES = [
 ];
 
 const SAMPLE_STATUS_OPTIONS = [
+  { value: 'pending', label: 'Pending' },
   { value: 'collected', label: 'Collected' },
-  { value: 'in_transit', label: 'In Transit' },
-  { value: 'received', label: 'Received' },
-  { value: 'processing', label: 'Processing' },
   { value: 'completed', label: 'Completed' },
   { value: 'rejected', label: 'Rejected' },
 ];
@@ -221,6 +220,8 @@ interface EnhancedLabReport {
   approvedAt?: string | null;
   generatedAt?: string | null;
   createdAt?: string | null;
+  orderedAt?: string | null;
+  completedAt?: string | null;
   reportPath?: string | null;
 }
 
@@ -852,10 +853,15 @@ export function NurseLabPage() {
     }): EnhancedLabReport[] => {
       const { nurseLabTestPairs, rawReportItems, orderById, sampleByOrderId, resolvePatient } = opts;
       const reportByOrderId = new Map<number, any>();
+      const candidateOrderIds = new Set<number>();
       rawReportItems.forEach((r: any) => {
-        const oid = Number(r?.test_order_id || 0);
-        if (oid > 0 && !reportByOrderId.has(oid)) {
-          reportByOrderId.set(oid, r);
+        const oid = Number(r?.test_order_id || r?.order_id || 0);
+        if (oid > 0) candidateOrderIds.add(oid);
+      });
+      candidateOrderIds.forEach((oid) => {
+        const bestReport = selectBestLabReportForOrder(rawReportItems, { testOrderId: oid });
+        if (bestReport) {
+          reportByOrderId.set(oid, bestReport);
         }
       });
 
@@ -873,9 +879,13 @@ export function NurseLabPage() {
         const orderId = Number(lt.id || lt.test_order_id || lt.order_id || 0);
         if (orderId > 0) seenOrderIds.add(orderId);
 
-        const linkedReport = orderId > 0 ? reportByOrderId.get(orderId) : undefined;
         const linkedOrder = orderId > 0 ? orderById.get(orderId) : undefined;
         const linkedSample = orderId > 0 ? sampleByOrderId.get(orderId) : undefined;
+        const linkedReport =
+          selectBestLabReportForOrder(rawReportItems, {
+            testOrderId: orderId,
+            reportNumber: lt.order_number || linkedOrder?.order_number,
+          }) || (orderId > 0 ? reportByOrderId.get(orderId) : undefined);
 
         const effectivePatientId =
           linkedReport?.patient_id ||
@@ -962,7 +972,9 @@ export function NurseLabPage() {
             (displayResult && String(displayResult).toLowerCase().includes('critical'))
         );
 
-        const numericReportId = linkedReport?.id ? Number(linkedReport.id) : null;
+        const numericReportId = linkedReport?.id || linkedReport?.report_id
+          ? Number(linkedReport.id || linkedReport.report_id)
+          : null;
 
         rows.push({
           id: numericReportId ? String(numericReportId) : `LT-${orderId || idx + 1}`,
@@ -981,8 +993,8 @@ export function NurseLabPage() {
           testType: displayTestType,
           testCode: lt.test_code || linkedOrder?.lab_test?.test_code || linkedOrder?.test_code,
           category: lt.category,
-          sampleType: lt.sample_type || linkedSample?.sample_type,
-          priority: lt.priority || linkedOrder?.priority,
+          sampleType: lt.sample_type || linkedSample?.sample_type || linkedOrder?.sample_type || linkedOrder?.lab_test?.sample_type || '',
+          priority: lt.priority || linkedOrder?.priority || linkedReport?.priority || '',
           orderedBy: displayDoctor,
           status: rawStatus,
           result: displayResult,
@@ -999,6 +1011,20 @@ export function NurseLabPage() {
           approvedAt: linkedReport?.approved_at || lt.completed_at,
           generatedAt: linkedReport?.generated_at,
           createdAt: linkedReport?.created_at || lt.created_at || lt.request_date,
+          orderedAt:
+            lt.ordered_at ||
+            lt.request_date ||
+            linkedOrder?.ordered_at ||
+            linkedOrder?.order_date ||
+            linkedOrder?.created_at ||
+            lt.created_at ||
+            null,
+          completedAt:
+            lt.completed_at ||
+            linkedReport?.completed_at ||
+            linkedReport?.approved_at ||
+            linkedOrder?.completed_at ||
+            null,
           reportPath: linkedReport?.report_path || null,
         });
       });
@@ -1011,6 +1037,7 @@ export function NurseLabPage() {
         const linkedSample = oid > 0 ? sampleByOrderId.get(oid) : undefined;
         const effectivePatientId = r.patient_id || linkedOrder?.patient_id || linkedSample?.patient_id || '';
         const pInfo = resolvePatient(effectivePatientId);
+        const docId = Number(r.doctor_id || linkedOrder?.doctor_id || linkedSample?.doctor_id || 0);
 
         const displayResult =
           r.summary ||
@@ -1044,7 +1071,20 @@ export function NurseLabPage() {
             linkedOrder?.test_name ||
             linkedSample?.test_type ||
             'Diagnostic Investigation',
-          orderedBy: r.doctor_name || r.ordered_by || linkedOrder?.doctor_name || linkedSample?.doctor_name || '—',
+          sampleType:
+            r.sample_type ||
+            linkedSample?.sample_type ||
+            linkedOrder?.sample_type ||
+            linkedOrder?.lab_test?.sample_type ||
+            '',
+          priority: r.priority || linkedOrder?.priority || '',
+          orderedBy:
+            r.doctor_name ||
+            r.ordered_by ||
+            linkedOrder?.doctor_name ||
+            (docId ? doctorsLookupRef.current.get(docId) : undefined) ||
+            linkedSample?.doctor_name ||
+            '—',
           status: statusVal,
           result: displayResult,
           remarks: r.remarks || '',
@@ -1060,6 +1100,15 @@ export function NurseLabPage() {
           approvedAt: r.approved_at,
           generatedAt: r.generated_at,
           createdAt: r.created_at,
+          orderedAt:
+            r.ordered_at ||
+            r.request_date ||
+            linkedOrder?.ordered_at ||
+            linkedOrder?.order_date ||
+            linkedOrder?.created_at ||
+            r.created_at ||
+            null,
+          completedAt: r.completed_at || r.approved_at || linkedOrder?.completed_at || null,
           reportPath: r.report_path,
         });
       });
@@ -1108,7 +1157,7 @@ export function NurseLabPage() {
           fetchAllPages((p) => listDoctorsApi(p)),
           fetchAllPages((p) => listDepartmentsApi(p)),
           fetchAllPages((p) => listLabSamplesApi(p), 25),
-          fetchAllPages((p) => listLabReportsApi(p)),
+          fetchAllPages((p) => listLabReportsApi(p), 25),
         ]);
 
         if (currentFetchId !== fetchIdRef.current) return;
@@ -2652,9 +2701,21 @@ export function NurseLabPage() {
     const cleanField = (val?: string | null) =>
       val && val !== '—' ? String(val).trim() : '';
 
+    const rawStatus = cleanField(sample.status).toLowerCase().replace(/\s+/g, '_');
+    let normalizedStatus = 'collected';
+    if (SAMPLE_STATUS_OPTIONS.some(opt => opt.value === rawStatus)) {
+      normalizedStatus = rawStatus;
+    } else if (rawStatus.includes('reject') || rawStatus.includes('cancel') || rawStatus.includes('declin')) {
+      normalizedStatus = 'rejected';
+    } else if (rawStatus.includes('comp')) {
+      normalizedStatus = 'completed';
+    } else if (rawStatus.includes('pend') || rawStatus.includes('order') || !rawStatus) {
+      normalizedStatus = 'pending';
+    }
+
     setEditSampleForm({
       sampleType: cleanField(sample.sampleType) || SAMPLE_TYPES[0],
-      status: cleanField(sample.status).toLowerCase().replace(/\s+/g, '_') || 'collected',
+      status: normalizedStatus,
       volume: cleanField(sample.volume),
       vialCondition: cleanField(sample.vialCondition),
       collectionDate: toDateTimeLocalInput(sample.collectionDate || sample.collectedAt),
@@ -2873,102 +2934,136 @@ export function NurseLabPage() {
     }
   };
 
-  // Download formal lab report PDF or generate structured clinical summary PDF
+  // Download formal lab report via Swagger GET /api/v1/lab/reports/{report_id}/download
   const handleDownloadReport = async (report: EnhancedLabReport) => {
     const safeName = String(report.reportNumber || `Lab-Report-${report.testOrderId || report.id}`)
       .replace(/[^A-Za-z0-9._-]+/g, '-');
-    setDownloadingReportId(String(report.id));
+    const trackingId = String(report.id);
+    setDownloadingReportId(trackingId);
     try {
-      const numericReportId =
-        report.reportId ?? (/^\d+$/.test(String(report.id)) ? Number(report.id) : 0);
+      let resolvedReportId =
+        report.reportId && Number(report.reportId) > 0
+          ? Number(report.reportId)
+          : /^\d+$/.test(String(report.id))
+          ? Number(report.id)
+          : 0;
 
-      if (numericReportId > 0) {
-        try {
-          const { blob, filename } = await downloadLabReportFileApi(numericReportId);
-          if (blob && blob.size > 0) {
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = filename || `${safeName}.pdf`;
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            URL.revokeObjectURL(url);
-            toast.success(`Downloaded ${filename || `${safeName}.pdf`}`);
-            return;
-          }
-        } catch (downloadErr) {
-          console.warn('Backend report download fallback to client PDF:', downloadErr);
+      if (!resolvedReportId || resolvedReportId <= 0) {
+        clearApiCache('/lab/reports');
+        const freshReports = await fetchAllPages((p) => listLabReportsApi(p), 25);
+        const matched = selectBestLabReportForOrder(freshReports, {
+          testOrderId: report.testOrderId,
+          reportNumber: report.reportNumber,
+          reportId: report.reportId,
+        });
+        const matchedId = Number(matched?.id || matched?.report_id || 0);
+        if (matchedId > 0) {
+          resolvedReportId = matchedId;
+          setReports((prev) =>
+            prev.map((item) =>
+              item.id === report.id ||
+              (report.testOrderId > 0 && item.testOrderId === report.testOrderId)
+                ? {
+                    ...item,
+                    id: String(matchedId),
+                    reportId: matchedId,
+                    reportNumber: matched?.report_number || item.reportNumber,
+                    reportPath: matched?.report_path ?? item.reportPath,
+                    status: matched?.status ? String(matched.status).toLowerCase().trim() : item.status,
+                  }
+                : item
+            )
+          );
+          setSelectedReport((prev) =>
+            prev && (prev.id === report.id || (report.testOrderId > 0 && prev.testOrderId === report.testOrderId))
+              ? {
+                  ...prev,
+                  id: String(matchedId),
+                  reportId: matchedId,
+                  reportNumber: matched?.report_number || prev.reportNumber,
+                  reportPath: matched?.report_path ?? prev.reportPath,
+                  status: matched?.status ? String(matched.status).toLowerCase().trim() : prev.status,
+                }
+              : prev
+          );
         }
       }
 
-      const { default: jsPDF } = await import('jspdf');
-      const doc = new jsPDF({ unit: 'pt', format: 'a4' });
-      const pageWidth = doc.internal.pageSize.getWidth();
-      let y = 48;
-
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(16);
-      doc.text('NexaCare 360 — Laboratory Test Report', 40, y);
-      y += 20;
-
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(10);
-      doc.setTextColor(90, 90, 90);
-      doc.text(`Generated: ${new Date().toLocaleString()}`, 40, y);
-      y += 14;
-      doc.setDrawColor(210, 210, 210);
-      doc.line(40, y, pageWidth - 40, y);
-      y += 22;
-
-      const rows: Array<[string, string]> = [
-        ['Report / Order #', report.reportNumber || '—'],
-        ['Patient Name', report.patientName || '—'],
-        ['Patient Code', report.patientCode || '—'],
-        ['Test Name', report.testType || '—'],
-        ['Test Code', report.testCode || '—'],
-        ['Ordered By', report.orderedBy || '—'],
-        ['Date', report.date || '—'],
-        ['Status', formatLabStatusLabel(report.status)],
-        ['Priority', String(report.priority || (report.critical ? 'Critical' : 'Normal')).toUpperCase()],
-      ];
-
-      rows.forEach(([label, val]) => {
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(60, 60, 60);
-        doc.text(`${label}:`, 40, y);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(20, 20, 20);
-        doc.text(String(val || '—'), 175, y);
-        y += 18;
-      });
-
-      y += 10;
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(30, 30, 30);
-      doc.text('Result / Summary:', 40, y);
-      y += 16;
-      doc.setFont('helvetica', 'normal');
-      const resultLines = doc.splitTextToSize(String(report.result || '—'), pageWidth - 80);
-      doc.text(resultLines, 40, y);
-      y += resultLines.length * 14 + 12;
-
-      if (report.remarks && report.remarks.trim()) {
-        doc.setFont('helvetica', 'bold');
-        doc.text('Clinical Notes / Remarks:', 40, y);
-        y += 16;
-        doc.setFont('helvetica', 'normal');
-        const noteLines = doc.splitTextToSize(String(report.remarks), pageWidth - 80);
-        doc.text(noteLines, 40, y);
+      if (!resolvedReportId || resolvedReportId <= 0) {
+        toast.error('Lab report is not generated yet for this test.');
+        return;
       }
 
-      doc.save(`${safeName}.pdf`);
-      toast.success(`Downloaded ${safeName}.pdf`);
+      const { blob, filename } = await downloadLabReportFileApi(resolvedReportId);
+
+      if (blob?.type?.includes('application/json')) {
+        const text = await blob.text();
+        let parsed: any = null;
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          // Non-JSON payload handled below
+        }
+        if (parsed && typeof parsed === 'object') {
+          const directUrl =
+            parsed.download_url ||
+            parsed.report_url ||
+            parsed.file_url ||
+            parsed.url ||
+            parsed.data?.download_url ||
+            parsed.data?.report_url ||
+            parsed.data?.file_url ||
+            parsed.data?.url;
+          if (typeof directUrl === 'string' && directUrl.trim()) {
+            const link = document.createElement('a');
+            link.href = directUrl.trim();
+            link.download = filename || `${safeName}.pdf`;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            toast.success(`Downloaded ${filename || `${safeName}.pdf`}`);
+            return;
+          }
+          toast.error(parsed.detail || parsed.message || 'Failed to download lab report.');
+          return;
+        }
+      }
+
+      if (!blob || blob.size === 0) {
+        throw new Error('Empty lab report file received from server.');
+      }
+
+      const mime = String(blob.type || '').toLowerCase();
+      const inferredExt = mime.includes('png')
+        ? '.png'
+        : mime.includes('jpeg') || mime.includes('jpg')
+        ? '.jpg'
+        : mime.includes('csv')
+        ? '.csv'
+        : mime.includes('spreadsheetml') || mime.includes('xlsx')
+        ? '.xlsx'
+        : mime.includes('html')
+        ? '.html'
+        : '.pdf';
+      const downloadName = filename || `${safeName}${inferredExt}`;
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = downloadName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast.success(`Downloaded ${downloadName}`);
     } catch (err: any) {
       console.error('Download lab report failed:', err);
-      toast.error(err?.message || 'Failed to download lab report.');
+      const errMsg = err?.detail || err?.message || 'Failed to download lab report.';
+      toast.error(typeof errMsg === 'string' ? errMsg : 'Failed to download lab report.');
     } finally {
-      setDownloadingReportId(null);
+      setDownloadingReportId((prev) => (prev === trackingId ? null : prev));
     }
   };
 
@@ -3062,6 +3157,8 @@ export function NurseLabPage() {
         r.reportNumber.toLowerCase().includes(q) ||
         r.testType.toLowerCase().includes(q) ||
         r.orderedBy.toLowerCase().includes(q) ||
+        (r.sampleType && r.sampleType.toLowerCase().includes(q)) ||
+        (r.priority && r.priority.toLowerCase().includes(q)) ||
         r.result.toLowerCase().includes(q) ||
         (r.remarks && r.remarks.toLowerCase().includes(q));
 
@@ -3739,10 +3836,14 @@ export function NurseLabPage() {
                         <th className="py-3 px-4 w-12 text-center">#</th>
                         <th className="py-3 px-4">REPORT #</th>
                         <th className="py-3 px-4">PATIENT DETAILS</th>
-                        <th className="py-3 px-4">INVESTIGATION & DOCTOR</th>
-                        <th className="py-3 px-4">DATE</th>
+                        <th className="py-3 px-4">TEST NAME</th>
+                        <th className="py-3 px-4">DOCTOR NAME</th>
+                        <th className="py-3 px-4">SAMPLE TYPE</th>
+                        <th className="py-3 px-4 text-center">PRIORITY</th>
+                        <th className="py-3 px-4">ORDERED AT</th>
+                        <th className="py-3 px-4">COMPLETED AT</th>
                         <th className="py-3 px-4 text-center">STATUS</th>
-                        <th className="py-3 px-4">RESULT / FINDINGS</th>
+                        <th className="py-3 px-4">RESULT</th>
                         <th className="py-3 px-4 text-right">ACTIONS</th>
                       </tr>
                     </thead>
@@ -3786,18 +3887,50 @@ export function NurseLabPage() {
                               </div>
                             </td>
                             <td className="py-3 px-4 whitespace-nowrap">
-                              <div>
-                                <div className="flex items-center gap-1.5">
-                                  <TestTube2 size={14} className="text-blue-500 dark:text-blue-400 shrink-0" />
-                                  <span className="text-neutral-900 dark:text-white font-semibold text-xs">{report.testType}</span>
-                                </div>
-                                <span className="text-[11px] text-neutral-500 dark:text-slate-400 font-medium block mt-0.5">
-                                  {report.orderedBy ? (report.orderedBy.startsWith('Dr') ? report.orderedBy : `Dr. ${report.orderedBy}`) : 'Attending Doctor'}
+                              <div className="flex items-center gap-1.5">
+                                <TestTube2 size={14} className="text-blue-500 dark:text-blue-400 shrink-0" />
+                                <span className="text-neutral-900 dark:text-white font-semibold text-xs">
+                                  {report.testType || '—'}
                                 </span>
                               </div>
                             </td>
-                            <td className="py-3 px-4 whitespace-nowrap text-xs font-mono text-neutral-600 dark:text-slate-300">
-                              {report.date || (report.createdAt ? report.createdAt.split('T')[0] : '—')}
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              <span className="text-xs font-medium text-neutral-700 dark:text-slate-300">
+                                {!report.orderedBy || report.orderedBy.trim() === '' || report.orderedBy.trim() === '—'
+                                  ? '—'
+                                  : /^dr\.?\s/i.test(report.orderedBy.trim())
+                                  ? report.orderedBy.trim()
+                                  : `Dr. ${report.orderedBy.trim()}`}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              {report.sampleType && report.sampleType.trim() !== '' && report.sampleType.trim() !== '—' ? (
+                                <span className="text-xs text-neutral-700 dark:text-slate-300 bg-neutral-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-neutral-200 dark:border-slate-700 inline-block font-medium capitalize">
+                                  {report.sampleType}
+                                </span>
+                              ) : (
+                                <span className="text-xs text-neutral-400 dark:text-slate-500 font-mono">—</span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 text-center whitespace-nowrap">
+                              {report.priority && report.priority.trim() !== '' && report.priority.trim() !== '—' ? (
+                                <span
+                                  className={cn(
+                                    'inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase border whitespace-nowrap',
+                                    priorityBadgeClass(report.priority)
+                                  )}
+                                >
+                                  {report.priority}
+                                </span>
+                              ) : (
+                                <span className="text-xs text-neutral-400 dark:text-slate-500 font-mono">—</span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap font-mono text-xs text-neutral-600 dark:text-slate-300">
+                              {formatLabDateTime(report.orderedAt)}
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap font-mono text-xs text-neutral-600 dark:text-slate-300">
+                              {formatLabDateTime(report.completedAt)}
                             </td>
                             <td className="py-3 px-4 text-center whitespace-nowrap">
                               {displayStatus === 'Approved' ? (
@@ -3831,15 +3964,6 @@ export function NurseLabPage() {
                               <div className="flex items-center justify-end gap-1.5 shrink-0">
                                 <button
                                   type="button"
-                                  onClick={() => handleViewReportDetail(report)}
-                                  className="h-7 px-2.5 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors cursor-pointer text-xs font-semibold flex items-center gap-1"
-                                  title="View report details"
-                                >
-                                  <Eye size={13} />
-                                  <span>View</span>
-                                </button>
-                                <button
-                                  type="button"
                                   disabled={downloadingReportId === String(report.id)}
                                   onClick={() => void handleDownloadReport(report)}
                                   className="h-7 px-2.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors cursor-pointer text-xs font-semibold flex items-center gap-1 disabled:opacity-60 disabled:cursor-wait"
@@ -3851,21 +3975,6 @@ export function NurseLabPage() {
                                     <Download size={13} />
                                   )}
                                   <span>Download</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedReport(report);
-                                    setIsReportModalOpen(true);
-                                    if (printTimerRef.current !== null) {
-                                      window.clearTimeout(printTimerRef.current);
-                                    }
-                                    printTimerRef.current = window.setTimeout(() => window.print(), 300);
-                                  }}
-                                  className="h-7 px-2 rounded-lg border border-neutral-200 dark:border-slate-700 hover:bg-neutral-100 dark:hover:bg-slate-800 text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white transition-colors cursor-pointer"
-                                  title="Print Diagnostic Report"
-                                >
-                                  <Printer size={13} />
                                 </button>
                               </div>
                             </td>
@@ -4256,12 +4365,6 @@ export function NurseLabPage() {
                             value={editSampleForm.status}
                             onChange={e => setEditSampleForm(f => ({ ...f, status: e.target.value }))}
                           >
-                            {editSampleForm.status &&
-                              !SAMPLE_STATUS_OPTIONS.some(opt => opt.value === editSampleForm.status) && (
-                                <option value={editSampleForm.status}>
-                                  {formatLabStatusLabel(editSampleForm.status)}
-                                </option>
-                              )}
                             {SAMPLE_STATUS_OPTIONS.map(opt => (
                               <option key={opt.value} value={opt.value}>
                                 {opt.label}
@@ -4904,15 +5007,15 @@ export function NurseLabPage() {
                     </>
                   )}
                   {selectedReport.reportPath && (
-                    <a
-                      href={selectedReport.reportPath}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-primary-600 dark:text-primary-400 hover:text-primary-700 hover:underline flex items-center gap-1 font-semibold"
+                    <button
+                      type="button"
+                      disabled={downloadingReportId === String(selectedReport.id)}
+                      onClick={() => void handleDownloadReport(selectedReport)}
+                      className="text-primary-600 dark:text-primary-400 hover:text-primary-700 hover:underline flex items-center gap-1 font-semibold cursor-pointer disabled:opacity-60"
                     >
                       <ExternalLink size={11} />
                       Download Raw Report
-                    </a>
+                    </button>
                   )}
                 </div>
               </div>

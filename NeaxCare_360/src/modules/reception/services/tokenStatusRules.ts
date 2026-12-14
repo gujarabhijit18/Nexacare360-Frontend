@@ -24,6 +24,7 @@ export interface DeriveAppointmentStatusInput {
   notes?: string | null;
   localCheckedOut?: boolean;
   localTokenCompleted?: boolean;
+  localAppointmentCompleted?: boolean;
   localCheckedIn?: boolean;
 }
 
@@ -74,7 +75,10 @@ export function deriveAppointmentStatus(input: DeriveAppointmentStatusInput): To
 
   // If the backend gave an explicit appointment_status, trust it first.
   if (explicitAppt) {
-    if (explicitAppt === 'Cancelled' || explicitAppt === 'Completed' || explicitAppt === 'Checked Out') {
+    if (explicitAppt === 'Checked Out') {
+      return input.localAppointmentCompleted ? 'Completed' : 'Checked Out';
+    }
+    if (explicitAppt === 'Cancelled' || explicitAppt === 'Completed') {
       return explicitAppt;
     }
     // Upgrade pre-checkout statuses only if actual checkout timestamp/override is recorded

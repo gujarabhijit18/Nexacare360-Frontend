@@ -166,6 +166,7 @@ function mapApiItemsToReceptionBillItems(
       unitPrice: uPrice,
       lineTotal: lTotal,
       itemType: String(i.item_type ?? i.itemType ?? ''),
+      gstRate: Number(i.gst_rate ?? i.gstRate ?? i.tax_rate ?? i.taxRate ?? gstRate),
     };
   });
 }
@@ -1338,6 +1339,13 @@ export async function updateReceptionBill(
     dueDate?: string;
     newlyCollectedAmount?: number;
     transactionReference?: string;
+    items?: Array<{
+      description: string;
+      quantity: number;
+      unit_price: number;
+      gst_rate: number;
+      item_type: string;
+    }>;
   }
 ): Promise<boolean> {
   const billObj = typeof bill === 'object' && bill !== null ? bill : undefined;
@@ -1360,12 +1368,54 @@ export async function updateReceptionBill(
       }
     : localMatch;
 
-  const fee = payload.consultationFee ?? existingBill?.consultationFee ?? 0;
+  const hasCustomItems = Array.isArray(payload.items) && payload.items.length > 0;
+  const itemsSubtotal = hasCustomItems
+    ? payload.items!.reduce(
+        (sum, it) => sum + Math.max(1, Number(it.quantity) || 1) * Math.max(0, Number(it.unit_price) || 0),
+        0
+      )
+    : 0;
+  const consultationItemsSubtotal = hasCustomItems
+    ? payload.items!
+        .filter((it) => {
+          const t = String(it.item_type || '').toLowerCase();
+          const d = String(it.description || '').toLowerCase();
+          return t === 'consultation' || d.includes('consultation');
+        })
+        .reduce((sum, it) => sum + Math.max(1, Number(it.quantity) || 1) * Math.max(0, Number(it.unit_price) || 0), 0)
+    : 0;
+
+  const fee = hasCustomItems
+    ? Math.round(itemsSubtotal * 100) / 100
+    : (payload.consultationFee ?? existingBill?.consultationFee ?? 0);
+  const consultationFeeVal = hasCustomItems
+    ? (consultationItemsSubtotal > 0 ? Math.round(consultationItemsSubtotal * 100) / 100 : fee)
+    : fee;
   const gstRate = payload.tax ?? payload.gstRate ?? existingBill?.tax ?? 0;
-  const discount = payload.discount ?? existingBill?.discount ?? 0;
-  const discountPercent = payload.discountPercent ?? (fee > 0 ? (discount / fee) * 100 : 0);
+  const discountPercent =
+    payload.discountPercent !== undefined
+      ? payload.discountPercent
+      : (fee > 0 && payload.discount !== undefined ? (payload.discount / fee) * 100 : 0);
+  const discount =
+    payload.discount !== undefined
+      ? payload.discount
+      : Math.round(fee * (discountPercent / 100) * 100) / 100;
   const netAmount = Math.max(0, fee - discount);
-  const gstAmount = Math.max(0, Math.round(((fee * gstRate) / 100) * 100) / 100);
+  const gstAmount = hasCustomItems
+    ? Math.max(
+        0,
+        Math.round(
+          payload.items!.reduce(
+            (sum, it) =>
+              sum +
+              Math.max(1, Number(it.quantity) || 1) *
+                Math.max(0, Number(it.unit_price) || 0) *
+                (Number(it.gst_rate ?? gstRate) / 100),
+            0
+          ) * 100
+        ) / 100
+      )
+    : Math.max(0, Math.round(((fee * gstRate) / 100) * 100) / 100);
   const total = Math.max(0, Math.round((netAmount + gstAmount) * 100) / 100);
 
   const previousPaid = Number(
@@ -1381,32 +1431,48 @@ export async function updateReceptionBill(
     newCollection = Math.max(0, Math.round((payload.paidAmount - previousPaid) * 100) / 100);
   }
 
-  const rawPaid = payload.paidAmount !== undefined
-    ? payload.paidAmount
-    : Math.round((previousPaid + newCollection) * 100) / 100;
-
   const refund = payload.refundAmount !== undefined ? payload.refundAmount : 0;
-  const netPaid = Math.max(0, rawPaid - refund);
-  const balance = payload.balanceAmount !== undefined ? payload.balanceAmount : Math.max(0, Math.round((total - netPaid) * 100) / 100);
   const dueDateStr = payload.dueDate || existingBill?.dueDate || new Date().toISOString().split('T')[0];
   const todayStr = new Date().toISOString().split('T')[0];
 
   let status: ReceptionPaymentStatus = payload.paymentStatus || existingBill?.paymentStatus || 'Pending';
-  if (status !== 'Refunded' && status !== 'Cancelled') {
-    if (netPaid >= total && total > 0) {
-      status = 'Paid';
-    } else if (netPaid > 0 && balance > 0) {
-      status = 'Partial';
-    } else if (dueDateStr < todayStr && balance > 0) {
-      status = 'Overdue';
-    } else if (balance > 0 && netPaid === 0) {
-      status = 'Pending';
+  let netPaid = previousPaid;
+  let balance = Math.max(0, Math.round((total - netPaid) * 100) / 100);
+
+  if (newCollection === 0 && refund === 0 && payload.paymentStatus !== undefined) {
+    status = payload.paymentStatus;
+    if (status === 'Paid') {
+      netPaid = total;
+      balance = 0;
+    } else {
+      netPaid = payload.paidAmount !== undefined ? Math.max(0, payload.paidAmount) : previousPaid;
+      balance = payload.balanceAmount !== undefined
+        ? Math.max(0, payload.balanceAmount)
+        : Math.max(0, Math.round((total - netPaid) * 100) / 100);
+    }
+  } else {
+    const rawPaid = payload.paidAmount !== undefined
+      ? payload.paidAmount
+      : Math.round((previousPaid + newCollection) * 100) / 100;
+    netPaid = Math.max(0, rawPaid - refund);
+    balance = payload.balanceAmount !== undefined ? payload.balanceAmount : Math.max(0, Math.round((total - netPaid) * 100) / 100);
+
+    if (status !== 'Refunded' && status !== 'Cancelled') {
+      if (netPaid >= total && total > 0) {
+        status = 'Paid';
+      } else if (netPaid > 0 && balance > 0) {
+        status = 'Partial';
+      } else if (dueDateStr < todayStr && balance > 0) {
+        status = 'Overdue';
+      } else if (balance > 0 && netPaid === 0) {
+        status = 'Pending';
+      }
     }
   }
 
   const updatePayload: Record<string, any> = {
-    consultation_fee: fee,
-    consultationFee: fee,
+    consultation_fee: consultationFeeVal,
+    consultationFee: consultationFeeVal,
     subtotal: fee,
     discount_rate: discountPercent,
     discountRate: discountPercent,
@@ -1430,16 +1496,23 @@ export async function updateReceptionBill(
     paidAmount: netPaid,
     balance_amount: balance,
     balanceAmount: balance,
+    status,
     payment_status: status,
     paymentStatus: status,
+    billing_status: status,
+    billingStatus: status,
     payment_mode: payload.paymentMode || existingBill?.paymentMode || 'Cash',
     paymentMode: payload.paymentMode || existingBill?.paymentMode || 'Cash',
     due_date: dueDateStr,
     dueDate: dueDateStr,
+    due_date_time: dueDateStr,
   };
 
   if (payload.notes !== undefined) {
     updatePayload.notes = payload.notes;
+    updatePayload.remarks = payload.notes;
+    updatePayload.invoice_remarks = payload.notes;
+    updatePayload.invoiceRemarks = payload.notes;
   }
 
   const finalId = await resolveNumericBillId(existingBill || bill);
@@ -1502,6 +1575,8 @@ export async function updateReceptionBill(
   }
 
   const metadataChanged =
+    hasCustomItems ||
+    (payload.paymentStatus !== undefined && payload.paymentStatus !== existingBill?.paymentStatus) ||
     (payload.consultationFee !== undefined &&
       Math.abs(payload.consultationFee - (existingBill?.consultationFee ?? 0)) > 0.001) ||
     (payload.discount !== undefined &&
@@ -1535,8 +1610,27 @@ export async function updateReceptionBill(
       return t === 'consultation' || d.includes('consultation');
     }).length;
 
-    const buildItemsWithRate = (rate: number) =>
-      nonTaxItems.length > 0
+    const buildItemsWithRate = (rate: number, clampItemRates = false) =>
+      hasCustomItems
+        ? payload.items!.map((it) => {
+            const itemRate = clampItemRates
+              ? Math.min(rate, Number(it.gst_rate ?? rate))
+              : Number(it.gst_rate ?? rate);
+            const qty = Math.max(1, Number(it.quantity) || 1);
+            const unitPrice = Math.max(0, Number(it.unit_price) || 0);
+            return {
+              description: it.description,
+              quantity: qty,
+              unit_price: unitPrice,
+              unitPrice,
+              gst_rate: itemRate,
+              gstRate: itemRate,
+              tax_rate: itemRate,
+              item_type: it.item_type,
+              itemType: it.item_type,
+            };
+          })
+        : nonTaxItems.length > 0
         ? nonTaxItems.map((it: any) => {
             const qty = Math.max(1, Number(it.quantity ?? 1) || 1);
             const itemType = String(it.item_type ?? it.itemType ?? 'service');
@@ -1584,7 +1678,7 @@ export async function updateReceptionBill(
       const updateRes = await updateBillApi(finalId, updatePayload);
       saveBillEditOverride(overrideTarget, {
         tax: gstRate,
-        consultationFee: fee,
+        consultationFee: consultationFeeVal,
         discount,
         discountPercent,
       });
@@ -1593,7 +1687,21 @@ export async function updateReceptionBill(
       const errStatus = updateErr?.status ?? updateErr?.response?.status;
       if (gstRate > 18 && errStatus === 422) {
         const clampedRate = 18;
-        const clampedGstAmt = Math.max(0, Math.round(((fee * clampedRate) / 100) * 100) / 100);
+        const clampedGstAmt = hasCustomItems
+          ? Math.max(
+              0,
+              Math.round(
+                payload.items!.reduce(
+                  (sum, it) =>
+                    sum +
+                    Math.max(1, Number(it.quantity) || 1) *
+                      Math.max(0, Number(it.unit_price) || 0) *
+                      (Math.min(clampedRate, Number(it.gst_rate ?? clampedRate)) / 100),
+                  0
+                ) * 100
+              ) / 100
+            )
+          : Math.max(0, Math.round(((fee * clampedRate) / 100) * 100) / 100);
         const clampedPayload = {
           ...updatePayload,
           gst_rate: clampedRate,
@@ -1606,13 +1714,13 @@ export async function updateReceptionBill(
           taxAmount: clampedGstAmt,
           gst_amount: clampedGstAmt,
           gstAmount: clampedGstAmt,
-          items: buildItemsWithRate(clampedRate),
+          items: buildItemsWithRate(clampedRate, true),
         };
         try {
           const retryRes = await updateBillApi(finalId, clampedPayload);
           saveBillEditOverride(overrideTarget, {
             tax: gstRate,
-            consultationFee: fee,
+            consultationFee: consultationFeeVal,
             discount,
             discountPercent,
           });
