@@ -1445,9 +1445,9 @@ const isJsonBlob = (blob) =>
 const getPatientApiRoot = () => {
   const envBase = import.meta.env.VITE_API_BASE_URL;
   const envProxy = import.meta.env.VITE_API_PROXY_TARGET;
-  let backendRoot = "https://127.0.0.1:8000//api/v1";
+  let backendRoot = "https://api-testing.nexacare360.com//api/v1";
   if (import.meta.env.DEV) {
-    backendRoot = envProxy ? `${envProxy}/api/v1` : "https://127.0.0.1:8000//api/v1";
+    backendRoot = envProxy ? `${envProxy}/api/v1` : "https://api-testing.nexacare360.com//api/v1";
   } else if (envBase && envBase.startsWith("http")) {
     backendRoot = envBase;
   }
