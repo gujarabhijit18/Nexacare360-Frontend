@@ -16,6 +16,7 @@ import { useLab } from '../context/LabContext';
 import { useApp } from '@/context/AppContext';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Pagination } from '@/components/ui/Pagination';
+import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/SearchableSelect';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -45,6 +46,7 @@ interface OrderDetailView {
     patientName: string;
     doctorName: string;
     testType: string;
+    labTestId?: number | null;
     orderDate: string;
     priority: string;
     notes: string;
@@ -167,6 +169,7 @@ export interface ResolvedLabOrder {
   patientPhone: string;
   doctorName: string;
   testType: string;
+  labTestId?: number | null;
   category: string;
   testCode: string;
   sampleType: string;
@@ -252,7 +255,8 @@ export function LabTestOrderManagementPage() {
 
   // Edit Modal State
   const [showEditModal, setShowEditModal] = useState(false);
-  const [editOrderData, setEditOrderData] = useState({ priority: 'Normal', notes: '', order_id: null as any });
+  const [isUpdatingOrder, setIsUpdatingOrder] = useState(false);
+  const [editOrderData, setEditOrderData] = useState({ lab_test_id: '', priority: 'Normal', notes: '', order_id: null as any });
 
   const [labTests, setLabTests] = useState<LabTest[]>([]);
   const [doctorsList, setDoctorsList] = useState<any[]>([]);
@@ -583,10 +587,23 @@ export function LabTestOrderManagementPage() {
     const fetchLabTests = async () => {
       if (!hasApiAccessToken()) return;
       try {
-        const res = await listLabTestsApi({ page: 1, size: 100 });
+        const res = await listLabTestsApi({ page: 1, size: 20 });
         if (res?.success && res?.data?.items) {
-          const apiItems = res.data.items;
-          setLabTests(apiItems);
+          let allItems = [...res.data.items];
+          const totalPagesCount = Number(res.data.pages || 1);
+          if (totalPagesCount > 1) {
+            const extraResponses = await Promise.all(
+              Array.from({ length: Math.min(totalPagesCount, 25) - 1 }, (_, i) =>
+                listLabTestsApi({ page: i + 2, size: 20 }).catch(() => null)
+              )
+            );
+            for (const extraRes of extraResponses) {
+              if (extraRes?.success && Array.isArray(extraRes?.data?.items)) {
+                allItems = allItems.concat(extraRes.data.items);
+              }
+            }
+          }
+          setLabTests(allItems);
         }
       } catch (err) {
         console.error('Failed to fetch lab tests:', err);
@@ -860,9 +877,37 @@ export function LabTestOrderManagementPage() {
     }
   };
 
+  const labTestEditOptions = useMemo<SearchableSelectOption[]>(() => {
+    const opts: SearchableSelectOption[] = (labTests || [])
+      .filter((test): test is LabTest => Boolean(test?.id))
+      .map((test) => ({
+        value: String(test.id),
+        label: test.test_code || String(test.id),
+        details: [test.test_name, test.category].filter(Boolean).join(' • ') || undefined,
+        badge: test.price != null ? `₹${Number(test.price).toLocaleString('en-IN')}` : undefined,
+      }));
+    if (
+      editOrderData.lab_test_id &&
+      !opts.some((opt) => opt.value === String(editOrderData.lab_test_id))
+    ) {
+      opts.unshift({
+        value: String(editOrderData.lab_test_id),
+        label: selectedOrder?.testCode || String(editOrderData.lab_test_id),
+        details: selectedOrder?.testType || undefined,
+      });
+    }
+    return opts;
+  }, [labTests, editOrderData.lab_test_id, selectedOrder?.testCode, selectedOrder?.testType]);
+
   const handleEditClick = (order: any) => {
     setSelectedOrder(order);
+    const resolvedLabTestId =
+      order.labTestId ??
+      order.apiOriginal?.lab_test_id ??
+      order.apiOriginal?.lab_test?.id ??
+      '';
     setEditOrderData({
+      lab_test_id: resolvedLabTestId ? String(resolvedLabTestId) : '',
       priority: order.priority || 'Normal',
       notes: order.notes || '',
       order_id: order.dbId
@@ -872,25 +917,33 @@ export function LabTestOrderManagementPage() {
 
   const handleEditSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editOrderData.order_id) {
-      toast.error('Cannot edit local order via API.');
+    if (!editOrderData.order_id || isUpdatingOrder) {
+      if (!editOrderData.order_id) toast.error('Cannot edit local order via API.');
       return;
     }
+    const parsedLabTestId = Number(editOrderData.lab_test_id);
+    if (!Number.isFinite(parsedLabTestId) || parsedLabTestId <= 0) {
+      toast.error(t('labTestOrderManagementPage.editModal.labTestRequired', 'Please select a valid Lab Test ID.'));
+      return;
+    }
+    setIsUpdatingOrder(true);
     try {
       const res = await updateLabOrderApi(editOrderData.order_id, {
+        lab_test_id: parsedLabTestId,
         priority: editOrderData.priority,
         notes: editOrderData.notes
       });
       if (res?.success) {
         toast.success(t('labTestOrderManagementPage.toasts.orderUpdated', 'Order updated successfully.'));
         setShowEditModal(false);
-        refreshOrders();
-        fetchOrders();
+        await Promise.all([refreshOrders(), fetchOrders()]);
       } else {
         toast.error(res?.message || t('labTestOrderManagementPage.toasts.orderUpdateFailed', 'Failed to update test order.'));
       }
     } catch (err) {
       showApiError(err, t('labTestOrderManagementPage.toasts.orderUpdateFailed', 'Failed to update test order.'));
+    } finally {
+      setIsUpdatingOrder(false);
     }
   };
 
@@ -951,6 +1004,7 @@ export function LabTestOrderManagementPage() {
         )
       );
 
+      const labTestId = item.lab_test_id ?? item.lab_test?.id ?? matchedLabTest?.id ?? null;
       const testType = item.test_name || item.lab_test?.test_name || matchedLabTest?.test_name || 'Unknown Test';
       const category = item.lab_test?.category || matchedLabTest?.category || '';
       const testCode = item.lab_test?.test_code || matchedLabTest?.test_code || '';
@@ -968,6 +1022,7 @@ export function LabTestOrderManagementPage() {
         patientPhone,
         doctorName: doctorName || 'Unknown',
         testType,
+        labTestId,
         category,
         testCode,
         sampleType,
@@ -1008,8 +1063,9 @@ export function LabTestOrderManagementPage() {
             (cleanNum && o.patientId === cleanNum) ||
             (o.patientPhone && o.patientPhone.toLowerCase().includes(term)) ||
 
-            // Test Type & Category (test name, code, category, sample type, department)
+            // Test Type & Category (test name, lab_test_id, code, category, sample type, department)
             o.testType?.toLowerCase().includes(term) ||
+            (o.labTestId != null && String(o.labTestId) === (cleanNum || term)) ||
             (o.category && o.category.toLowerCase().includes(term)) ||
             (o.testCode && o.testCode.toLowerCase().includes(term)) ||
             (o.sampleType && o.sampleType.toLowerCase().includes(term)) ||
@@ -1370,9 +1426,16 @@ export function LabTestOrderManagementPage() {
                         <span className="font-semibold text-neutral-900 dark:text-white text-xs sm:text-sm">{order.patientName}</span>
                       </td>
                       <td className="py-3 px-3 sm:px-4 whitespace-nowrap">
-                        <div className="flex items-center gap-1.5">
-                          <TestTube2 size={15} className="text-blue-500 dark:text-blue-400 shrink-0" />
-                          <span className="text-neutral-700 dark:text-neutral-200 text-xs sm:text-sm">{order.testType}</span>
+                        <div className="flex flex-col gap-0.5">
+                          <div className="flex items-center gap-1.5">
+                            <TestTube2 size={15} className="text-blue-500 dark:text-blue-400 shrink-0" />
+                            <span className="text-neutral-700 dark:text-neutral-200 text-xs sm:text-sm">{order.testType}</span>
+                          </div>
+                          {order.labTestId != null && (
+                            <span className="text-[11px] font-mono text-neutral-500 dark:text-neutral-400 pl-5">
+                              {t('labTestOrderManagementPage.table.labTestId', 'Lab Test ID: #{{id}}', { id: order.labTestId })}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="py-3 px-3 sm:px-4 text-neutral-500 dark:text-neutral-400 whitespace-nowrap text-xs sm:text-sm">
@@ -1958,6 +2021,12 @@ export function LabTestOrderManagementPage() {
                     <p className="text-sm font-bold text-neutral-900 dark:text-white">{detailedOrder.api.lab_test.test_name}</p>
                     <div className="grid grid-cols-2 gap-2 text-xs">
                       <div>
+                        <span className="text-neutral-500 dark:text-neutral-400">{t('labTestOrderManagementPage.detailModal.labTestId', 'Lab Test ID')}</span>
+                        <p className="font-mono font-semibold text-neutral-800 dark:text-neutral-200">
+                          #{detailedOrder.api.lab_test_id ?? detailedOrder.api.lab_test.id}
+                        </p>
+                      </div>
+                      <div>
                         <span className="text-neutral-500 dark:text-neutral-400">{t('labTestOrderManagementPage.detailModal.code', 'Code')}</span>
                         <p className="font-mono font-semibold text-neutral-800 dark:text-neutral-200">{detailedOrder.api.lab_test.test_code}</p>
                       </div>
@@ -2005,6 +2074,13 @@ export function LabTestOrderManagementPage() {
                       {t('labTestOrderManagementPage.detailModal.test', 'Test')}
                     </p>
                     <p className="text-sm font-bold text-neutral-900 dark:text-white">{detailedOrder.listOrder.testType}</p>
+                    {(detailedOrder.api?.lab_test_id ?? detailedOrder.listOrder.labTestId) != null && (
+                      <p className="text-xs font-mono text-neutral-500 dark:text-neutral-400 mt-0.5">
+                        {t('labTestOrderManagementPage.detailModal.labTestIdValue', 'Lab Test ID: #{{id}}', {
+                          id: detailedOrder.api?.lab_test_id ?? detailedOrder.listOrder.labTestId,
+                        })}
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -2073,12 +2149,28 @@ export function LabTestOrderManagementPage() {
                 />
               </div>
 
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
+                  {t('labTestOrderManagementPage.editModal.labTestIdLabel', 'Lab Test ID')}
+                </label>
+                <SearchableSelect
+                  options={labTestEditOptions}
+                  value={editOrderData.lab_test_id}
+                  onChange={(val) => setEditOrderData({ ...editOrderData, lab_test_id: val })}
+                  placeholder={t('labTestOrderManagementPage.editModal.labTestIdPlaceholder', 'Select lab test (ID)...')}
+                  searchPlaceholder={t('labTestOrderManagementPage.editModal.labTestIdSearch', 'Search by test ID, name or code...')}
+                />
+              </div>
+
               <div className="pt-4 flex flex-col-reverse sm:flex-row justify-end gap-2 pb-6">
-                <Button variant="outline" type="button" onClick={() => setShowEditModal(false)} className="w-full sm:w-auto text-neutral-700 dark:text-neutral-200 border-neutral-200 dark:border-white/10 hover:bg-neutral-50 dark:hover:bg-slate-800 bg-white dark:bg-slate-900 shadow-sm cursor-pointer">
+                <Button variant="outline" type="button" onClick={() => setShowEditModal(false)} disabled={isUpdatingOrder} className="w-full sm:w-auto text-neutral-700 dark:text-neutral-200 border-neutral-200 dark:border-white/10 hover:bg-neutral-50 dark:hover:bg-slate-800 bg-white dark:bg-slate-900 shadow-sm cursor-pointer">
                   {t('labTestOrderManagementPage.editModal.cancel', 'Cancel')}
                 </Button>
-                <Button type="submit" className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-sm cursor-pointer">
-                  {t('labTestOrderManagementPage.editModal.save', 'Save Changes')}
+                <Button type="submit" disabled={isUpdatingOrder} className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-sm cursor-pointer inline-flex items-center justify-center gap-1.5">
+                  {isUpdatingOrder && <Loader2 size={14} className="animate-spin" />}
+                  {isUpdatingOrder
+                    ? t('labTestOrderManagementPage.editModal.saving', 'Saving...')
+                    : t('labTestOrderManagementPage.editModal.save', 'Save Changes')}
                 </Button>
               </div>
             </form>
