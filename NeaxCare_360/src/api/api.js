@@ -3928,31 +3928,47 @@ export const sanitizePharmacyInvoicePayload = (payload, isUpdate = false) => {
   }
 
   if (Array.isArray(payload.items)) {
-    sanitized.items = payload.items
-      .map((item) => {
-        if (!item || typeof item !== "object") return null;
-        const medId = Number(item.medicine_id ?? item.medicineId);
-        if (!Number.isInteger(medId) || medId <= 0 || medId >= 100000000) return null;
-        const qty = Math.max(1, Math.floor(Number(item.quantity ?? 1) || 1));
-        const rawUnitPrice = item.unit_price ?? item.unitPrice;
-        const unitPriceNum = Number(rawUnitPrice);
-        const cleanUnitPrice =
-          rawUnitPrice !== undefined &&
-            rawUnitPrice !== null &&
-            rawUnitPrice !== "" &&
-            Number.isFinite(unitPriceNum) &&
-            unitPriceNum > 0
-            ? Number(unitPriceNum.toFixed(2))
-            : null;
-        const cleanBatch = sanitizePharmacyBatchNumber(item.batch_number ?? item.batchNumber);
-        return {
-          medicine_id: medId,
-          quantity: qty,
-          unit_price: cleanUnitPrice,
-          batch_number: cleanBatch,
-        };
-      })
-      .filter(Boolean);
+    const validatedItems = [];
+    for (let idx = 0; idx < payload.items.length; idx += 1) {
+      const item = payload.items[idx];
+      if (!item || typeof item !== "object") {
+        throw Object.assign(new Error(`Invoice item #${idx + 1} is invalid.`), { status: 422 });
+      }
+      const medId = Number(item.medicine_id ?? item.medicineId);
+      if (!Number.isInteger(medId) || medId <= 0 || medId >= 100000000) {
+        throw Object.assign(
+          new Error(`Invoice item '${item.medicine_name || item.medicineName || `#${idx + 1}`}' has an invalid medicine ID.`),
+          { status: 422 }
+        );
+      }
+      const qtyRaw = Number(item.quantity ?? 1);
+      if (!Number.isFinite(qtyRaw) || qtyRaw < 1) {
+        throw Object.assign(
+          new Error(`Invoice item '${item.medicine_name || item.medicineName || `#${idx + 1}`}' must have quantity >= 1.`),
+          { status: 422 }
+        );
+      }
+      const qty = Math.max(1, Math.floor(qtyRaw));
+      const rawUnitPrice = item.unit_price ?? item.unitPrice;
+      const hasExplicitUnitPrice =
+        rawUnitPrice !== undefined && rawUnitPrice !== null && rawUnitPrice !== "";
+      const unitPriceNum = Number(rawUnitPrice);
+      if (hasExplicitUnitPrice && (!Number.isFinite(unitPriceNum) || unitPriceNum <= 0)) {
+        throw Object.assign(
+          new Error(`Invoice item '${item.medicine_name || item.medicineName || `#${idx + 1}`}' must have unit_price greater than 0.`),
+          { status: 422 }
+        );
+      }
+      const cleanUnitPrice = hasExplicitUnitPrice ? Number(unitPriceNum.toFixed(2)) : null;
+      const cleanBatch = sanitizePharmacyBatchNumber(item.batch_number ?? item.batchNumber);
+      validatedItems.push({
+        medicine_id: medId,
+        quantity: qty,
+        unit_price: cleanUnitPrice,
+        batch_number: cleanBatch,
+      });
+    }
+    sanitized.items = validatedItems;
   } else if (!isUpdate) {
     sanitized.items = [];
   }
@@ -8219,7 +8235,7 @@ export const resolveAuthenticatedNurseIdApi = async (currentUser, options = {}) 
       localStorage.setItem("nexacare_current_nurse_db_id", String(foundId));
       localStorage.setItem("nexacare_current_nurse_numeric_id", String(foundId));
       if (code) localStorage.setItem("nexacare_current_nurse_id", String(code));
-    } catch (_) { }
+    } catch (_) {}
   };
 
   if (!options?.forceRefresh && scopedKey) {
@@ -8229,7 +8245,7 @@ export const resolveAuthenticatedNurseIdApi = async (currentUser, options = {}) 
         persistId(cachedScoped);
         return cachedScoped;
       }
-    } catch (_) { }
+    } catch (_) {}
   }
 
   return dedupeRequest(
@@ -8245,7 +8261,7 @@ export const resolveAuthenticatedNurseIdApi = async (currentUser, options = {}) 
             persistId(dashNurseId, dashPayload?.nurse_code);
             return dashNurseId;
           }
-        } catch (_) { }
+        } catch (_) {}
 
         try {
           const nurses = await fetchAllPaginatedApi((p) => listNursesApi(p), {}, 15);
@@ -8273,7 +8289,7 @@ export const resolveAuthenticatedNurseIdApi = async (currentUser, options = {}) 
               return foundId;
             }
           }
-        } catch (_) { }
+        } catch (_) {}
       }
 
       const explicit = sanitize(currentUser?.nurseId) ?? sanitize(currentUser?.nurse_id);
@@ -8286,40 +8302,20 @@ export const resolveAuthenticatedNurseIdApi = async (currentUser, options = {}) 
   );
 };
 
-// ─── HOSPITAL / FACILITY LOOKUP APIS ─────────────────────────────────
 export const listHospitalsApi = async () =>
-  handleApiRequest(() => {
-    if (isPatientSessionRequest("/hospitals")) {
-      return api.get("/public/hospitals");
-    }
-    return api.get("/super-admin/hospitals").catch(() =>
-      api.get("/public/hospitals")
-    );
-  });
+  handleApiRequest(() => api.get("/super-admin/hospitals"));
 
-export const getHospitalByIdApi = async (hospitalId) => {
-  const cleanId = Number(String(hospitalId).replace(/\D/g, "")) || hospitalId;
-  const headers = cleanId ? { "X-Hospital-Id": String(cleanId) } : {};
-  return handleApiRequest(() => {
-    if (isPatientSessionRequest("/hospitals")) {
-      return api.get(`/public/hospitals/${cleanId}`);
-    }
-    return api.get(`/super-admin/hospitals/${cleanId}`, { headers }).catch(() =>
-      api.get(`/public/hospitals/${cleanId}`)
-    );
-  });
-};
+export const getHospitalByIdApi = async (hospitalId) =>
+  handleApiRequest(() => api.get(`/super-admin/hospitals/${hospitalId}`));
 
-export const getHospitalSettingsApi = async (hospitalId) => {
-  const cleanId = Number(String(hospitalId).replace(/\D/g, "")) || hospitalId;
-  const headers = cleanId ? { "X-Hospital-Id": String(cleanId) } : {};
-  return handleApiRequest(() => api.get(`/settings/hospital/${cleanId}`, { headers }));
-};
+export const getHospitalSettingsApi = async (hospitalId) =>
+  handleApiRequest(() =>
+    api.get(`/settings/hospital/${hospitalId}`, hospitalIdRequestConfig(hospitalId))
+  );
 
-export const getSystemConfigApi = async (hospitalId) => {
-  const cleanId = hospitalId ? Number(String(hospitalId).replace(/\D/g, "")) || hospitalId : null;
-  const headers = cleanId ? { "X-Hospital-Id": String(cleanId) } : {};
-  return handleApiRequest(() => api.get("/settings/system", { headers }));
-};
+export const getSystemConfigApi = async (hospitalId) =>
+  handleApiRequest(() =>
+    api.get("/settings/system", hospitalIdRequestConfig(hospitalId))
+  );
 
 export default api;

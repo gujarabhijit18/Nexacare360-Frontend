@@ -638,6 +638,17 @@ export function NurseVitalsPage() {
     void fetchAllVitals(patients);
   }, [nurseIdentityReady, loadingPatients, patients, fetchAllVitals]);
 
+  // Fetch canonical unfiltered vitals once assigned patients are loaded
+  useEffect(() => {
+    if (!nurseIdentityReady || loadingPatients) return;
+    if (patients.length === 0) {
+      setVitalsList([]);
+      setLoadingVitals(false);
+      return;
+    }
+    void fetchAllVitals(patients);
+  }, [nurseIdentityReady, loadingPatients, patients, fetchAllVitals]);
+
   const handleRefresh = async () => {
     setRefreshing(true);
     setTodayDateKey(getLocalDateKey());
@@ -1417,6 +1428,19 @@ export function NurseVitalsPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {/* Vital Status Filter */}
+              <select
+                value={vitalStatusFilter}
+                onChange={(e) => setVitalStatusFilter(e.target.value as 'All' | 'Normal' | 'Abnormal')}
+                className="h-8 px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-slate-700 bg-neutral-50 dark:bg-slate-800 text-xs text-neutral-800 dark:text-slate-200 focus:outline-none focus:border-blue-500 cursor-pointer"
+                title="Filter by Vital Status"
+                aria-label="Filter by Vital Status"
+              >
+                <option value="All">{nt.common.allStatus}</option>
+                <option value="Normal">{nt.vitals.statusNormal}</option>
+                <option value="Abnormal">{nt.vitals.statusAbnormal}</option>
+              </select>
+
               {/* Vital Status Filter */}
               <select
                 value={vitalStatusFilter}

@@ -65,6 +65,15 @@ export interface OfflineSyncResultEvent {
   error?: string;
 }
 
+export interface OfflineSyncResultEvent {
+  entity: OfflineSyncEntity;
+  action: OfflineSyncAction;
+  localId: string;
+  serverId?: string;
+  success: boolean;
+  error?: string;
+}
+
 const syncListeners = new Set<(count: number) => void>();
 const syncResultListeners = new Set<(event: OfflineSyncResultEvent) => void>();
 let draining = false;
@@ -1299,7 +1308,8 @@ export async function drainOfflineSyncQueue(): Promise<void> {
     const items = await readScopeSyncQueue(scope);
     for (const item of items) {
       if (!isBrowserOnline()) break;
-      if (item.payload?._slotConflict || item.requiresReconciliation) continue;
+      if (item.payload?._slotConflict) continue;
+      if (item.requiresReconciliation) continue;
       item.status = 'syncing';
       await putSyncQueueItem(item);
       try {
