@@ -110,46 +110,6 @@ export function createTempDischargeId(): number {
   return -Date.now();
 }
 
-export function createTempPrescriptionId(): string {
-  return `tmp_rx_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-}
-
-export function createTempMedicalRecordId(): string {
-  return `tmp_mr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-}
-
-export function createTempLabOrderId(): string {
-  return `tmp_lo_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-}
-
-export function createTempExpenseId(): string {
-  return `tmp_exp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-}
-
-export function createTempExpenseCategoryId(): string {
-  return `tmp_cat_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-}
-
-export function createTempVendorId(): string {
-  return `tmp_vnd_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-}
-
-export function createTempTransactionId(): string {
-  return `tmp_txn_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-}
-
-export function createTempHistoryId(): string {
-  return `tmp_hist_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-}
-
-export function createTempBillId(): string {
-  return `tmp_bill_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-}
-
-export function createTempPharmacyInvoiceId(): string {
-  return `tmp_phinv_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-}
-
 export function serializeFormData(formData: FormData): Record<string, string> {
   const payload: Record<string, string> = {};
   formData.forEach((value, key) => {

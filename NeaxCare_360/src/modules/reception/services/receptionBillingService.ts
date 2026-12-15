@@ -369,11 +369,6 @@ export function mapApiBillToReceptionBill(rawItem: Record<string, unknown>): Rec
       ? mapApiItemsToReceptionBillItems(items, tax, apiSubtotal, consultationFee)
       : undefined;
 
-  const mappedItemsList =
-    items.length > 0
-      ? mapApiItemsToReceptionBillItems(items, tax, apiSubtotal, consultationFee)
-      : undefined;
-
   return {
     id: numericId,
     billId,

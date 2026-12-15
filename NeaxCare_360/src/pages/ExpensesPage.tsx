@@ -632,28 +632,6 @@ export const ExpensesPage: React.FC = () => {
         }
     }, []);
 
-    const applyCachedDropdownCategories = useCallback((items: any[], isEditingExp?: Expense | null) => {
-        setDropdownCategories(items);
-        const mapped = items.map((c: any) => ({
-            id: `CAT-${c.id}`,
-            name: c.name,
-            description: c.description || '—',
-            status: c.is_active === false ? 'Inactive' as const : 'Active' as const
-        }));
-        setAllCategories(mapped);
-
-        if (isEditingExp) {
-            const catObj = items.find((c: any) => c.name === isEditingExp.category || (isEditingExp.category_id != null && Number(c.id) === Number(isEditingExp.category_id)));
-            if (catObj) {
-                setSelectedCategoryId(catObj.id);
-            }
-        } else if (items.length > 0) {
-            setSelectedCategoryId(items[0].id);
-        } else {
-            setSelectedCategoryId('');
-        }
-    }, []);
-
     const fetchDropdownCategories = useCallback(async (isEditingExp?: Expense | null) => {
         if (shouldUseOfflineExpenses()) {
             const cached = await readOfflineExpenseCategories();

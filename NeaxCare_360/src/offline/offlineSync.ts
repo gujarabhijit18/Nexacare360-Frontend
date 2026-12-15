@@ -55,19 +55,6 @@ import {
   payloadToFormData,
 } from './offlineIds';
 import { isAppointmentSlotConflictError } from '@/components/appointments/appointmentSlotUtils';
-import {
-  isTempExpenseCategoryId,
-  isTempExpenseId,
-  isTempLabOrderId,
-  isTempMedicalRecordId,
-  isTempPrescriptionId,
-  isTempTransactionId,
-  isTempHistoryId,
-  isTempBillId,
-  isTempPharmacyInvoiceId,
-  isTempVendorId,
-  payloadToFormData,
-} from './offlineIds';
 
 export interface OfflineSyncResultEvent {
   entity: OfflineSyncEntity;

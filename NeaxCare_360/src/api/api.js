@@ -6310,35 +6310,6 @@ export const getNursePatientProfileApi = async (nurseId, patientId) =>
     }
   });
 
-// GET /api/v1/nurses/{nurse_id}/patients/{patient_id}/profile (Swagger: Get Nurse Patient Profile)
-export const getNursePatientProfileApi = async (nurseId, patientId) =>
-  handleApiRequest(async () => {
-    const nId = parseNurseId(nurseId);
-    const parsedPatientId = Number(
-      typeof patientId === "number" ? patientId : String(patientId ?? "").replace(/\D/g, "")
-    );
-    if (!Number.isInteger(parsedPatientId) || parsedPatientId <= 0) {
-      throw new Error("A valid patient ID is required.");
-    }
-    const requestConfig = { headers: { "Cache-Control": "no-cache" } };
-    try {
-      return await api.get(`/nurses/${nId}/patients/${parsedPatientId}/profile`, requestConfig);
-    } catch (err) {
-      if (err?.response?.status === 404) {
-        try {
-          const verifiedDb = getUserScopedNurseDbId((v) => {
-            const n = Number(v);
-            return Number.isInteger(n) && n > 0 && n < 1000000 ? n : null;
-          });
-          if (verifiedDb && verifiedDb !== nId) {
-            return await api.get(`/nurses/${verifiedDb}/patients/${parsedPatientId}/profile`, requestConfig);
-          }
-        } catch (_) {}
-      }
-      throw err;
-    }
-  });
-
 
 export const searchNursesApi = async (params = {}) => {
   const { _retried, ...clean } = params;
@@ -8331,155 +8302,20 @@ export const resolveAuthenticatedNurseIdApi = async (currentUser, options = {}) 
   );
 };
 
-const extractPaginatedSlice = (res) => {
-  if (!res) return { items: [], totalPages: 1 };
-  const lvl1 = res?.data ?? res;
-  const lvl2 = lvl1?.data ?? lvl1;
-  const items = Array.isArray(lvl2?.items)
-    ? lvl2.items
-    : Array.isArray(lvl1?.items)
-      ? lvl1.items
-      : Array.isArray(lvl2)
-        ? lvl2
-        : Array.isArray(lvl1)
-          ? lvl1
-          : [];
-  const rawPages = Number(lvl2?.pages ?? lvl1?.pages ?? res?.pages ?? 0);
-  const rawTotal = Number(lvl2?.total ?? lvl1?.total ?? res?.total ?? 0);
-  const pageSize = 20;
-  const computedPages =
-    rawPages > 0
-      ? rawPages
-      : rawTotal > 0
-        ? Math.ceil(rawTotal / pageSize)
-        : 1;
-  return { items, totalPages: Math.max(1, computedPages) };
-};
+export const listHospitalsApi = async () =>
+  handleApiRequest(() => api.get("/super-admin/hospitals"));
 
-export const fetchAllPaginatedApi = async (fetcher, baseParams = {}, maxPages = 15) => {
-  const safeBase = baseParams && typeof baseParams === "object" ? { ...baseParams } : {};
-  const firstRes = await fetcher({ ...safeBase, page: 1, size: 20 });
-  const first = extractPaginatedSlice(firstRes);
-  const collected = [...first.items];
-  const totalPages = Math.min(first.totalPages, maxPages);
+export const getHospitalByIdApi = async (hospitalId) =>
+  handleApiRequest(() => api.get(`/super-admin/hospitals/${hospitalId}`));
 
-  for (let start = 2; start <= totalPages; start += 4) {
-    const batch = [];
-    for (let p = start; p < start + 4 && p <= totalPages; p++) {
-      batch.push(fetcher({ ...safeBase, page: p, size: 20 }));
-    }
-    const results = await Promise.allSettled(batch);
-    results.forEach((r) => {
-      if (r.status === "fulfilled" && r.value) {
-        const nextSlice = extractPaginatedSlice(r.value);
-        collected.push(...nextSlice.items);
-      }
-    });
-  }
-
-  if (collected.length <= 1) return collected;
-  const seenIds = new Set();
-  const deduped = [];
-  collected.forEach((item) => {
-    const key = item && typeof item === "object" ? item.id ?? item.patient_id ?? item.log_id ?? item.prescription_id : null;
-    if (key !== undefined && key !== null) {
-      const sKey = String(key);
-      if (seenIds.has(sKey)) return;
-      seenIds.add(sKey);
-    }
-    deduped.push(item);
-  });
-  return deduped;
-};
-
-export const resolveAuthenticatedNurseIdApi = async (currentUser, options = {}) => {
-  const sanitize = (v) => {
-    if (v === undefined || v === null || typeof v === "boolean") return null;
-    if (typeof v === "number") return Number.isInteger(v) && v > 0 && v < 1000000 ? v : null;
-    const trimmed = String(v).trim();
-    if (!/^\d+$/.test(trimmed)) return null;
-    const n = Number(trimmed);
-    return Number.isInteger(n) && n > 0 && n < 1000000 ? n : null;
-  };
-
-  const authUserId = sanitize(currentUser?.id);
-  const dbId = sanitize(currentUser?.dbId);
-  const email = currentUser?.email ? String(currentUser.email).trim().toLowerCase() : "";
-  const userCode = currentUser?.userCode ? String(currentUser.userCode).trim().toLowerCase() : "";
-  const name = currentUser?.name ? String(currentUser.name).trim().toLowerCase() : "";
-  const scopedKey = authUserId !== null ? `nexacare_nurse_id_u_${authUserId}` : null;
-
-  const persistId = (foundId, code = null) => {
-    try {
-      if (scopedKey) localStorage.setItem(scopedKey, String(foundId));
-      localStorage.setItem("nexacare_current_nurse_db_id", String(foundId));
-      localStorage.setItem("nexacare_current_nurse_numeric_id", String(foundId));
-      if (code) localStorage.setItem("nexacare_current_nurse_id", String(code));
-    } catch (_) {}
-  };
-
-  if (!options?.forceRefresh && scopedKey) {
-    try {
-      const cachedScoped = sanitize(localStorage.getItem(scopedKey));
-      if (cachedScoped !== null) {
-        persistId(cachedScoped);
-        return cachedScoped;
-      }
-    } catch (_) {}
-  }
-
-  return dedupeRequest(
-    "/nurses/resolve-authenticated-id",
-    { uid: authUserId ?? dbId ?? (email || "anon") },
-    async () => {
-      if (hasApiAccessToken()) {
-        try {
-          const dashRes = await getNurseDashboardApi();
-          const dashPayload = dashRes?.data?.data ?? dashRes?.data ?? dashRes;
-          const dashNurseId = sanitize(dashPayload?.nurse_id);
-          if (dashNurseId !== null) {
-            persistId(dashNurseId, dashPayload?.nurse_code);
-            return dashNurseId;
-          }
-        } catch (_) {}
-
-        try {
-          const nurses = await fetchAllPaginatedApi((p) => listNursesApi(p), {}, 15);
-          if (Array.isArray(nurses) && nurses.length > 0) {
-            let matched = null;
-            if (authUserId !== null || dbId !== null) {
-              matched = nurses.find((n) => {
-                const nUid = sanitize(n?.user_id);
-                return nUid !== null && (nUid === authUserId || nUid === dbId);
-              }) || null;
-            }
-            if (!matched && email) {
-              matched = nurses.find((n) => String(n?.email || "").trim().toLowerCase() === email) || null;
-            }
-            if (!matched && userCode) {
-              matched = nurses.find((n) => String(n?.nurse_code || "").trim().toLowerCase() === userCode) || null;
-            }
-            if (!matched && name) {
-              matched = nurses.find((n) => String(n?.full_name ?? n?.name ?? "").trim().toLowerCase() === name) || null;
-            }
-            const foundId = sanitize(matched?.id);
-            if (foundId !== null) {
-              const code = matched?.user_code || matched?.nurse_code || matched?.code || String(foundId);
-              persistId(foundId, code);
-              return foundId;
-            }
-          }
-        } catch (_) {}
-      }
-
-      const explicit = sanitize(currentUser?.nurseId) ?? sanitize(currentUser?.nurse_id);
-      if (explicit !== null) {
-        persistId(explicit);
-        return explicit;
-      }
-      return null;
-    }
+export const getHospitalSettingsApi = async (hospitalId) =>
+  handleApiRequest(() =>
+    api.get(`/settings/hospital/${hospitalId}`, hospitalIdRequestConfig(hospitalId))
   );
-};
+
+export const getSystemConfigApi = async (hospitalId) =>
+  handleApiRequest(() =>
+    api.get("/settings/system", hospitalIdRequestConfig(hospitalId))
+  );
 
 export default api;
