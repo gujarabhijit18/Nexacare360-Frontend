@@ -5511,8 +5511,33 @@ export const getLabOrderByIdApi = async (id) =>
     api.get(`/lab/orders/${id}`, { headers: { "Cache-Control": "no-cache" } })
   );
 
-export const updateLabOrderApi = async (id, payload) =>
-  handleApiRequest(() => api.put(`/lab/orders/${id}`, payload));
+export const updateLabOrderApi = async (id, payload) => {
+  const orderId = requirePositiveLabId(id, "A valid lab order ID is required.");
+  clearApiCache("/lab/orders");
+  const cleanPayload = {};
+  if (payload?.lab_test_id != null && Number(payload.lab_test_id) > 0) {
+    cleanPayload.lab_test_id = Number(payload.lab_test_id);
+  }
+  if (payload?.priority !== undefined) {
+    cleanPayload.priority = payload.priority;
+  }
+  if (payload?.notes !== undefined) {
+    cleanPayload.notes = payload.notes;
+  }
+  if (payload?.patient_id != null && Number(payload.patient_id) > 0) {
+    cleanPayload.patient_id = Number(payload.patient_id);
+  }
+  if (payload?.doctor_id !== undefined) {
+    cleanPayload.doctor_id = payload.doctor_id;
+  }
+  if (payload?.appointment_id !== undefined) {
+    cleanPayload.appointment_id = payload.appointment_id;
+  }
+  if (payload?.status !== undefined) {
+    cleanPayload.status = payload.status;
+  }
+  return handleApiRequest(() => api.put(`/lab/orders/${orderId}`, cleanPayload));
+};
 
 export const deleteLabOrderApi = async (id) =>
   handleApiRequest(() => api.delete(`/lab/orders/${id}`));
