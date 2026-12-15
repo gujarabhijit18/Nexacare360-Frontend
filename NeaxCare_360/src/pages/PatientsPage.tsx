@@ -112,6 +112,7 @@ import {
   isTempOrUnsavedPatientId,
   lookupPatientByScannedValue,
   PatientBarcodeLookupError,
+  patientBarcodeLookupMessage,
   resolveInternalPatientId,
 } from '@/utils/patientBarcode';
 
@@ -1657,6 +1658,8 @@ export function PatientsPage() {
   const [barcodeCardPatient, setBarcodeCardPatient] = useState<PatientApi | null>(null);
   const [barcodeCardFromCreate, setBarcodeCardFromCreate] = useState(false);
   const [scanPatientOpen, setScanPatientOpen] = useState(false);
+  const [scanLookupPending, setScanLookupPending] = useState(false);
+  const handledScanRef = useRef({ barcode: '', at: 0 });
   const [searchParams, setSearchParams] = useSearchParams();
   const ignoreSheetCloseUntilRef = useRef(0);
   const openDrawerFromScanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -3453,6 +3456,7 @@ export function PatientsPage() {
       openDrawerFromScanTimerRef.current = null;
     }
     ignoreSheetCloseUntilRef.current = Date.now() + 1500;
+    showToast('Patient Found', 'success');
     void openPatientDrawerRef.current(internalId, patient);
   }, [showToast]);
 
@@ -3474,7 +3478,10 @@ export function PatientsPage() {
   useEffect(() => {
     const barcode = String(searchParams.get('barcode') || '').trim();
     if (!barcode) return;
-    let cancelled = false;
+
+    const now = Date.now();
+    const sameScan = handledScanRef.current.barcode.toUpperCase() === barcode.toUpperCase()
+      && now - handledScanRef.current.at < 2500;
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.delete('barcode');
@@ -3482,24 +3489,22 @@ export function PatientsPage() {
       return next;
     }, { replace: true });
     setSearchQuery((current) => (extractHardwarePatientBarcode(current) ? '' : current));
+    if (sameScan) return;
 
+    handledScanRef.current = { barcode, at: now };
+    setScanLookupPending(true);
     void (async () => {
       try {
         const patient = await lookupPatientByScannedValue(barcode, patientsForScanRef.current);
-        if (cancelled) return;
         handleScannedPatient(patient);
       } catch (error) {
-        if (cancelled) return;
-        const message = error instanceof PatientBarcodeLookupError
-          ? error.message
-          : 'No patient was found for this barcode.';
-        showToast(message, 'error');
+        const message = patientBarcodeLookupMessage(error)
+          || (error instanceof PatientBarcodeLookupError ? error.message : 'Unable to Fetch Patient Details');
+        if (message) showToast(message, 'error');
+      } finally {
+        setScanLookupPending(false);
       }
     })();
-
-    return () => {
-      cancelled = true;
-    };
   }, [handleScannedPatient, searchParams, setSearchParams, showToast]);
 
   const refreshDrawerData = async (id: number) => {
@@ -3770,6 +3775,12 @@ export function PatientsPage() {
 
   return (
     <ResponsiveLayout className="w-full min-w-0 space-y-4 sm:space-y-5 lg:space-y-6 text-neutral-800 px-3 sm:px-4 lg:px-6" fullWidth padding="none" noOverflow>
+      {scanLookupPending && selectedPatientId == null && (
+        <div className="flex items-center gap-2 rounded-xl border border-cyan-200 bg-cyan-50 px-3 py-2 text-sm font-medium text-cyan-800 dark:border-cyan-800 dark:bg-cyan-950/40 dark:text-cyan-200">
+          <Loader2 size={16} className="animate-spin shrink-0" />
+          Looking up patient…
+        </div>
+      )}
       {selectedPatientId == null ? (
         <>
       <div className="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:flex-wrap sm:justify-between sm:items-start md:items-center border-b border-white/15 pb-3 sm:pb-4 min-w-0">

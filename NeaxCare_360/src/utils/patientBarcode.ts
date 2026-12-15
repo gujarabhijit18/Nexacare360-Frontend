@@ -2,7 +2,6 @@ import JsBarcode from 'jsbarcode';
 import QRCode from 'qrcode';
 import {
   extractPatientRecord,
-  getApiErrorMessage,
   getPatientByBarcodeApi,
   getPatientByIdApi,
   mapBarcodeScanPatient,
@@ -34,6 +33,18 @@ export class PatientBarcodeLookupError extends Error {
     this.name = 'PatientBarcodeLookupError';
     this.kind = kind;
   }
+}
+
+export function patientBarcodeLookupMessage(error: unknown): string | null {
+  if (error instanceof PatientBarcodeLookupError) {
+    if (error.kind === 'unauthorized' && /session has expired/i.test(error.message)) return null;
+    if (error.kind === 'invalid') return 'Invalid Barcode';
+    if (error.kind === 'not_found') return 'Patient Not Found';
+    if (error.kind === 'duplicate') return error.message;
+    if (error.kind === 'unauthorized') return error.message;
+    return 'Unable to Fetch Patient Details';
+  }
+  return 'Unable to Fetch Patient Details';
 }
 
 export function getPatientDisplayName(patient: Pick<Patient, 'first_name' | 'last_name' | 'name' | 'full_name'>): string {
@@ -206,20 +217,66 @@ function identifiersMatch(patient: Patient, identifier: string): boolean {
   return patientIdentifierValues(patient as Patient & Record<string, unknown>).includes(needle);
 }
 
+function httpStatus(error: unknown): number {
+  return Number(
+    (error as { status?: number; response?: { status?: number } })?.status
+      ?? (error as { response?: { status?: number } })?.response?.status,
+  );
+}
+
 function lookupErrorFromUnknown(error: unknown): PatientBarcodeLookupError {
   if (error instanceof PatientBarcodeLookupError) return error;
   if (isBrowserOffline() || isNetworkFailureError(error)) {
-    return new PatientBarcodeLookupError('network', 'Network error. Check your connection and try again.');
+    return new PatientBarcodeLookupError('network', 'Unable to Fetch Patient Details');
   }
-  const status = Number((error as { status?: number; response?: { status?: number } })?.status
-    ?? (error as { response?: { status?: number } })?.response?.status);
-  if (status === 401 || status === 403) {
+  const status = httpStatus(error);
+  if (status === 401) {
+    return new PatientBarcodeLookupError('unauthorized', 'Your session has expired. Please log in again.');
+  }
+  if (status === 403) {
     return new PatientBarcodeLookupError('unauthorized', 'You are not authorized to view this patient.');
   }
   if (status === 404) {
-    return new PatientBarcodeLookupError('not_found', 'No patient was found for this barcode.');
+    return new PatientBarcodeLookupError('not_found', 'Patient Not Found');
   }
-  return new PatientBarcodeLookupError('api', getApiErrorMessage(error) || 'Unable to load the patient record.');
+  return new PatientBarcodeLookupError('api', 'Unable to Fetch Patient Details');
+}
+
+function patientMatchesScannedIdentifier(patient: Patient, identifier: string): boolean {
+  if (identifiersMatch(patient, identifier)) return true;
+  const scanned = identifier.trim().toUpperCase();
+  const explicit = String(patient.barcode_number || '').trim().toUpperCase();
+  const code = String(patient.patient_code || '').trim().toUpperCase();
+  if (explicit && explicit === scanned) return true;
+  if (code && code === scanned) return true;
+  const internalId = resolveInternalPatientId(patient as Patient & Record<string, unknown>);
+  if (internalId == null || explicit) return false;
+  return formatHospitalBarcodeNumber(internalId).toUpperCase() === scanned;
+}
+
+async function ensureOpenablePatient(patient: Patient, identifier: string): Promise<Patient> {
+  if (resolveInternalPatientId(patient as Patient & Record<string, unknown>) != null) return patient;
+  const source = `${identifier} ${patient.barcode_number || ''}`;
+  const nxh = source.match(/NXH0*(\d+)/i);
+  if (!nxh?.[1] || isBrowserOffline()) return patient;
+  const byId = await tryGetPatientById(String(Number(nxh[1])), identifier);
+  return byId || patient;
+}
+
+async function tryGetPatientById(id: number | string, identifier: string): Promise<Patient | null> {
+  try {
+    const detailRes = await getPatientByIdApi(id);
+    const detailed = normalizeLookupPatient(detailRes);
+    if (!detailed || !patientMatchesScannedIdentifier(detailed, identifier)) return null;
+    return hydratePatientRecord(detailed, identifier);
+  } catch (error) {
+    const status = httpStatus(error);
+    if (status === 401 || status === 403 || isNetworkFailureError(error)) {
+      throw lookupErrorFromUnknown(error);
+    }
+    if (!status || status === 400 || status === 404 || status === 405 || status === 422) return null;
+    throw lookupErrorFromUnknown(error);
+  }
 }
 
 async function hydratePatientRecord(patient: Patient, barcodeNumber?: string): Promise<Patient> {
@@ -255,7 +312,7 @@ export async function lookupPatientByScannedValue(
 ): Promise<Patient> {
   const identifier = parseScannedPatientIdentifier(rawValue);
   if (!identifier) {
-    throw new PatientBarcodeLookupError('invalid', 'This barcode is invalid or is not a patient identifier.');
+    throw new PatientBarcodeLookupError('invalid', 'Invalid Barcode');
   }
 
   const barcodeCandidates = Array.from(
@@ -276,7 +333,10 @@ export async function lookupPatientByScannedValue(
         const barcodeRes = await getPatientByBarcodeApi(barcode);
         const scanned = normalizeLookupPatient(barcodeRes);
         if (scanned) {
-          return hydratePatientRecord(scanned, String((scanned as Patient).barcode_number || barcode));
+          return ensureOpenablePatient(
+            await hydratePatientRecord(scanned, String((scanned as Patient).barcode_number || barcode)),
+            identifier,
+          );
         }
       } catch (error) {
         lastBarcodeError = error;
@@ -285,40 +345,53 @@ export async function lookupPatientByScannedValue(
             ?? (error as { response?: { status?: number } })?.response?.status,
         );
         if (status === 401 || status === 403) throw lookupErrorFromUnknown(error);
-        if (status && status !== 404 && status !== 422) {
-          throw lookupErrorFromUnknown(error);
+        if (status && status !== 400 && status !== 404 && status !== 405 && status !== 422) {
+          if (!/^NXH\d+$/i.test(identifier)) throw lookupErrorFromUnknown(error);
+          break;
         }
       }
     }
     if (lastBarcodeError && barcodeCandidates.length === 1 && !/^[A-Za-z0-9]/.test(identifier)) {
       throw lookupErrorFromUnknown(lastBarcodeError);
     }
+
+    if (!/^\d+$/.test(identifier)) {
+      try {
+        const byUhId = await tryGetPatientById(identifier, identifier);
+        if (byUhId) return byUhId;
+      } catch (error) {
+        const lookupError = lookupErrorFromUnknown(error);
+        if (lookupError.kind === 'unauthorized' || lookupError.kind === 'network') throw lookupError;
+        if (!/^NXH\d+$/i.test(identifier)) throw lookupError;
+      }
+    }
   }
 
   const localMatch = localPatients
     .map((patient) => normalizeLookupPatient(patient))
-    .find((patient) => patient && identifiersMatch(patient, identifier));
+    .find((patient) => patient && patientMatchesScannedIdentifier(patient, identifier));
   const localId = localMatch ? resolveInternalPatientId(localMatch as Patient & Record<string, unknown>) : null;
   if (localMatch && localId != null) {
     try {
-      return await hydratePatientRecord(localMatch, identifier);
+      return await ensureOpenablePatient(await hydratePatientRecord(localMatch, identifier), identifier);
     } catch (error) {
       if (isNetworkFailureError(error)) {
         throw lookupErrorFromUnknown(error);
       }
     }
-    return localMatch;
+    return ensureOpenablePatient(localMatch, identifier);
   }
 
   if (isBrowserOffline()) {
-    throw new PatientBarcodeLookupError('network', 'Network error. Check your connection and try again.');
+    throw new PatientBarcodeLookupError('network', 'Unable to Fetch Patient Details');
   }
 
   let searchMatches: Patient[] = [];
   const collectExactMatches = (res: unknown): Patient[] => {
     const results = unwrapSearchPatients(res);
-    const exact = results.filter((patient) => identifiersMatch(patient, identifier));
+    const exact = results.filter((patient) => patientMatchesScannedIdentifier(patient, identifier));
     if (exact.length > 0) return exact;
+    if (/^NXH\d+$/i.test(identifier) || /^PAT[-_]/i.test(identifier)) return [];
     return results.length === 1 ? results : [];
   };
   try {
@@ -329,7 +402,9 @@ export async function lookupPatientByScannedValue(
       searchMatches = collectExactMatches(retryRes);
     }
   } catch (error) {
-    if (!/^\d+$/.test(identifier)) throw lookupErrorFromUnknown(error);
+    const lookupError = lookupErrorFromUnknown(error);
+    if (lookupError.kind === 'unauthorized' || lookupError.kind === 'network') throw lookupError;
+    if (!/^\d+$/.test(identifier) && !/^NXH\d+$/i.test(identifier)) throw lookupError;
   }
 
   if (searchMatches.length > 1) {
@@ -342,23 +417,25 @@ export async function lookupPatientByScannedValue(
   const matched = searchMatches[0];
   const matchedId = matched ? resolveInternalPatientId(matched as Patient & Record<string, unknown>) : null;
   if (matched && matchedId != null) {
-    return hydratePatientRecord(matched, identifier);
+    return ensureOpenablePatient(await hydratePatientRecord(matched, identifier), identifier);
   }
-  if (matched) return matched;
+  if (matched) return ensureOpenablePatient(matched, identifier);
 
   if (/^\d+$/.test(identifier)) {
-    try {
-      const detailRes = await getPatientByIdApi(identifier);
-      const detailed = normalizeLookupPatient(detailRes);
-      if (detailed && (identifiersMatch(detailed, identifier) || resolveInternalPatientId(detailed as Patient & Record<string, unknown>) != null)) {
-        return hydratePatientRecord(detailed, formatHospitalBarcodeNumber(identifier) || identifier);
-      }
-    } catch (error) {
-      throw lookupErrorFromUnknown(error);
+    const byNumericId = await tryGetPatientById(identifier, identifier);
+    if (byNumericId) return byNumericId;
+  }
+
+  const nxhNumeric = identifier.match(/^NXH0*(\d+)$/i);
+  if (nxhNumeric?.[1]) {
+    const numericId = String(Number(nxhNumeric[1]));
+    if (numericId !== '0' && numericId !== identifier) {
+      const byEncodedId = await tryGetPatientById(numericId, identifier);
+      if (byEncodedId) return byEncodedId;
     }
   }
 
-  throw new PatientBarcodeLookupError('not_found', 'No patient was found for this barcode.');
+  throw new PatientBarcodeLookupError('not_found', 'Patient Not Found');
 }
 
 export function formatPatientRegistrationDate(iso?: string): string {

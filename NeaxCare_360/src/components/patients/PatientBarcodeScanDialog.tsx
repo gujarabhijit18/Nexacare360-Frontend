@@ -7,8 +7,10 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   PatientBarcodeLookupError,
+  extractHardwarePatientBarcode,
   lookupPatientByScannedValue,
   parseScannedPatientIdentifier,
+  patientBarcodeLookupMessage,
 } from '@/utils/patientBarcode';
 
 interface PatientBarcodeScanDialogProps {
@@ -73,15 +75,13 @@ export function PatientBarcodeScanDialog({
 
     const now = Date.now();
     if (lastScanRef.current.value === trimmed && now - lastScanRef.current.at < 2500) {
-      setStatus('error');
-      setMessage('Duplicate scan ignored. Wait a moment before scanning again.');
       return;
     }
     lastScanRef.current = { value: trimmed, at: now };
 
     if (!parseScannedPatientIdentifier(trimmed)) {
       setStatus('error');
-      setMessage('This barcode is invalid or is not a patient identifier.');
+      setMessage('Invalid Barcode');
       return;
     }
 
@@ -91,15 +91,14 @@ export function PatientBarcodeScanDialog({
     try {
       const patient = await lookupPatientByScannedValue(trimmed, localPatients);
       setStatus('idle');
-      setMessage('Patient found. Opening patient view…');
+      setMessage('Patient Found');
       setHardwareValue('');
       await stopCamera();
       onOpenChange(false);
       onPatientFound(patient);
     } catch (error) {
-      const fallback = error instanceof PatientBarcodeLookupError
-        ? error.message
-        : 'Unable to load the patient record.';
+      const fallback = patientBarcodeLookupMessage(error)
+        || (error instanceof PatientBarcodeLookupError ? error.message : 'Unable to Fetch Patient Details');
       setStatus('error');
       setMessage(fallback);
     } finally {
@@ -148,6 +147,16 @@ export function PatientBarcodeScanDialog({
     return () => window.clearTimeout(timer);
   }, [open, stopCamera]);
 
+  useEffect(() => {
+    if (!open) return;
+    const extracted = extractHardwarePatientBarcode(hardwareValue);
+    if (!extracted) return;
+    const timer = window.setTimeout(() => {
+      void resolveScan(hardwareValue);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [hardwareValue, open, resolveScan]);
+
   useEffect(() => () => {
     void stopCamera();
   }, [stopCamera]);
@@ -184,6 +193,7 @@ export function PatientBarcodeScanDialog({
               ref={hardwareInputRef}
               value={hardwareValue}
               autoComplete="off"
+              data-hid-barcode-ignore="true"
               placeholder="Scan or type barcode (e.g. NXH0000087)"
               onChange={(event) => setHardwareValue(event.target.value)}
               className="font-mono"
