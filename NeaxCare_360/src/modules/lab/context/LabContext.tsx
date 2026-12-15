@@ -5,7 +5,8 @@
 /* eslint-disable no-useless-assignment */
 /* eslint-disable no-useless-escape */
 /* eslint-disable react-hooks/exhaustive-deps */
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { useContext, useState, useEffect, useCallback } from 'react';
+import { createHmrSafeContext } from '@/lib/createHmrSafeContext';
 import { useLocation } from 'react-router-dom';
 import { TestOrder, Sample, TestResult, Report, ResultShareLog, CriticalAlert, TestRegistration, PatientInfo } from '../types';
 import { useApp } from '@/context/AppContext';
@@ -447,7 +448,7 @@ interface LabContextType {
   getLabDashboard: (filter?: string) => Promise<LabDashboardData | null>;
 }
 
-const LabContext = createContext<LabContextType | undefined>(undefined);
+const LabContext = createHmrSafeContext<LabContextType | undefined>('LabContext', undefined);
 
 const LAB_OPERATIONAL_STORAGE_KEYS = [
   'nexacare_lab_orders',

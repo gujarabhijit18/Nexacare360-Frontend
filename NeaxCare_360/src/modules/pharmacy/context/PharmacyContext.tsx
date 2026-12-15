@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import React, { useContext, useState, useEffect, useRef, useCallback } from 'react';
+import { createHmrSafeContext } from '@/lib/createHmrSafeContext';
 import { useLocation } from 'react-router-dom';
 import type {
   Medicine,
@@ -178,7 +179,10 @@ interface PharmacyContextType {
   fetchSalesReport: (period?: string) => Promise<void>;
 }
 
-const PharmacyContext = createContext<PharmacyContextType | undefined>(undefined);
+const PharmacyContext = createHmrSafeContext<PharmacyContextType | undefined>(
+  'PharmacyContext',
+  undefined
+);
 
 // Helper to determine status based on quantity and expiry
 const getMedicineStatus = (qty: number, expiry: string, reorderLevel: number = 20): Medicine['status'] => {

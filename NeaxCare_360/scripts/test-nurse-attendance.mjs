@@ -346,6 +346,11 @@ test('cleanAttendanceNotes strips late check-in and scheduled shift boilerplate 
     'Morning ward duty'
   );
   assert.equal(cleanAttendanceNotes('ICU coverage'), 'ICU coverage');
+  assert.equal(cleanAttendanceNotes('string'), '');
+  assert.equal(cleanAttendanceNotes('  String  '), '');
+  assert.equal(cleanAttendanceNotes('null'), '');
+  assert.equal(cleanAttendanceNotes('undefined'), '');
+  assert.equal(cleanAttendanceNotes('N/A'), '');
 });
 
 test('resolveAttendanceCheckStatus returns Checked Out, Checked In, or Absent based on punches', () => {

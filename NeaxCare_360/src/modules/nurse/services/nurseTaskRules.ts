@@ -148,3 +148,131 @@ export function enrichTaskWithPatientLookup<
     room: nextRoom,
   };
 }
+
+export interface NurseDailyTasksQueryInput {
+  date?: string | null;
+  page?: number;
+  size?: number;
+  patient_id?: number | string | null;
+  status?: string | null;
+  priority?: string | null;
+  search?: string | null;
+}
+
+/**
+ * Builds clean query parameters for GET /api/v1/nurses/{nurse_id}/tasks.
+ */
+export function buildNurseDailyTasksQueryParams(
+  opts: NurseDailyTasksQueryInput
+): Record<string, string | number> {
+  const params: Record<string, string | number> = {
+    page: Math.max(1, Number(opts.page || 1) || 1),
+    size: Math.max(1, Number(opts.size || 20) || 20),
+  };
+
+  const validDate = extractIsoDateOnly(opts.date);
+  if (validDate) {
+    params.date = validDate;
+  }
+
+  if (
+    opts.patient_id !== undefined &&
+    opts.patient_id !== null &&
+    String(opts.patient_id).trim() !== '' &&
+    String(opts.patient_id).trim().toLowerCase() !== 'all'
+  ) {
+    const parsedPatientId = Number(opts.patient_id);
+    if (Number.isInteger(parsedPatientId) && parsedPatientId > 0) {
+      params.patient_id = parsedPatientId;
+    }
+  }
+
+  const trimmedStatus = typeof opts.status === 'string' ? opts.status.trim() : '';
+  if (trimmedStatus && trimmedStatus.toLowerCase() !== 'all') {
+    params.status = trimmedStatus;
+  }
+
+  const trimmedPriority = typeof opts.priority === 'string' ? opts.priority.trim() : '';
+  if (trimmedPriority && trimmedPriority.toLowerCase() !== 'all') {
+    params.priority = trimmedPriority.toLowerCase();
+  }
+
+  const trimmedSearch = typeof opts.search === 'string' ? opts.search.trim() : '';
+  if (trimmedSearch) {
+    params.search = trimmedSearch;
+  }
+
+  return params;
+}
+
+export interface NurseTaskCountsSummary {
+  total: number;
+  pending: number;
+  completed: number;
+  delayed: number;
+}
+
+/**
+ * Extracts canonical task counts from NurseTaskListWithCountsResponse (`total_tasks`,
+ * `pending_tasks`, `completed_tasks`, `delayed_tasks`) and falls back to computing
+ * counts from `fallbackTasks` when summary fields are absent or inconsistent.
+ */
+export function extractNurseTaskCounts(
+  dataObj: any,
+  fallbackTasks: Array<{ status?: string | null }> = []
+): NurseTaskCountsSummary {
+  const safeList = Array.isArray(fallbackTasks) ? fallbackTasks : [];
+  const computed: NurseTaskCountsSummary = {
+    total: safeList.length,
+    pending: safeList.filter((t) => String(t?.status || '').toLowerCase() === 'pending').length,
+    completed: safeList.filter((t) => String(t?.status || '').toLowerCase() === 'completed').length,
+    delayed: safeList.filter((t) => String(t?.status || '').toLowerCase() === 'delayed').length,
+  };
+
+  if (!dataObj || typeof dataObj !== 'object') {
+    return computed;
+  }
+
+  const hasSummaryFields =
+    typeof dataObj.total_tasks === 'number' ||
+    typeof dataObj.pending_tasks === 'number' ||
+    typeof dataObj.completed_tasks === 'number' ||
+    typeof dataObj.delayed_tasks === 'number';
+
+  if (!hasSummaryFields) {
+    const apiTotalOnly = Number(dataObj.total);
+    if (Number.isFinite(apiTotalOnly) && apiTotalOnly > 0 && safeList.length === 0) {
+      return { ...computed, total: apiTotalOnly };
+    }
+    return computed;
+  }
+
+  const apiTotal = Number(dataObj.total_tasks ?? dataObj.total ?? 0) || 0;
+  const apiPending = Number(dataObj.pending_tasks ?? 0) || 0;
+  const apiCompleted = Number(dataObj.completed_tasks ?? 0) || 0;
+  const apiDelayed = Number(dataObj.delayed_tasks ?? 0) || 0;
+
+  if (apiTotal === 0 && safeList.length > 0) {
+    return computed;
+  }
+
+  return {
+    total: Math.max(apiTotal, apiPending + apiCompleted + apiDelayed),
+    pending: apiPending,
+    completed: apiCompleted,
+    delayed: apiDelayed,
+  };
+}
+
+/**
+ * Sanitizes task description / notes text by stripping literal backend
+ * placeholder tokens ("string", "null", "undefined", "N/A", "none").
+ */
+export function cleanTaskDescription(raw?: string | null): string {
+  if (raw === undefined || raw === null) return '';
+  const trimmed = String(raw).trim();
+  if (!trimmed || /^(?:string|null|undefined|n\/a|none)$/i.test(trimmed)) {
+    return '';
+  }
+  return trimmed;
+}

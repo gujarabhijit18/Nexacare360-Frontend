@@ -21,15 +21,6 @@ import {
   Plus,
 } from 'lucide-react';
 import { usePatientPortal } from '../context/PatientPortalContext';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
-
 
 function FamilyIllustration() {
   return (
@@ -154,6 +145,8 @@ export function PatientSelectionPage() {
   const {
     isLoggedIn,
     isLoading,
+    isRefreshing,
+    refreshPortalData,
     availablePatientsForHospital,
     availableHospitalsForPhone,
     selectedHospital,
@@ -211,8 +204,20 @@ export function PatientSelectionPage() {
     return { label: 'Family', cls: 'bg-[#ffe1eb] text-[#d63a68]' };
   };
 
+  useEffect(() => {
+    const root = document.documentElement;
+    const wasDark = root.classList.contains('dark');
+    root.classList.remove('dark');
+    return () => {
+      const savedTheme = localStorage.getItem('nexacare_theme');
+      if (wasDark || savedTheme === 'dark') {
+        root.classList.add('dark');
+      }
+    };
+  }, []);
+
   return (
-    <div className="h-full min-h-0 max-h-full w-full min-w-0 flex flex-col overflow-hidden bg-[#eef5ff] text-[#0f2742]">
+    <div className="patient-portal-scope h-full min-h-0 max-h-full w-full min-w-0 flex flex-col overflow-hidden bg-[#eef5ff] text-[#0f2742]">
       <main className="patient-selection-scroll flex-1 min-h-0 w-full relative overflow-y-auto overflow-x-clip overscroll-y-contain scroll-smooth scroll-pb-16">
         {/* background washes — tall enough to cover full scroll height */}
         <div className="pointer-events-none absolute inset-x-0 top-0 min-h-full">
@@ -243,7 +248,11 @@ export function PatientSelectionPage() {
                   <Building2 size={26} className="text-[#2f7cf6] shrink-0" />
                   <div className="leading-tight min-w-0">
                     <p className="text-[13.5px] font-bold text-[#0a2540] truncate">{selectedHospital.name}</p>
-                    <p className="text-[11.5px] text-[#6b7d94] truncate">{selectedHospital.city}, {selectedHospital.state}</p>
+                    <p className="text-[11.5px] text-[#6b7d94] truncate">
+                      {[selectedHospital.city, selectedHospital.state].filter(Boolean).join(', ') ||
+                        selectedHospital.address ||
+                        selectedHospital.code}
+                    </p>
                   </div>
                 </div>
               )}
@@ -252,10 +261,11 @@ export function PatientSelectionPage() {
             <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto sm:justify-end">
               <button
                 type="button"
-                onClick={() => window.location.reload()}
-                className="flex items-center gap-2 h-10 px-4 rounded-xl bg-[#eef2f7] hover:bg-[#e2e9f2] text-[#33475f] text-[13.5px] font-semibold transition-colors"
+                disabled={isRefreshing}
+                onClick={() => void refreshPortalData()}
+                className="flex items-center gap-2 h-10 px-4 rounded-xl bg-[#eef2f7] hover:bg-[#e2e9f2] disabled:opacity-60 text-[#33475f] text-[13.5px] font-semibold transition-colors"
               >
-                <RefreshCw size={17} />
+                <RefreshCw size={17} className={isRefreshing ? 'animate-spin' : ''} />
                 Refresh
               </button>
               <div className="relative">
@@ -339,7 +349,16 @@ export function PatientSelectionPage() {
           </div>
 
           {/* Cards */}
-          {filteredPatients.length === 0 ? (
+          {isLoading ? (
+            <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 lg:gap-6">
+              {Array.from({ length: 3 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="h-[280px] rounded-[20px] border border-[#e0ebfa] bg-white p-6 shadow-[0_8px_28px_rgba(47,124,246,0.07)] animate-pulse"
+                />
+              ))}
+            </div>
+          ) : filteredPatients.length === 0 ? (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -350,9 +369,13 @@ export function PatientSelectionPage() {
               </div>
               <h3 className="text-xl font-extrabold text-[#0a2540]">No Patient Found</h3>
               <p className="text-sm text-[#6b7d94] mt-2">We couldn&apos;t find any matching patient profile. Try a different search or contact hospital reception.</p>
-              <div className="mt-6 flex gap-3 justify-center">
-                <button onClick={() => setSearchTerm('')} className="rounded-xl bg-[#0a2540] text-white px-6 h-11 text-sm font-bold">Reset Search</button>
-                <button onClick={() => window.location.reload()} className="rounded-xl border border-[#dbe4ef] px-6 h-11 text-sm font-bold text-[#33475f]">Refresh</button>
+              <div className="mt-6 flex flex-wrap gap-3 justify-center">
+                {searchTerm.trim() ? (
+                  <button onClick={() => setSearchTerm('')} className="rounded-xl bg-[#0a2540] text-white px-6 h-11 text-sm font-bold">Reset Search</button>
+                ) : (
+                  <button onClick={() => navigate('/patient/dashboard', { replace: true })} className="rounded-xl bg-[#2f7cf6] text-white px-6 h-11 text-sm font-bold">Continue to Dashboard</button>
+                )}
+                <button disabled={isRefreshing} onClick={() => void refreshPortalData()} className="rounded-xl border border-[#dbe4ef] px-6 h-11 text-sm font-bold text-[#33475f]">Refresh</button>
               </div>
             </motion.div>
           ) : (
@@ -397,7 +420,7 @@ export function PatientSelectionPage() {
                       <ProfileField
                         icon={UserIcon}
                         label="Age / Gender"
-                        value={`${patient.age} Years / ${patient.gender}`}
+                        value={`${patient.age > 0 ? `${patient.age} Years` : 'Age —'} / ${patient.gender || '—'}`}
                       />
                     </div>
 
@@ -417,7 +440,7 @@ export function PatientSelectionPage() {
           )}
 
           {/* Trust strip */}
-          <div className="mt-10 sm:mt-12 rounded-2xl border border-white/90 bg-white/85 backdrop-blur-sm shadow-[0_8px_28px_rgba(47,124,246,0.06)] px-4 sm:px-6 py-5 sm:py-6 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 sm:gap-6">
+          <div className="mt-10 sm:mt-12 rounded-2xl border border-slate-200 bg-white shadow-[0_8px_28px_rgba(47,124,246,0.06)] px-4 sm:px-6 py-5 sm:py-6 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 sm:gap-6">
             <div className="flex items-center gap-3">
               <div className="h-12 w-12 rounded-full bg-[#e8f0fd] flex items-center justify-center shrink-0">
                 <ShieldCheck size={22} className="text-[#2f7cf6]" />
