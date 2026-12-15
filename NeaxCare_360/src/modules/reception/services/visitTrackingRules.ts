@@ -217,7 +217,6 @@ export function deriveVisitStatus({
   }
   return 'Arrived';
 }
-
 function normalizeStatusFromApi(raw: any, fallback: VisitStatus): VisitStatus {
   const vs = String(
     raw?.visit_status ||

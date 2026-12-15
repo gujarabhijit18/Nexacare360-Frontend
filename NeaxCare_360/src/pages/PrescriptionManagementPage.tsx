@@ -1095,7 +1095,6 @@ export function PrescriptionManagementPage() {
     }
     return combined;
   }, []);
-
   // Load selector options on mount / when loggedInDoctorId changes
   const loadSelectorOptions = useCallback(async () => {
     setLoadingOptions(true);
@@ -1144,6 +1143,14 @@ export function PrescriptionManagementPage() {
         apptItems = Array.isArray(appointmentsRes.value) ? appointmentsRes.value : [];
       }
 
+      if (apptItems.length > 0) {
+        setAppointmentsList(apptItems);
+        void saveOfflineAppointments(apptItems);
+      } else if (appointmentsRes.status === 'rejected') {
+        setAppointmentsList(await readOfflineAppointments());
+      } else {
+        setAppointmentsList(apptItems);
+      }
       if (apptItems.length > 0) {
         setAppointmentsList(apptItems);
         void saveOfflineAppointments(apptItems);
@@ -2935,7 +2942,6 @@ export function PrescriptionManagementPage() {
                           placeholder="e.g. Take after breakfast and dinner"
                         />
                       </div>
-
                       <div className="flex justify-end pt-1">
                         <Button
                           type="button"

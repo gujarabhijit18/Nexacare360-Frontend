@@ -116,16 +116,6 @@ interface NexaCareOfflineDB extends DBSchema {
     value: OfflineEntityRecord<Record<string, unknown>>;
     indexes: { 'by-scope': string };
   };
-  discharges: {
-    key: string;
-    value: OfflineEntityRecord<ActiveDischarge>;
-    indexes: { 'by-scope': string };
-  };
-  doctor_schedules: {
-    key: string;
-    value: OfflineEntityRecord<unknown[]>;
-    indexes: { 'by-scope': string };
-  };
   prescriptions: {
     key: string;
     value: OfflineEntityRecord<Record<string, unknown>>;
@@ -196,6 +186,16 @@ interface NexaCareOfflineDB extends DBSchema {
     value: OfflineEntityRecord<Record<string, unknown>>;
     indexes: { 'by-scope': string };
   };
+  discharges: {
+    key: string;
+    value: OfflineEntityRecord<ActiveDischarge>;
+    indexes: { 'by-scope': string };
+  };
+  doctor_schedules: {
+    key: string;
+    value: OfflineEntityRecord<unknown[]>;
+    indexes: { 'by-scope': string };
+  };
   metadata: {
     key: string;
     value: OfflineMetadataRecord;
@@ -237,6 +237,62 @@ function ensureOfflineStores(
   if (!db.objectStoreNames.contains('doctors')) {
     const doctors = db.createObjectStore('doctors', { keyPath: 'cacheKey' });
     doctors.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('prescriptions')) {
+    const prescriptions = db.createObjectStore('prescriptions', { keyPath: 'cacheKey' });
+    prescriptions.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('medicines')) {
+    const medicines = db.createObjectStore('medicines', { keyPath: 'cacheKey' });
+    medicines.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('medical_records')) {
+    const medicalRecords = db.createObjectStore('medical_records', { keyPath: 'cacheKey' });
+    medicalRecords.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('medical_record_files')) {
+    const medicalRecordFiles = db.createObjectStore('medical_record_files', { keyPath: 'cacheKey' });
+    medicalRecordFiles.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('lab_orders')) {
+    const labOrders = db.createObjectStore('lab_orders', { keyPath: 'cacheKey' });
+    labOrders.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('lab_tests')) {
+    const labTests = db.createObjectStore('lab_tests', { keyPath: 'cacheKey' });
+    labTests.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('departments')) {
+    const departments = db.createObjectStore('departments', { keyPath: 'cacheKey' });
+    departments.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('expenses')) {
+    const expenses = db.createObjectStore('expenses', { keyPath: 'cacheKey' });
+    expenses.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('expense_categories')) {
+    const expenseCategories = db.createObjectStore('expense_categories', { keyPath: 'cacheKey' });
+    expenseCategories.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('expense_vendors')) {
+    const expenseVendors = db.createObjectStore('expense_vendors', { keyPath: 'cacheKey' });
+    expenseVendors.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('transactions')) {
+    const transactions = db.createObjectStore('transactions', { keyPath: 'cacheKey' });
+    transactions.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('transaction_histories')) {
+    const histories = db.createObjectStore('transaction_histories', { keyPath: 'cacheKey' });
+    histories.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('bills')) {
+    const bills = db.createObjectStore('bills', { keyPath: 'cacheKey' });
+    bills.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('pharmacy_invoices')) {
+    const pharmacyInvoices = db.createObjectStore('pharmacy_invoices', { keyPath: 'cacheKey' });
+    pharmacyInvoices.createIndex('by-scope', 'scopeKey');
   }
   if (!db.objectStoreNames.contains('discharges')) {
     const discharges = db.createObjectStore('discharges', { keyPath: 'cacheKey' });
@@ -1163,6 +1219,20 @@ export async function clearAllOfflineData(): Promise<void> {
       db.clear('patients'),
       db.clear('appointments'),
       db.clear('doctors'),
+      db.clear('prescriptions'),
+      db.clear('medicines'),
+      db.clear('medical_records'),
+      db.clear('medical_record_files'),
+      db.clear('lab_orders'),
+      db.clear('lab_tests'),
+      db.clear('departments'),
+      db.clear('expenses'),
+      db.clear('expense_categories'),
+      db.clear('expense_vendors'),
+      db.clear('transactions'),
+      db.clear('transaction_histories'),
+      db.clear('bills'),
+      db.clear('pharmacy_invoices'),
       db.clear('discharges'),
       db.clear('doctor_schedules'),
       db.clear('prescriptions'),

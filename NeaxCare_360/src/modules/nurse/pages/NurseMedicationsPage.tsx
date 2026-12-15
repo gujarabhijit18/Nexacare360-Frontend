@@ -2840,6 +2840,15 @@ export function NurseMedicationsPage() {
           >
             {nt.medications.tabLogHistory} ({loading ? '...' : allMedicationLogs.length})
           </button>
+          <button
+            onClick={() => { setActiveTab('logs'); setSearch(''); setLogHistoryPage(1); }}
+            className={`pb-3 px-1 font-bold text-xs sm:text-sm border-b-2 transition-all cursor-pointer whitespace-nowrap ${activeTab === 'logs'
+              ? 'border-cyan-600 text-cyan-600 dark:text-cyan-400'
+              : 'border-transparent text-neutral-500 dark:text-slate-400 hover:text-neutral-800 dark:hover:text-slate-200'
+              }`}
+          >
+            {nt.medications.tabLogHistory} ({loading ? '...' : allMedicationLogs.length})
+          </button>
         </div>
 
         {/* Search and Filters */}
@@ -2915,6 +2924,21 @@ export function NurseMedicationsPage() {
                 <option value="All">{nt.common.allStatus}</option>
                 <option value="Active">{nt.common.active}</option>
                 <option value="Completed">{nt.common.completed}</option>
+              </select>
+            )}
+
+            {activeTab === 'logs' && (
+              <select
+                id="medication-log-status-filter"
+                value={logStatusFilter}
+                onChange={e => setLogStatusFilter(e.target.value as 'All' | 'Administered' | 'Missed' | 'Deleted')}
+                aria-label="Filter Log History by Status"
+                className="flex-1 sm:flex-none sm:w-44 min-w-[140px] h-9 px-3 bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
+              >
+                <option value="All">{nt.common.allStatus}</option>
+                <option value="Administered">{nt.medications.statusGiven}</option>
+                <option value="Missed">{nt.medications.filterMissed}</option>
+                <option value="Deleted">{nt.common.deleted}</option>
               </select>
             )}
 
