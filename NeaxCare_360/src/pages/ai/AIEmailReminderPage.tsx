@@ -31,7 +31,9 @@ import {
   broadcastEmailApi,
   sendDirectEmailApi,
   listEmailRemindersApi,
+  listEmailTemplatesApi,
   type EmailMessage,
+  type EmailTemplate,
   type EmailMessageCounts,
   type EmailPaginatedMessages,
   type ListEmailMessagesParams,
@@ -58,117 +60,35 @@ type EmailReminder = {
   appointment_label?: string;
 };
 
-type TemplateLang = 'en' | 'hi' | 'mr';
-
 const SETTINGS_KEY = 'nexa.emailReminderSettings';
 
-const EMAIL_TEMPLATES: Record<
-  TemplateLang,
-  Array<{ id: string; name: string; type: string; subject: string; preview: string }>
-> = {
-  en: [
-    {
-      id: 'EMLT-1',
-      name: 'Standard Appointment Reminder',
-      type: 'Appointment',
-      subject: 'Appointment reminder — {date} at {time}',
-      preview:
-        'Dear {name}, this is a reminder that your appointment with Dr. {doctor} is scheduled for {date} at {time}. Please arrive 15 minutes early.',
-    },
-    {
-      id: 'EMLT-2',
-      name: 'Follow-up Check-in',
-      type: 'Follow-up',
-      subject: 'How are you feeling after your visit?',
-      preview:
-        'Hi {name}, we hope you are recovering well after your recent visit. Reply to this email if you would like to book a follow-up.',
-    },
-    {
-      id: 'EMLT-3',
-      name: 'Pre-appointment Preparation',
-      type: 'Lab',
-      subject: 'Lab test preparation for {date}',
-      preview:
-        'Dear {name}, for your lab test on {date} at {time}, please fast for 8 hours prior. Contact us if you have questions.',
-    },
-    {
-      id: 'EMLT-4',
-      name: 'Broadcast / Health Camp',
-      type: 'Broadcast',
-      subject: 'Health camp invitation from {clinic}',
-      preview:
-        'Dear {name}, you are invited to our upcoming health camp. Reply to this email to confirm your attendance.',
-    },
-  ],
-  hi: [
-    {
-      id: 'EMLT-1',
-      name: 'अपॉइंटमेंट रिमाइंडर',
-      type: 'Appointment',
-      subject: 'अपॉइंटमेंट रिमाइंडर — {date} {time}',
-      preview:
-        'प्रिय {name}, डॉ. {doctor} के साथ आपका अपॉइंटमेंट {date} को {time} बजे निर्धारित है। कृपया 15 मिनट पहले पहुँचें।',
-    },
-    {
-      id: 'EMLT-2',
-      name: 'फॉलो-अप चेक-इन',
-      type: 'Follow-up',
-      subject: 'आपकी विज़िट के बाद कैसा महसूस हो रहा है?',
-      preview:
-        'नमस्ते {name}, हमें आशा है आप ठीक महसूस कर रहे हैं। फॉलो-अप बुक करना हो तो इस ईमेल का उत्तर दें।',
-    },
-    {
-      id: 'EMLT-3',
-      name: 'लैब तैयारी',
-      type: 'Lab',
-      subject: '{date} की लैब टेस्ट तैयारी',
-      preview:
-        'प्रिय {name}, {date} को {time} बजे की लैब टेस्ट से 8 घंटे पहले उपवास रखें। प्रश्न हों तो संपर्क करें।',
-    },
-    {
-      id: 'EMLT-4',
-      name: 'ब्रॉडकास्ट / हेल्थ कैंप',
-      type: 'Broadcast',
-      subject: '{clinic} से हेल्थ कैंप आमंत्रण',
-      preview:
-        'प्रिय {name}, आप हमारे आगामी हेल्थ कैंप में आमंत्रित हैं। उपस्थिति की पुष्टि के लिए इस ईमेल का उत्तर दें।',
-    },
-  ],
-  mr: [
-    {
-      id: 'EMLT-1',
-      name: 'अपॉइंटमेंट रिमाइंडर',
-      type: 'Appointment',
-      subject: 'अपॉइंटमेंट रिमाइंडर — {date} {time}',
-      preview:
-        'प्रिय {name}, डॉ. {doctor} यांच्यासोबत तुमची भेट {date} रोजी {time} वाजता आहे. कृपया १५ मिनिटे आधी यावे.',
-    },
-    {
-      id: 'EMLT-2',
-      name: 'फॉलो-अप चेक-इन',
-      type: 'Follow-up',
-      subject: 'भेटीनंतर तुम्हाला कसे वाटते?',
-      preview:
-        'नमस्कार {name}, आशा आहे तुम्ही बरे आहात. फॉलो-अप बुक करायचे असल्यास या ईमेलला उत्तर द्या.',
-    },
-    {
-      id: 'EMLT-3',
-      name: 'लॅब तयारी',
-      type: 'Lab',
-      subject: '{date} च्या लॅब टेस्टची तयारी',
-      preview:
-        'प्रिय {name}, {date} रोजी {time} वाजताच्या लॅब टेस्टपूर्वी ८ तास उपवास करा. प्रश्न असल्यास संपर्क करा.',
-    },
-    {
-      id: 'EMLT-4',
-      name: 'ब्रॉडकास्ट / हेल्थ कॅम्प',
-      type: 'Broadcast',
-      subject: '{clinic} कडून हेल्थ कॅम्प आमंत्रण',
-      preview:
-        'प्रिय {name}, तुम्हाला आमच्या आगामी हेल्थ कॅम्पसाठी आमंत्रित आहोत. उपस्थिती निश्चित करण्यासाठी या ईमेलला उत्तर द्या.',
-    },
-  ],
+const LANGUAGE_LABELS: Record<string, string> = {
+  en: 'English',
+  hi: 'Hindi',
+  mr: 'Marathi',
 };
+
+function languageLabel(code: string) {
+  const normalized = code.trim().toLowerCase();
+  return LANGUAGE_LABELS[normalized] || code.trim() || 'English';
+}
+
+function templateVariableKeys(template: EmailTemplate): string[] {
+  const declared = (template.variables || []).map((key) => key.trim()).filter(Boolean);
+  if (declared.length > 0) return declared;
+
+  const found = new Set<string>();
+  const source = `${template.subject}\n${template.body_html}\n${template.body_text || ''}`;
+  for (const match of source.matchAll(/\{([a-zA-Z0-9_]+)\}/g)) {
+    found.add(match[1]);
+  }
+  return Array.from(found);
+}
+
+function templatePreview(template: EmailTemplate) {
+  const plain = (template.body_text || template.body_html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  return plain.length > 180 ? `${plain.slice(0, 177)}...` : plain;
+}
 
 function isValidEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
@@ -471,7 +391,9 @@ export function AIEmailReminderPage() {
   const { toast } = useToast();
 
   const [fromName] = useState('Ruby Hospital');
-  const [templateLang, setTemplateLang] = useState<TemplateLang>('en');
+  const [templateLang, setTemplateLang] = useState('en');
+  const [createdTemplates, setCreatedTemplates] = useState<EmailTemplate[]>([]);
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
 
   const [patients, setPatients] = useState<any[]>([]);
   const [loadingPatients, setLoadingPatients] = useState(false);
@@ -497,8 +419,9 @@ export function AIEmailReminderPage() {
   // Form State: 1. Send Template
   const [tplPatientIds, setTplPatientIds] = useState<string[]>([]);
   const [tplEmail, setTplEmail] = useState('');
-  const [tplName, setTplName] = useState('EMLT-1');
-  const [tplLanguage, setTplLanguage] = useState<TemplateLang>('en');
+  const [tplId, setTplId] = useState<number | null>(null);
+  const [tplName, setTplName] = useState('');
+  const [tplLanguage, setTplLanguage] = useState('en');
   const [tplVariables, setTplVariables] = useState<Array<{ key: string; value: string }>>([
     { key: 'name', value: '' },
     { key: 'date', value: '' },
@@ -550,8 +473,18 @@ export function AIEmailReminderPage() {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({ templateLang }));
   }, [templateLang]);
 
-  const templates = EMAIL_TEMPLATES[templateLang];
-  const tplLangTemplates = EMAIL_TEMPLATES[tplLanguage];
+  const templates = useMemo(
+    () => createdTemplates.filter((template) => (template.language || 'en').toLowerCase() === templateLang.toLowerCase()),
+    [createdTemplates, templateLang]
+  );
+
+  const languageOptions = useMemo(() => {
+    const codes = new Set<string>(['en', 'hi', 'mr']);
+    createdTemplates.forEach((template) => {
+      if (template.language?.trim()) codes.add(template.language.trim().toLowerCase());
+    });
+    return Array.from(codes);
+  }, [createdTemplates]);
 
   const patientIndex = useMemo(() => buildPatientIndex(patients), [patients]);
   const patientSelectOptions = useMemo(
@@ -601,6 +534,42 @@ export function AIEmailReminderPage() {
         .join(', '),
     [patients, upcomingAppointments]
   );
+
+  const fetchEmailTemplates = useCallback(async () => {
+    setLoadingTemplates(true);
+    try {
+      const collected: EmailTemplate[] = [];
+      let pageNum = 1;
+      let totalPages = 1;
+
+      do {
+        const res = await listEmailTemplatesApi({ page: pageNum, size: 100 });
+        const payload = res?.data;
+        const pageItems = Array.isArray(payload)
+          ? payload
+          : Array.isArray(payload?.items)
+            ? payload.items
+            : [];
+        collected.push(...pageItems);
+        totalPages = Array.isArray(payload) ? 1 : Math.max(1, payload?.pages || 1);
+        pageNum += 1;
+      } while (pageNum <= totalPages);
+
+      const unique = new Map<number, EmailTemplate>();
+      collected.forEach((template) => {
+        if (template?.id != null) unique.set(template.id, template);
+      });
+      setCreatedTemplates(
+        Array.from(unique.values()).sort((a, b) => a.name.localeCompare(b.name))
+      );
+    } catch (err) {
+      console.error('Failed to fetch email templates', err);
+      showApiError(err, 'Failed to load email templates.');
+      setCreatedTemplates([]);
+    } finally {
+      setLoadingTemplates(false);
+    }
+  }, []);
 
   const fetchPatients = useCallback(async () => {
     setLoadingPatients(true);
@@ -682,6 +651,10 @@ export function AIEmailReminderPage() {
   }, [fetchPatients]);
 
   useEffect(() => {
+    fetchEmailTemplates();
+  }, [fetchEmailTemplates]);
+
+  useEffect(() => {
     fetchUpcomingAppointments();
   }, [fetchUpcomingAppointments]);
 
@@ -760,16 +733,19 @@ export function AIEmailReminderPage() {
     fetchEmails();
   }, [fetchEmails]);
 
-  const applyTemplate = (template: (typeof templates)[number]) => {
-    setTplLanguage(templateLang);
-    setTplName(template.id);
-    setTplVariables([
-      { key: 'name', value: '' },
-      { key: 'doctor', value: '' },
-      { key: 'date', value: '' },
-      { key: 'time', value: '' },
-    ]);
-    toast.success(`${template.name} applied to Send Template`);
+  const applyTemplate = (template: EmailTemplate, notify = false) => {
+    setTplId(template.id);
+    setTplName(template.name);
+    setTplLanguage((template.language || 'en').toLowerCase());
+    const keys = templateVariableKeys(template);
+    setTplVariables((prev) => {
+      if (keys.length === 0) return prev;
+      return keys.map((key) => ({
+        key,
+        value: prev.find((item) => item.key === key)?.value || '',
+      }));
+    });
+    if (notify) toast.success(`${template.name} selected`);
   };
 
   const handleTplPatientsChange = (ids: string[]) => {
@@ -795,7 +771,7 @@ export function AIEmailReminderPage() {
 
   const handleSendTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (tplPatientIds.length === 0 || !tplName.trim()) {
+    if (tplPatientIds.length === 0 || !tplId) {
       toast.error('Select at least one patient and a template.');
       return;
     }
@@ -812,7 +788,8 @@ export function AIEmailReminderPage() {
       });
       const res = await sendTemplateEmailApi({
         patient_ids: tplPatientIds.map(Number),
-        template_name: tplName.trim(),
+        template_id: tplId,
+        template_name: tplName.trim() || undefined,
         language: tplLanguage,
         variables: varsObj,
       });
@@ -1114,7 +1091,10 @@ export function AIEmailReminderPage() {
         subtitle="Automated email reminders for patients"
         icon={Mail}
         lastUpdated={new Date().toLocaleString()}
-        onRefresh={fetchEmails}
+        onRefresh={() => {
+          fetchEmails();
+          fetchEmailTemplates();
+        }}
         isRefreshing={loadingEmails}
         kpis={kpis}
         main={
@@ -1165,24 +1145,40 @@ export function AIEmailReminderPage() {
                       <label className="font-semibold text-neutral-600 block mb-1">Template <span className="text-rose-600">*</span></label>
                       <select
                         className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
-                        value={tplName}
-                        onChange={(e) => setTplName(e.target.value)}
+                        value={tplId ?? ''}
+                        onChange={(e) => {
+                          const nextId = Number(e.target.value);
+                          const selected = createdTemplates.find((template) => template.id === nextId);
+                          if (selected) applyTemplate(selected);
+                        }}
+                        disabled={loadingTemplates}
+                        required
                       >
-                        {tplLangTemplates.map((t) => (
-                          <option key={t.id} value={t.id}>{t.name}</option>
+                        <option value="">
+                          {loadingTemplates ? 'Loading templates...' : 'Select a template'}
+                        </option>
+                        {createdTemplates.map((template) => (
+                          <option key={template.id} value={template.id}>
+                            {template.name}
+                            {template.language ? ` (${languageLabel(template.language)})` : ''}
+                            {template.is_active === false ? ' — inactive' : ''}
+                          </option>
                         ))}
                       </select>
+                      {!loadingTemplates && createdTemplates.length === 0 && (
+                        <p className="mt-1 text-[11px] text-neutral-500">No email templates have been created yet.</p>
+                      )}
                     </div>
                     <div>
                       <label className="font-semibold text-neutral-600 block mb-1">Language</label>
                       <select
                         className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
                         value={tplLanguage}
-                        onChange={(e) => setTplLanguage(e.target.value as TemplateLang)}
+                        onChange={(e) => setTplLanguage(e.target.value)}
                       >
-                        <option value="en">English</option>
-                        <option value="hi">Hindi</option>
-                        <option value="mr">Marathi</option>
+                        {languageOptions.map((code) => (
+                          <option key={code} value={code}>{languageLabel(code)}</option>
+                        ))}
                       </select>
                     </div>
                   </div>
@@ -1703,27 +1699,33 @@ export function AIEmailReminderPage() {
                 <select
                   className="rounded-lg border border-neutral-200 px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500"
                   value={templateLang}
-                  onChange={(e) => setTemplateLang(e.target.value as TemplateLang)}
+                  onChange={(e) => setTemplateLang(e.target.value)}
                 >
-                  <option value="en">English</option>
-                  <option value="hi">Hindi</option>
-                  <option value="mr">Marathi</option>
+                  {languageOptions.map((code) => (
+                    <option key={code} value={code}>{languageLabel(code)}</option>
+                  ))}
                 </select>
               </div>
               <div className="space-y-3">
+                {loadingTemplates && (
+                  <p className="text-xs text-neutral-500">Loading email templates...</p>
+                )}
+                {!loadingTemplates && templates.length === 0 && (
+                  <p className="text-xs text-neutral-500">No email templates found for this language.</p>
+                )}
                 {templates.map((t) => (
-                  <div key={`${templateLang}-${t.id}`} className="p-3 rounded-xl border border-neutral-100 bg-neutral-50">
+                  <div key={t.id} className="p-3 rounded-xl border border-neutral-100 bg-neutral-50">
                     <div className="flex justify-between items-center mb-1 gap-2">
                       <span className="font-bold text-xs text-neutral-900">{t.name}</span>
                       <button
                         type="button"
-                        onClick={() => applyTemplate(t)}
+                        onClick={() => applyTemplate(t, true)}
                         className="text-[10px] font-bold uppercase tracking-wide px-2 py-1 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
                       >
                         Use template
                       </button>
                     </div>
-                    <p className="text-xs text-neutral-600 mt-1">{t.preview}</p>
+                    <p className="text-xs text-neutral-600 mt-1">{templatePreview(t) || t.subject}</p>
                   </div>
                 ))}
               </div>
