@@ -3367,8 +3367,8 @@ export function PatientsPage() {
     return getPatientByIdApi(id);
   };
 
-  const openPatientDrawer = async (id: number, initialPatient?: PatientApi | null) => {
-    const seeded = initialPatient ? normalizePatientRecord(initialPatient) : null;
+  const openPatientDrawer = async (id: number, seedPatient?: PatientApi | null) => {
+    const seeded = seedPatient ? normalizePatientRecord(seedPatient) : null;
     setSelectedPatientId(id);
     setDrawerLoading(true);
     setPatientDetail(seeded);
@@ -3634,18 +3634,21 @@ export function PatientsPage() {
     }
   };
 
-  const selectedPatientListRow = patients.find((p) => p.id === selectedPatientId) ?? null;
+  const selectedPatientListRow =
+    patients.find((p) => String(p.id) === String(selectedPatientId))
+    ?? allPatients.find((p) => String(p.id) === String(selectedPatientId))
+    ?? null;
   const selectedPatient = patientDetail
     ? {
-      ...(selectedPatientListRow || {}),
-      ...patientDetail,
-      preferred_language: patientDetail.preferred_language ?? selectedPatientListRow?.preferred_language,
-      bed_allocation: patientDetail.bed_allocation ?? selectedPatientListRow?.bed_allocation,
-      bed_history:
-        Array.isArray(patientDetail.bed_history) && patientDetail.bed_history.length > 0
-          ? patientDetail.bed_history
-          : selectedPatientListRow?.bed_history,
-    }
+        ...(selectedPatientListRow || {}),
+        ...patientDetail,
+        preferred_language: patientDetail.preferred_language ?? selectedPatientListRow?.preferred_language,
+        bed_allocation: patientDetail.bed_allocation ?? selectedPatientListRow?.bed_allocation,
+        bed_history:
+          Array.isArray(patientDetail.bed_history) && patientDetail.bed_history.length > 0
+            ? patientDetail.bed_history
+            : selectedPatientListRow?.bed_history,
+      }
     : selectedPatientListRow;
 
   const isDoctorView = isDoctorRoleUser(currentUser, activeRole);
@@ -3653,9 +3656,9 @@ export function PatientsPage() {
 
   const selectedPatientAdmissionStatus = selectedPatient
     ? resolvePatientAdmissionStatus(
-      selectedPatient,
-      isNurseView ? nurseAdmissionStatusMap : undefined
-    )
+        selectedPatient,
+        isNurseView ? nurseAdmissionStatusMap : undefined
+      )
     : '';
 
   const countSourcePatients = useMemo(() => {
@@ -4364,7 +4367,7 @@ export function PatientsPage() {
                       {
                         key: 'admissionStatus',
                         label: t('patientsPage.table.admissionStatus', 'Admission Status'),
-                        render: (r: (typeof tableData)[number]) => {
+                        render: (r: Record<string, unknown>) => {
                           const admStatus = String(r.admissionStatus || 'Not Admitted');
                           return (
                             <span
@@ -4380,7 +4383,7 @@ export function PatientsPage() {
                       {
                         key: 'room',
                         label: t('patientsPage.table.city'),
-                        render: (r: (typeof tableData)[number]) => <ExpandableText text={String(r.room)} maxLength={20} />,
+                        render: (r: Record<string, unknown>) => <ExpandableText text={String(r.room)} maxLength={20} />,
                       },
                     ]),
                   { key: 'bed', label: t('patientsPage.table.bed'), render: (r) => <ExpandableText text={String((r as { bed?: string }).bed || '—')} maxLength={24} /> },

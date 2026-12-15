@@ -41,7 +41,6 @@ import {
   type OfflineSyncEntity,
   type OfflineSyncQueueItem,
 } from './offlineDb';
-import { isAppointmentSlotConflictError } from '@/components/appointments/appointmentSlotUtils';
 import {
   isTempExpenseCategoryId,
   isTempExpenseId,
@@ -55,6 +54,7 @@ import {
   isTempVendorId,
   payloadToFormData,
 } from './offlineIds';
+import { isAppointmentSlotConflictError } from '@/components/appointments/appointmentSlotUtils';
 
 export interface OfflineSyncResultEvent {
   entity: OfflineSyncEntity;
@@ -1299,8 +1299,7 @@ export async function drainOfflineSyncQueue(): Promise<void> {
     const items = await readScopeSyncQueue(scope);
     for (const item of items) {
       if (!isBrowserOnline()) break;
-      if (item.payload?._slotConflict) continue;
-      if (item.requiresReconciliation) continue;
+      if (item.payload?._slotConflict || item.requiresReconciliation) continue;
       item.status = 'syncing';
       await putSyncQueueItem(item);
       try {

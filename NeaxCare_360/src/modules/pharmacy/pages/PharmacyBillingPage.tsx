@@ -448,7 +448,7 @@ export function PharmacyBillingPage() {
         const itemsList = (item.items || []).map((it: any) => {
           const med = medicines.find(
             (m: any) => String(m.id) === String(it.medicine_id) ||
-              String(m.id).replace(/\D/g, '') === String(it.medicine_id)
+                        String(m.id).replace(/\D/g, '') === String(it.medicine_id)
           );
           const qty = Number(it.quantity ?? 1);
           const uPrice = Number(it.unit_price ?? it.unitPrice ?? med?.price ?? 0);
@@ -857,7 +857,14 @@ export function PharmacyBillingPage() {
         subtitle={t('pharmacyBilling.subtitle', 'Generate medicine invoices with tax and discount calculations')}
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <RefreshButton onRefresh={() => loadAllData({ force: true })} />
+            <RefreshButton
+              onRefresh={async () => {
+                if (!isBrowserOffline() && hasApiAccessToken()) {
+                  await drainOfflineSyncQueue();
+                }
+                await loadAllData({ force: true });
+              }}
+            />
             <button
               type="button"
               onClick={() => setShowDownloadModal(true)}
@@ -1174,14 +1181,15 @@ export function PharmacyBillingPage() {
               return (
                 <div key={`${item.medicineId || item.medicineName}-${index}`} className="space-y-2">
                   <div
-                    className={`grid grid-cols-1 sm:grid-cols-12 gap-3 items-center p-3 rounded-xl border transition-all ${isExpired
+                    className={`grid grid-cols-1 sm:grid-cols-12 gap-3 items-center p-3 rounded-xl border transition-all ${
+                      isExpired
                         ? 'bg-rose-50/95 border-2 border-rose-500 shadow-sm'
                         : isExpiringSoon
-                          ? 'bg-amber-50/90 border-2 border-amber-400 shadow-xs'
-                          : isMissingOrOutOfStock
-                            ? 'bg-rose-50/90 border-2 border-rose-400 shadow-xs'
-                            : 'bg-white border-slate-200 hover:border-slate-300 shadow-xs'
-                      }`}
+                        ? 'bg-amber-50/90 border-2 border-amber-400 shadow-xs'
+                        : isMissingOrOutOfStock
+                        ? 'bg-rose-50/90 border-2 border-rose-400 shadow-xs'
+                        : 'bg-white border-slate-200 hover:border-slate-300 shadow-xs'
+                    }`}
                   >
                     <div className="sm:col-span-5">
                       <select
@@ -1194,26 +1202,27 @@ export function PharmacyBillingPage() {
                             prev.map((row, rowIndex) =>
                               rowIndex === index
                                 ? {
-                                  ...row,
-                                  medicineId: med.id,
-                                  medicineName: med.name,
-                                  unitPrice: med.price,
-                                  batchNumber: sanitizeBatchNumber(med.batchNumber || (med as any).batch_number) ?? undefined,
-                                  isNotAvailable: false,
-                                  availabilityError: undefined,
-                                }
+                                    ...row,
+                                    medicineId: med.id,
+                                    medicineName: med.name,
+                                    unitPrice: med.price,
+                                    batchNumber: sanitizeBatchNumber(med.batchNumber || (med as any).batch_number) ?? undefined,
+                                    isNotAvailable: false,
+                                    availabilityError: undefined,
+                                  }
                                 : row
                             )
                           );
                         }}
-                        className={`w-full rounded-xl px-3 py-2.5 text-xs font-bold focus:outline-none transition-all ${isExpired
+                        className={`w-full rounded-xl px-3 py-2.5 text-xs font-bold focus:outline-none transition-all ${
+                          isExpired
                             ? 'bg-white border-2 border-rose-600 text-rose-950 font-extrabold focus:ring-2 focus:ring-rose-500'
                             : isExpiringSoon
-                              ? 'bg-white border-2 border-amber-500 text-amber-950 font-bold focus:ring-2 focus:ring-amber-400'
-                              : isMissingOrOutOfStock
-                                ? 'bg-white border-2 border-rose-500 text-rose-900 shadow-xs focus:ring-2 focus:ring-rose-400'
-                                : 'border border-slate-200 bg-slate-50/50 text-slate-800 focus:border-indigo-500'
-                          }`}
+                            ? 'bg-white border-2 border-amber-500 text-amber-950 font-bold focus:ring-2 focus:ring-amber-400'
+                            : isMissingOrOutOfStock
+                            ? 'bg-white border-2 border-rose-500 text-rose-900 shadow-xs focus:ring-2 focus:ring-rose-400'
+                            : 'border border-slate-200 bg-slate-50/50 text-slate-800 focus:border-indigo-500'
+                        }`}
                       >
                         <option value="" className="text-rose-700 font-bold">
                           {item.medicineName ? `-- Select Medicine (Not Available: ${item.medicineName}) --` : '-- Select Medicine --'}

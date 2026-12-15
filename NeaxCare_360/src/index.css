@@ -189,17 +189,17 @@
     font-size: 16px !important;
   }
 
-  /* Force critical text colors in dark mode to prevent them rendering dark */
-  html.dark .text-neutral-900,
-  html.dark .text-slate-900,
-  html.dark .text-slate-800 {
+  /* Force critical text colors in dark mode to prevent them rendering dark (Staff Dashboard only, never inside patient portal) */
+  html.dark .text-neutral-900:not(.patient-portal-scope *),
+  html.dark .text-slate-900:not(.patient-portal-scope *),
+  html.dark .text-slate-800:not(.patient-portal-scope *) {
     color: #ffffff !important;
   }
 
-  html.dark .text-neutral-500,
-  html.dark .text-neutral-400,
-  html.dark .text-slate-500,
-  html.dark .text-slate-400 {
+  html.dark .text-neutral-500:not(.patient-portal-scope *),
+  html.dark .text-neutral-400:not(.patient-portal-scope *),
+  html.dark .text-slate-500:not(.patient-portal-scope *),
+  html.dark .text-slate-400:not(.patient-portal-scope *) {
     color: #e2e8f0 !important;
   }
 
@@ -240,7 +240,8 @@
     }
   }
 
-  html:not(.dark) h1 {
+  html:not(.dark) h1,
+  .patient-portal-scope h1 {
     color: #0f172a !important;
   }
 }
@@ -473,27 +474,23 @@ html:not(.dark) {
   }
 
   /* Typography */
-  .text-white {
+  .text-white:not(.patient-portal-scope *):not(button.bg-indigo-600 *):not(button.bg-rose-600 *):not(.bg-indigo-600 *):not(.bg-rose-600 *) {
     color: #0f172a !important;
   }
 
-  button.text-white,
-  .bg-indigo-600,
-  .bg-indigo-500,
-  .bg-rose-600,
-  .bg-rose-500,
-  .bg-\[\#5B2D6E\],
-  [class*='from-indigo'],
-  [class*='from-blue'],
-  [class*='from-rose'],
-  [class*='from-emerald'] {
+  button.text-white:not(.patient-portal-scope *),
+  .bg-indigo-600:not(.patient-portal-scope *),
+  .bg-indigo-500:not(.patient-portal-scope *),
+  .bg-rose-600:not(.patient-portal-scope *),
+  .bg-rose-500:not(.patient-portal-scope *),
+  .bg-\[\#5B2D6E\]:not(.patient-portal-scope *),
+  .bg-gradient-to-r.text-white:not(.patient-portal-scope *),
+  .bg-gradient-to-br.text-white:not(.patient-portal-scope *) {
     color: #ffffff !important;
   }
 
-  button.text-white *,
-  .bg-indigo-600 *,
-  [class*='from-indigo'] *,
-  [class*='from-blue'] * {
+  button.text-white:not(.patient-portal-scope *) *,
+  .bg-indigo-600:not(.patient-portal-scope *) * {
     color: inherit !important;
   }
 
@@ -646,13 +643,280 @@ html:not(.dark) {
   }
 }
 
-/* Form controls (Dark Mode Safety Override) */
-html.dark input,
-html.dark select,
-html.dark textarea {
+/* Form controls (Dark Mode Safety Override - Staff Dashboard only) */
+html.dark input:not(.patient-portal-scope *),
+html.dark select:not(.patient-portal-scope *),
+html.dark textarea:not(.patient-portal-scope *) {
   color: #ffffff !important;
   background-color: #0f172a !important;
   border-color: rgba(255, 255, 255, 0.15) !important;
+}
+
+/* =========================================================================
+   PATIENT PORTAL ISOLATION & ACCESSIBILITY SPECIFICATION
+   Ensures the Patient Portal maintains an accessible, crisp light theme
+   with high-contrast typography, cards, badges, and controls.
+   Completely eliminates blur, fuzziness, and washed-out text.
+   ========================================================================= */
+
+.patient-portal-scope,
+html.dark .patient-portal-scope,
+.dark .patient-portal-scope {
+  color: #0f172a !important;
+  background-color: #f8fafc !important;
+  -webkit-font-smoothing: antialiased !important;
+  -moz-osx-font-smoothing: grayscale !important;
+  text-rendering: optimizeLegibility !important;
+}
+
+/* Eliminate all blur / backdrop-blur across patient portal for crisp, sharp rendering */
+.patient-portal-scope,
+.patient-portal-scope *,
+.patient-portal-scope *::before,
+.patient-portal-scope *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.patient-portal-scope [class*='backdrop-blur'] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Hide decorative blur background blurs that wash out or blur text */
+.patient-portal-scope [class*='blur-'] {
+  display: none !important;
+}
+
+/* Headings in Patient Portal */
+.patient-portal-scope h1,
+.patient-portal-scope h2,
+.patient-portal-scope h3,
+.patient-portal-scope h4,
+.patient-portal-scope h5,
+.patient-portal-scope h6,
+html.dark .patient-portal-scope h1,
+html.dark .patient-portal-scope h2,
+html.dark .patient-portal-scope h3,
+html.dark .patient-portal-scope h4,
+html.dark .patient-portal-scope h5,
+html.dark .patient-portal-scope h6 {
+  color: #0f172a !important;
+}
+
+/* Base text hierarchy in Patient Portal */
+.patient-portal-scope p:not([class*='text-white']),
+.patient-portal-scope label,
+.patient-portal-scope td,
+.patient-portal-scope th {
+  color: #1e293b;
+}
+
+/* Deep text hierarchy in Patient Portal */
+.patient-portal-scope .text-slate-950,
+.patient-portal-scope .text-slate-900,
+.patient-portal-scope .text-neutral-900,
+html.dark .patient-portal-scope .text-slate-950,
+html.dark .patient-portal-scope .text-slate-900,
+html.dark .patient-portal-scope .text-neutral-900 {
+  color: #0f172a !important;
+}
+
+.patient-portal-scope .text-slate-800,
+.patient-portal-scope .text-neutral-800,
+html.dark .patient-portal-scope .text-slate-800,
+html.dark .patient-portal-scope .text-neutral-800 {
+  color: #1e293b !important;
+}
+
+.patient-portal-scope .text-slate-700,
+.patient-portal-scope .text-neutral-700,
+html.dark .patient-portal-scope .text-slate-700,
+html.dark .patient-portal-scope .text-neutral-700 {
+  color: #334155 !important;
+}
+
+.patient-portal-scope .text-slate-600,
+.patient-portal-scope .text-neutral-600,
+html.dark .patient-portal-scope .text-slate-600,
+html.dark .patient-portal-scope .text-neutral-600 {
+  color: #475569 !important;
+}
+
+.patient-portal-scope .text-slate-500,
+.patient-portal-scope .text-neutral-500,
+html.dark .patient-portal-scope .text-slate-500,
+html.dark .patient-portal-scope .text-neutral-500 {
+  color: #64748b !important;
+}
+
+.patient-portal-scope .text-slate-400,
+.patient-portal-scope .text-neutral-400,
+html.dark .patient-portal-scope .text-slate-400,
+html.dark .patient-portal-scope .text-neutral-400 {
+  color: #64748b !important;
+}
+
+/* Form Controls & Inputs in Patient Portal */
+.patient-portal-scope input,
+.patient-portal-scope select,
+.patient-portal-scope textarea,
+html.dark .patient-portal-scope input,
+html.dark .patient-portal-scope select,
+html.dark .patient-portal-scope textarea {
+  color: #0f172a !important;
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+}
+
+.patient-portal-scope input::placeholder,
+.patient-portal-scope textarea::placeholder,
+html.dark .patient-portal-scope input::placeholder,
+html.dark .patient-portal-scope textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+/* Outline & Surface Buttons in Patient Portal */
+.patient-portal-scope button[class*="border-neutral-200"],
+.patient-portal-scope button[class*="border-slate-200"],
+.patient-portal-scope button[class*="border-slate-300"],
+html.dark .patient-portal-scope button[class*="border-neutral-200"],
+html.dark .patient-portal-scope button[class*="border-slate-200"],
+html.dark .patient-portal-scope button[class*="border-slate-300"] {
+  color: #1e293b !important;
+  border-color: #cbd5e1 !important;
+  background-color: #ffffff !important;
+}
+
+.patient-portal-scope button[class*="border-neutral-200"]:hover,
+.patient-portal-scope button[class*="border-slate-200"]:hover,
+.patient-portal-scope button[class*="border-slate-300"]:hover {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+/* Clinical Status Badges & Accents in Patient Portal */
+.patient-portal-scope .text-amber-700,
+html.dark .patient-portal-scope .text-amber-700 {
+  color: #b45309 !important;
+}
+
+.patient-portal-scope .text-amber-800,
+.patient-portal-scope .text-amber-900,
+html.dark .patient-portal-scope .text-amber-800,
+html.dark .patient-portal-scope .text-amber-900 {
+  color: #78350f !important;
+}
+
+.patient-portal-scope .text-amber-950,
+html.dark .patient-portal-scope .text-amber-950 {
+  color: #451a03 !important;
+}
+
+.patient-portal-scope .text-indigo-600,
+html.dark .patient-portal-scope .text-indigo-600 {
+  color: #4f46e5 !important;
+}
+
+.patient-portal-scope .text-indigo-700,
+.patient-portal-scope .text-indigo-800,
+html.dark .patient-portal-scope .text-indigo-700,
+html.dark .patient-portal-scope .text-indigo-800 {
+  color: #4338ca !important;
+}
+
+.patient-portal-scope .text-indigo-900,
+html.dark .patient-portal-scope .text-indigo-900 {
+  color: #312e81 !important;
+}
+
+.patient-portal-scope .text-indigo-950,
+html.dark .patient-portal-scope .text-indigo-950 {
+  color: #1e1b4b !important;
+}
+
+.patient-portal-scope .text-emerald-700,
+html.dark .patient-portal-scope .text-emerald-700 {
+  color: #047857 !important;
+}
+
+.patient-portal-scope .text-emerald-800,
+.patient-portal-scope .text-emerald-900,
+html.dark .patient-portal-scope .text-emerald-800,
+html.dark .patient-portal-scope .text-emerald-900 {
+  color: #064e3b !important;
+}
+
+.patient-portal-scope .text-emerald-950,
+html.dark .patient-portal-scope .text-emerald-950 {
+  color: #022c22 !important;
+}
+
+.patient-portal-scope .text-rose-600,
+html.dark .patient-portal-scope .text-rose-600 {
+  color: #e11d48 !important;
+}
+
+.patient-portal-scope .text-rose-700,
+html.dark .patient-portal-scope .text-rose-700 {
+  color: #be123c !important;
+}
+
+.patient-portal-scope .text-rose-800,
+.patient-portal-scope .text-rose-900,
+html.dark .patient-portal-scope .text-rose-800,
+html.dark .patient-portal-scope .text-rose-900 {
+  color: #9f1239 !important;
+}
+
+.patient-portal-scope .text-cyan-700,
+html.dark .patient-portal-scope .text-cyan-700 {
+  color: #0e7490 !important;
+}
+
+.patient-portal-scope .text-cyan-800,
+.patient-portal-scope .text-cyan-900,
+html.dark .patient-portal-scope .text-cyan-800,
+html.dark .patient-portal-scope .text-cyan-900 {
+  color: #155e75 !important;
+}
+
+.patient-portal-scope .text-cyan-950,
+html.dark .patient-portal-scope .text-cyan-950 {
+  color: #083344 !important;
+}
+
+.patient-portal-scope .text-blue-600,
+html.dark .patient-portal-scope .text-blue-600 {
+  color: #2563eb !important;
+}
+
+.patient-portal-scope .text-blue-700,
+html.dark .patient-portal-scope .text-blue-700 {
+  color: #1d4ed8 !important;
+}
+
+/* Primary solid action buttons & badges in patient portal */
+.patient-portal-scope button.bg-indigo-600,
+.patient-portal-scope button.bg-indigo-700,
+.patient-portal-scope button[class*="bg-indigo-600"],
+.patient-portal-scope button[class*="bg-indigo-700"],
+.patient-portal-scope button.bg-emerald-600,
+.patient-portal-scope button.bg-rose-600,
+.patient-portal-scope a[class*="bg-indigo-600"],
+.patient-portal-scope [class*='bg-gradient-to-tr'][class*='from-indigo-600'] {
+  color: #ffffff !important;
+}
+
+.patient-portal-scope button.bg-indigo-600 *,
+.patient-portal-scope button.bg-indigo-700 *,
+.patient-portal-scope button[class*="bg-indigo-600"] *,
+.patient-portal-scope button[class*="bg-indigo-700"] *,
+.patient-portal-scope button.bg-emerald-600 *,
+.patient-portal-scope button.bg-rose-600 *,
+.patient-portal-scope a[class*="bg-indigo-600"] *,
+.patient-portal-scope [class*='bg-gradient-to-tr'][class*='from-indigo-600'] * {
+  color: #ffffff !important;
 }
 
 @keyframes pulse-border {

@@ -4,7 +4,6 @@ import { ProtectedRoute } from './ProtectedRoute';
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { DashboardLayout } from '@/layouts/DashboardLayout';
 import { LoginPage } from '@/pages/LoginPage';
-import { RegisterPage } from '@/pages/RegisterPage';
 import { HospitalAdminDashboard } from '@/components/dashboards/HospitalAdminDashboard';
 import { DoctorDashboard } from '@/components/dashboards/DoctorDashboard';
 import { NurseDashboard } from '@/components/dashboards/NurseDashboard';
@@ -147,7 +146,6 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<AuthLayout><LoginPage /></AuthLayout>} />
-      <Route path="/register" element={<AuthLayout><RegisterPage /></AuthLayout>} />
       <Route path="/patients" element={<PatientAIAssistantPage />} />
       <Route path="/hospital/bora-9f4c2a8e1d7b" element={<Navigate to="/hospital/bora-9f4c2a8e1d7b/book-appointment" replace />} />
       <Route path="/hospital/bora-9f4c2a8e1d7b/*" element={<BoraHospitalPage />} />
