@@ -1,12 +1,14 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, Navigate, useLocation } from 'react-router-dom';
-import { Mail, Eye, EyeOff, User, Phone, Calendar, Shield, ChevronDown, ArrowLeft, Lock, Smartphone, CheckCircle2, ArrowRight, AlertCircle } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Mail, Eye, EyeOff, User, Phone, Calendar, Shield, ChevronDown, ArrowLeft, Lock, Smartphone, CheckCircle2, ArrowRight, AlertCircle, Loader2 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { demoUsers } from '../data/users';
 import { ROLE_LABELS } from '@/data/roles';
 import type { UserRole } from '@/data/roles';
 import { LoginVisualPanel } from '@/components/login/LoginVisualPanel';
 import { LoginBrandHeader } from '@/components/login/LoginBrandHeader';
+import { OtpDeliveryBanner, OtpVerificationPanel, type OtpDeliveryStatus } from '@/components/login/OtpVerificationPanel';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import {
   loginApi,
@@ -62,6 +64,22 @@ const LOGIN = {
   primaryHover: '#4A2458',
   focusRing: 'focus:ring-[#5B2D6E]/25 focus:border-[#5B2D6E] dark:focus:ring-purple-500/25 dark:focus:border-purple-400',
 };
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const OTP_RESEND_SECONDS = 30;
+const OTP_OPTIMISTIC_TRANSITION_MS = 180;
+
+function isCancelledRequestError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: string; name?: string };
+  return e.code === 'ERR_CANCELED' || e.name === 'AbortError' || e.name === 'CanceledError';
+}
+
+function isDefinitiveClientOtpError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const status = (err as { status?: number }).status;
+  return typeof status === 'number' && status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
 
 const inputClass = `w-full h-11 pl-4 pr-11 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900/80 text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 outline-none ${LOGIN.focusRing}`;
 
@@ -219,6 +237,17 @@ export function LoginPage() {
   const [otp, setOtp] = useState('');
   const [loginMethod, setLoginMethod] = useState<LoginMethod>('email-password');
   const [otpSent, setOtpSent] = useState(false);
+  const [otpDeliveryStatus, setOtpDeliveryStatus] = useState<OtpDeliveryStatus>('idle');
+  const [otpDeliveryError, setOtpDeliveryError] = useState('');
+  const [isPreparingOtp, setIsPreparingOtp] = useState(false);
+  const [otpResendSeconds, setOtpResendSeconds] = useState(0);
+  const [otpVerifyErrorShake, setOtpVerifyErrorShake] = useState(false);
+
+  const [forgotDeliveryStatus, setForgotDeliveryStatus] = useState<OtpDeliveryStatus>('idle');
+  const [forgotDeliveryError, setForgotDeliveryError] = useState('');
+  const [isPreparingForgotOtp, setIsPreparingForgotOtp] = useState(false);
+  const [forgotResendSeconds, setForgotResendSeconds] = useState(0);
+
   const [pinMeta, setPinMeta] = useState<DevicePinMeta | null>(null);
   const [pendingOrgLogin, setPendingOrgLogin] = useState<PendingOrgLogin | null>(null);
   const [pinArray, setPinArray] = useState<string[]>(Array(DEVICE_PIN_LENGTH).fill(''));
@@ -241,6 +270,17 @@ export function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   const otpInputsRef = useRef<HTMLInputElement[]>([]);
+  const emailInputRef = useRef<HTMLInputElement | null>(null);
+  const phoneInputRef = useRef<HTMLInputElement | null>(null);
+  const otpAbortRef = useRef<AbortController | null>(null);
+  const otpTransitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const otpRequestIdRef = useRef(0);
+  const otpValueRef = useRef('');
+  const otpSentRef = useRef(false);
+  const lastSubmittedOtpRef = useRef('');
+  const forgotAbortRef = useRef<AbortController | null>(null);
+  const forgotTransitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const forgotRequestIdRef = useRef(0);
   const [otpArray, setOtpArray] = useState<string[]>(Array(6).fill(''));
 
   // Registration Form States
@@ -268,14 +308,42 @@ export function LoginPage() {
   }, [location.state]);
 
   useEffect(() => {
+    otpValueRef.current = otp;
+  }, [otp]);
+
+  useEffect(() => {
+    otpSentRef.current = otpSent;
     if (otpSent) {
-      setOtpArray(Array(6).fill(''));
-      setOtp('');
       setTimeout(() => {
         otpInputsRef.current[0]?.focus();
-      }, 50);
+      }, 60);
     }
   }, [otpSent]);
+
+  useEffect(() => {
+    if (otpResendSeconds <= 0) return;
+    const timer = window.setInterval(() => {
+      setOtpResendSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [otpResendSeconds]);
+
+  useEffect(() => {
+    if (forgotResendSeconds <= 0) return;
+    const timer = window.setInterval(() => {
+      setForgotResendSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [forgotResendSeconds]);
+
+  useEffect(() => {
+    return () => {
+      if (otpTransitionTimerRef.current) clearTimeout(otpTransitionTimerRef.current);
+      otpAbortRef.current?.abort();
+      if (forgotTransitionTimerRef.current) clearTimeout(forgotTransitionTimerRef.current);
+      forgotAbortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     const meta = getDevicePinMeta('organization');
@@ -404,10 +472,47 @@ export function LoginPage() {
     setSuccessMessage('');
   };
 
+  const cancelPendingOtpFlow = (options?: { resetSent?: boolean }) => {
+    if (otpTransitionTimerRef.current) {
+      clearTimeout(otpTransitionTimerRef.current);
+      otpTransitionTimerRef.current = null;
+    }
+    otpAbortRef.current?.abort();
+    otpAbortRef.current = null;
+    otpRequestIdRef.current += 1;
+    setIsPreparingOtp(false);
+    setOtpDeliveryStatus('idle');
+    setOtpDeliveryError('');
+    setOtpVerifyErrorShake(false);
+    lastSubmittedOtpRef.current = '';
+    if (options?.resetSent !== false) {
+      setOtpSent(false);
+      setOtp('');
+      otpValueRef.current = '';
+      setOtpArray(Array(6).fill(''));
+      setOtpResendSeconds(0);
+    }
+  };
+
+  const cancelPendingForgotOtpFlow = () => {
+    if (forgotTransitionTimerRef.current) {
+      clearTimeout(forgotTransitionTimerRef.current);
+      forgotTransitionTimerRef.current = null;
+    }
+    forgotAbortRef.current?.abort();
+    forgotAbortRef.current = null;
+    forgotRequestIdRef.current += 1;
+    setIsPreparingForgotOtp(false);
+    setForgotDeliveryStatus('idle');
+    setForgotDeliveryError('');
+    setForgotResendSeconds(0);
+  };
+
   const openForgotPassword = () => {
+    cancelPendingOtpFlow();
+    cancelPendingForgotOtpFlow();
     setAuthView('forgot');
     setForgotStep(1);
-    setOtpSent(false);
     setForgotOtp('');
     setNewPassword('');
     setConfirmPassword('');
@@ -415,6 +520,7 @@ export function LoginPage() {
   };
 
   const backToSignIn = () => {
+    cancelPendingForgotOtpFlow();
     setAuthView('signin');
     setForgotStep(1);
     setForgotOtp('');
@@ -425,6 +531,8 @@ export function LoginPage() {
   };
 
   const openForgotPin = () => {
+    cancelPendingOtpFlow();
+    cancelPendingForgotOtpFlow();
     setAuthView('forgot-pin');
     setForgotStep(1);
     setForgotOtp('');
@@ -434,88 +542,297 @@ export function LoginPage() {
     if (!phone.trim() && pinMeta?.phone) setPhone(pinMeta.phone);
   };
 
-  const sendLoginOtpEmail = async () => {
-    const response = (await sendOtpApi({ email: email.trim() })) as {
-      success?: boolean;
-      message?: string;
-      data?: { message?: string };
-    };
-    if (response?.success) {
-      return true;
+  const validateLoginOtpTarget = (channel: 'email' | 'phone'): { valid: boolean; value: string } => {
+    if (channel === 'email') {
+      const trimmed = email.trim();
+      if (!trimmed) {
+        setError('Please enter your email.');
+        return { valid: false, value: '' };
+      }
+      if (!EMAIL_REGEX.test(trimmed)) {
+        setError('Please enter a valid email address.');
+        return { valid: false, value: '' };
+      }
+      return { valid: true, value: trimmed };
     }
-    setError(response?.message || 'Failed to send OTP');
-    return false;
+    const digitsOnly = phone.trim().replace(/\D/g, '');
+    if (!digitsOnly) {
+      setError('Please enter your mobile number.');
+      return { valid: false, value: '' };
+    }
+    if (digitsOnly.length !== 10) {
+      setError('Please enter a valid 10-digit mobile number.');
+      return { valid: false, value: '' };
+    }
+    return { valid: true, value: digitsOnly };
   };
 
-  const sendLoginOtpPhone = async () => {
-    const digitsOnly = phone.trim().replace(/\D/g, '');
-    if (!digitsOnly || digitsOnly.length !== 10) {
-      setError('Please enter a valid 10-digit mobile number.');
+  const dispatchLoginOtp = async (
+    channel: 'email' | 'phone',
+    options?: { isResend?: boolean; preserveErrorBanner?: boolean }
+  ) => {
+    const check = validateLoginOtpTarget(channel);
+    if (!check.valid) return false;
+
+    if (isBrowserOffline()) {
+      setError('You are offline. Connect to the internet to receive an OTP.');
       return false;
     }
-    const response = (await sendOtpApi({ phone: digitsOnly })) as {
-      success?: boolean;
-      message?: string;
-      data?: { message?: string };
-    };
-    if (response?.success) {
-      return true;
+
+    if (otpTransitionTimerRef.current) {
+      clearTimeout(otpTransitionTimerRef.current);
+      otpTransitionTimerRef.current = null;
     }
-    setError(response?.message || 'Failed to send OTP');
-    return false;
+    otpAbortRef.current?.abort();
+    const controller = new AbortController();
+    otpAbortRef.current = controller;
+    const requestId = ++otpRequestIdRef.current;
+
+    if (!options?.preserveErrorBanner) {
+      clearMessages();
+    }
+    setOtpDeliveryError('');
+    setOtpDeliveryStatus('sending');
+    setOtpVerifyErrorShake(false);
+
+    setOtpArray(Array(6).fill(''));
+    setOtp('');
+    otpValueRef.current = '';
+    lastSubmittedOtpRef.current = '';
+    if (options?.isResend) {
+      setOtpResendSeconds(OTP_RESEND_SECONDS);
+    } else {
+      setIsPreparingOtp(true);
+      otpTransitionTimerRef.current = setTimeout(() => {
+        otpTransitionTimerRef.current = null;
+        if (requestId !== otpRequestIdRef.current || controller.signal.aborted) return;
+        setIsPreparingOtp(false);
+        setOtpSent(true);
+        setOtpResendSeconds((prev) => (prev > 0 ? prev : OTP_RESEND_SECONDS));
+      }, OTP_OPTIMISTIC_TRANSITION_MS);
+    }
+
+    try {
+      const payload = channel === 'email' ? { email: check.value } : { phone: check.value };
+      const response = (await sendOtpApi(payload, { signal: controller.signal })) as {
+        success?: boolean;
+        message?: string;
+        data?: { message?: string };
+      };
+
+      if (otpTransitionTimerRef.current) {
+        clearTimeout(otpTransitionTimerRef.current);
+        otpTransitionTimerRef.current = null;
+      }
+      if (requestId !== otpRequestIdRef.current || controller.signal.aborted) {
+        return false;
+      }
+
+      setIsPreparingOtp(false);
+
+      if (response?.success !== false) {
+        setOtpSent(true);
+        setOtpDeliveryStatus('sent');
+        setOtpDeliveryError('');
+        setOtpResendSeconds((prev) => (prev > 0 ? prev : OTP_RESEND_SECONDS));
+        return true;
+      }
+
+      const failMsg = response?.message || 'Failed to send OTP';
+      setOtpResendSeconds(0);
+      if (!otpSentRef.current) {
+        setOtpDeliveryStatus('failed');
+        setError(failMsg);
+      } else {
+        setOtpDeliveryStatus('failed');
+        setOtpDeliveryError(failMsg);
+      }
+      return false;
+    } catch (err) {
+      if (otpTransitionTimerRef.current) {
+        clearTimeout(otpTransitionTimerRef.current);
+        otpTransitionTimerRef.current = null;
+      }
+      if (
+        isCancelledRequestError(err) ||
+        controller.signal.aborted ||
+        requestId !== otpRequestIdRef.current
+      ) {
+        return false;
+      }
+
+      setIsPreparingOtp(false);
+      setOtpResendSeconds(0);
+      const errMsg = getLoginErrorMessage(err);
+
+      // Fast failure before transition or definitive client error (e.g. account not found) with empty OTP:
+      // return cleanly to step 1 so the user can fix the email/number immediately.
+      if (
+        !otpSentRef.current ||
+        (!options?.isResend && otpValueRef.current.length === 0 && isDefinitiveClientOtpError(err))
+      ) {
+        setOtpSent(false);
+        setOtpDeliveryStatus('failed');
+        setOtpDeliveryError('');
+        setError(errMsg);
+        setTimeout(() => {
+          if (channel === 'email') emailInputRef.current?.focus();
+          else phoneInputRef.current?.focus();
+        }, 40);
+      } else {
+        setOtpDeliveryStatus('failed');
+        setOtpDeliveryError(errMsg);
+      }
+      return false;
+    }
+  };
+
+  const handleChangeOtpTarget = () => {
+    cancelPendingOtpFlow({ resetSent: true });
+    clearMessages();
+    setTimeout(() => {
+      if (loginMethod === 'email-otp') emailInputRef.current?.focus();
+      else if (loginMethod === 'phone-otp') phoneInputRef.current?.focus();
+    }, 40);
   };
 
   const handleResendOtp = async () => {
+    if (otpResendSeconds > 0 || otpDeliveryStatus === 'sending') return;
+    if (loginMethod === 'email-otp') {
+      await dispatchLoginOtp('email', { isResend: true });
+    } else if (loginMethod === 'phone-otp') {
+      await dispatchLoginOtp('phone', { isResend: true });
+    }
+  };
+
+  const dispatchForgotStepOtp = async (
+    requestFn: (signal: AbortSignal) => Promise<{
+      success?: boolean;
+      message?: string;
+      data?: { message?: string };
+    }>,
+    options: { isResend?: boolean; allowSuccessFalseCheck?: boolean; fallbackError: string; onTransition?: () => void }
+  ) => {
+    if (isBrowserOffline()) {
+      setError('You are offline. Connect to the internet to receive an OTP.');
+      return;
+    }
+    if (forgotTransitionTimerRef.current) {
+      clearTimeout(forgotTransitionTimerRef.current);
+      forgotTransitionTimerRef.current = null;
+    }
+    forgotAbortRef.current?.abort();
+    const controller = new AbortController();
+    forgotAbortRef.current = controller;
+    const requestId = ++forgotRequestIdRef.current;
+
     clearMessages();
-    setLoading(true);
+    setForgotDeliveryError('');
+    setForgotDeliveryStatus('sending');
+
+    if (options.isResend) {
+      setForgotResendSeconds(OTP_RESEND_SECONDS);
+    } else {
+      setIsPreparingForgotOtp(true);
+      forgotTransitionTimerRef.current = setTimeout(() => {
+        forgotTransitionTimerRef.current = null;
+        if (requestId !== forgotRequestIdRef.current || controller.signal.aborted) return;
+        setIsPreparingForgotOtp(false);
+        setForgotStep(2);
+        options.onTransition?.();
+        setForgotResendSeconds((prev) => (prev > 0 ? prev : OTP_RESEND_SECONDS));
+      }, OTP_OPTIMISTIC_TRANSITION_MS);
+    }
+
     try {
-      if (loginMethod === 'email-otp') {
-        const sent = await sendLoginOtpEmail();
-        if (sent) setSuccessMessage('OTP resent to your email.');
-      } else if (loginMethod === 'phone-otp') {
-        const sent = await sendLoginOtpPhone();
-        if (sent) setSuccessMessage('OTP resent to your mobile number.');
+      const response = await requestFn(controller.signal);
+      if (forgotTransitionTimerRef.current) {
+        clearTimeout(forgotTransitionTimerRef.current);
+        forgotTransitionTimerRef.current = null;
+      }
+      if (requestId !== forgotRequestIdRef.current || controller.signal.aborted) return;
+
+      setIsPreparingForgotOtp(false);
+      const isOk = options.allowSuccessFalseCheck ? response?.success !== false : Boolean(response?.success);
+      if (isOk) {
+        setForgotStep(2);
+        options.onTransition?.();
+        setForgotDeliveryStatus('sent');
+        setForgotDeliveryError('');
+        setForgotResendSeconds((prev) => (prev > 0 ? prev : OTP_RESEND_SECONDS));
+      } else {
+        setForgotResendSeconds(0);
+        setForgotDeliveryStatus('failed');
+        const msg = response?.message || options.fallbackError;
+        if (options.isResend) setForgotDeliveryError(msg);
+        else {
+          setForgotStep(1);
+          setError(msg);
+        }
       }
     } catch (err) {
-      setError(getLoginErrorMessage(err));
-    } finally {
-      setLoading(false);
+      if (forgotTransitionTimerRef.current) {
+        clearTimeout(forgotTransitionTimerRef.current);
+        forgotTransitionTimerRef.current = null;
+      }
+      if (
+        isCancelledRequestError(err) ||
+        controller.signal.aborted ||
+        requestId !== forgotRequestIdRef.current
+      ) {
+        return;
+      }
+      setIsPreparingForgotOtp(false);
+      setForgotResendSeconds(0);
+      setForgotDeliveryStatus('failed');
+      const errMsg = getLoginErrorMessage(err);
+      if (options.isResend) {
+        setForgotDeliveryError(errMsg);
+      } else if (isDefinitiveClientOtpError(err)) {
+        setForgotStep(1);
+        setError(errMsg);
+      } else {
+        setForgotStep(2);
+        setForgotDeliveryError(errMsg);
+      }
     }
   };
 
   const handleForgotSendOtp = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (!email.trim()) {
+    const trimmed = email.trim();
+    if (!trimmed) {
       setError('Please enter your email.');
       return;
     }
-    try {
-      setLoading(true);
-      clearMessages();
-      const response = (await forgotPasswordApi({ email: email.trim() })) as {
-        success?: boolean;
-        message?: string;
-        data?: { message?: string };
-      };
-      if (response?.success) {
-        setForgotStep(2);
-        setSuccessMessage(
-          response?.message ||
-          response?.data?.message ||
-          'If the email exists, an OTP has been sent'
-        );
-      } else {
-        setError(response?.message || 'Failed to send reset OTP');
-      }
-    } catch (err) {
-      setError(getLoginErrorMessage(err));
-    } finally {
-      setLoading(false);
+    if (!EMAIL_REGEX.test(trimmed)) {
+      setError('Please enter a valid email address.');
+      return;
     }
+    await dispatchForgotStepOtp(
+      (signal) =>
+        forgotPasswordApi({ email: trimmed }, { signal }) as Promise<{
+          success?: boolean;
+          message?: string;
+          data?: { message?: string };
+        }>,
+      { fallbackError: 'Failed to send reset OTP' }
+    );
   };
 
   const handleForgotResendOtp = async () => {
-    await handleForgotSendOtp();
+    if (forgotResendSeconds > 0 || forgotDeliveryStatus === 'sending') return;
+    const trimmed = email.trim();
+    if (!trimmed) return;
+    await dispatchForgotStepOtp(
+      (signal) =>
+        forgotPasswordApi({ email: trimmed }, { signal }) as Promise<{
+          success?: boolean;
+          message?: string;
+          data?: { message?: string };
+        }>,
+      { isResend: true, fallbackError: 'Failed to send reset OTP' }
+    );
   };
 
   const handleResetPassword = async (e?: React.FormEvent) => {
@@ -588,37 +905,28 @@ export function LoginPage() {
     return {};
   };
 
-  const handleForgotSendPinOtp = async (e?: React.FormEvent) => {
+  const handleForgotSendPinOtp = async (e?: React.FormEvent, isResend = false) => {
     e?.preventDefault();
+    if (isResend && (forgotResendSeconds > 0 || forgotDeliveryStatus === 'sending')) return;
     const identity = buildPinIdentityPayload();
     if (!identity.email && !identity.phone && !identity.identifier) {
       setError('Enter your email or mobile number to reset PIN.');
       return;
     }
-    try {
-      setLoading(true);
-      clearMessages();
-      const response = (await forgotPinApi(identity)) as {
-        success?: boolean;
-        message?: string;
-        data?: { message?: string };
-      };
-      if (response?.success !== false) {
-        setForgotStep(2);
-        resetPinInputs();
-        setSuccessMessage(
-          response?.message ||
-            response?.data?.message ||
-            'If the account exists, an OTP has been sent to reset your PIN.'
-        );
-      } else {
-        setError(response?.message || 'Failed to send PIN reset OTP');
+    await dispatchForgotStepOtp(
+      (signal) =>
+        forgotPinApi(identity, { signal }) as Promise<{
+          success?: boolean;
+          message?: string;
+          data?: { message?: string };
+        }>,
+      {
+        isResend,
+        allowSuccessFalseCheck: true,
+        fallbackError: 'Failed to send PIN reset OTP',
+        onTransition: resetPinInputs,
       }
-    } catch (err) {
-      setError(getLoginErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
+    );
   };
 
   const handleResetPin = async (e?: React.FormEvent) => {
@@ -719,37 +1027,86 @@ export function LoginPage() {
   };
 
   const handleOtpBoxChange = (val: string, index: number) => {
+    if (otpDeliveryStatus !== 'sent') return;
     const cleanVal = val.replace(/\D/g, '');
-    if (!cleanVal) return;
+    setOtpVerifyErrorShake(false);
+    if (error) setError('');
+    lastSubmittedOtpRef.current = '';
+
+    // Handle clearing a single digit via mobile keyboard backspace/delete
+    if (!cleanVal) {
+      const newOtp = [...otpArray];
+      newOtp[index] = '';
+      setOtpArray(newOtp);
+      const combined = newOtp.join('');
+      setOtp(combined);
+      otpValueRef.current = combined;
+      return;
+    }
+
+    // Handle multi-digit paste or SMS one-time-code autofill dropped into a box
+    if (cleanVal.length > 1) {
+      const digits = cleanVal.slice(0, 6);
+      const newOtp = [...otpArray];
+      for (let i = 0; i < digits.length && index + i < 6; i++) {
+        newOtp[index + i] = digits[i];
+      }
+      setOtpArray(newOtp);
+      const combined = newOtp.join('');
+      setOtp(combined);
+      otpValueRef.current = combined;
+      const nextFocus = Math.min(index + digits.length, 5);
+      otpInputsRef.current[nextFocus]?.focus();
+      if (combined.length === 6) {
+        void triggerAutoLogin(combined);
+      }
+      return;
+    }
 
     const newOtp = [...otpArray];
-    const char = cleanVal.slice(-1);
-    newOtp[index] = char;
+    newOtp[index] = cleanVal;
     setOtpArray(newOtp);
 
     const combinedOtp = newOtp.join('');
     setOtp(combinedOtp);
+    otpValueRef.current = combinedOtp;
 
-    if (index < 5 && char) {
+    if (index < 5) {
       otpInputsRef.current[index + 1]?.focus();
     }
 
     if (combinedOtp.length === 6) {
-      triggerAutoLogin(combinedOtp);
+      void triggerAutoLogin(combinedOtp);
     }
   };
 
   const handleOtpKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, index: number) => {
+    if (e.key === 'ArrowLeft' && index > 0) {
+      e.preventDefault();
+      otpInputsRef.current[index - 1]?.focus();
+      return;
+    }
+    if (e.key === 'ArrowRight' && index < 5) {
+      e.preventDefault();
+      otpInputsRef.current[index + 1]?.focus();
+      return;
+    }
     if (e.key === 'Backspace') {
+      setOtpVerifyErrorShake(false);
+      lastSubmittedOtpRef.current = '';
       const newOtp = [...otpArray];
       if (newOtp[index]) {
         newOtp[index] = '';
         setOtpArray(newOtp);
-        setOtp(newOtp.join(''));
+        const combined = newOtp.join('');
+        setOtp(combined);
+        otpValueRef.current = combined;
       } else if (index > 0) {
         newOtp[index - 1] = '';
         setOtpArray(newOtp);
-        setOtp(newOtp.join(''));
+        const combined = newOtp.join('');
+        setOtp(combined);
+        otpValueRef.current = combined;
         otpInputsRef.current[index - 1]?.focus();
       }
       e.preventDefault();
@@ -758,24 +1115,28 @@ export function LoginPage() {
 
   const handleOtpPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault();
+    if (otpDeliveryStatus !== 'sent') return;
     const pasteData = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
     if (pasteData.length === 0) return;
 
-    const newOtp = [...otpArray];
-    for (let i = 0; i < 6; i++) {
-      if (pasteData[i]) {
-        newOtp[i] = pasteData[i];
-      }
+    setOtpVerifyErrorShake(false);
+    if (error) setError('');
+    lastSubmittedOtpRef.current = '';
+
+    const newOtp = Array(6).fill('') as string[];
+    for (let i = 0; i < pasteData.length; i++) {
+      newOtp[i] = pasteData[i];
     }
     setOtpArray(newOtp);
     const combinedOtp = newOtp.join('');
     setOtp(combinedOtp);
+    otpValueRef.current = combinedOtp;
 
     const nextFocusIndex = Math.min(pasteData.length, 5);
     otpInputsRef.current[nextFocusIndex]?.focus();
 
     if (combinedOtp.length === 6) {
-      triggerAutoLogin(combinedOtp);
+      void triggerAutoLogin(combinedOtp);
     }
   };
 
@@ -1066,7 +1427,7 @@ export function LoginPage() {
         return;
       }
       const unlocked = await unlockWithDevicePin(pin, 'organization');
-      if (!unlocked.ok) {
+      if ('reason' in unlocked) {
         if (unlocked.reason === 'locked') {
           setPinMeta(null);
           setLoginMethod('email-password');
@@ -1296,8 +1657,11 @@ export function LoginPage() {
   };
 
   const triggerAutoLogin = async (targetOtp: string) => {
-    if (loading) return;
+    const cleanOtp = targetOtp.trim().replace(/\D/g, '');
+    if (loading || cleanOtp.length !== 6 || lastSubmittedOtpRef.current === cleanOtp) return;
+    lastSubmittedOtpRef.current = cleanOtp;
     setLoading(true);
+    setOtpVerifyErrorShake(false);
     clearMessages();
 
     const trimmedEmail = email.trim();
@@ -1311,16 +1675,16 @@ export function LoginPage() {
         };
         if (loginMethod === 'email-otp') {
           payload.email = trimmedEmail;
-          payload.otp = targetOtp.trim();
+          payload.otp = cleanOtp;
         } else if (loginMethod === 'phone-otp') {
           payload.phone = trimmedPhone.replace(/\D/g, '');
-          payload.otp = targetOtp.trim();
+          payload.otp = cleanOtp;
         }
         response = await loginApi(payload);
       } catch (loginErr) {
         if (isNotActivatedError(loginErr)) {
           const payload: any = {
-            otp: targetOtp.trim(),
+            otp: cleanOtp,
           };
           if (loginMethod === 'phone-otp') {
             payload.phone = trimmedPhone.replace(/\D/g, '');
@@ -1334,13 +1698,14 @@ export function LoginPage() {
             };
             if (loginMethod === 'email-otp') {
               retryPayload.email = trimmedEmail;
-              retryPayload.otp = targetOtp.trim();
+              retryPayload.otp = cleanOtp;
             } else if (loginMethod === 'phone-otp') {
               retryPayload.phone = trimmedPhone.replace(/\D/g, '');
-              retryPayload.otp = targetOtp.trim();
+              retryPayload.otp = cleanOtp;
             }
             response = await loginApi(retryPayload);
           } else {
+            setOtpVerifyErrorShake(true);
             setError(actResponse?.message || 'Activation failed');
             setLoading(false);
             return;
@@ -1350,8 +1715,12 @@ export function LoginPage() {
         }
       }
 
-      await processLoginSuccess(response, trimmedEmail, trimmedPhone);
+      const ok = await processLoginSuccess(response, trimmedEmail, trimmedPhone);
+      if (!ok) {
+        setOtpVerifyErrorShake(true);
+      }
     } catch (err) {
+      setOtpVerifyErrorShake(true);
       setError(getApiErrorMessage(err));
     } finally {
       setLoading(false);
@@ -1360,16 +1729,28 @@ export function LoginPage() {
 
   const handleLogin = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (loading) return;
+    if (loading || isPreparingOtp) return;
     if (loginMethod === 'pin') {
       await handlePinLogin();
       return;
     }
-    setLoading(true);
-    clearMessages();
 
     const trimmedEmail = email.trim();
     const trimmedPhone = phone.trim();
+
+    if (loginMethod === 'email-otp' && !otpSent) {
+      await dispatchLoginOtp('email');
+      return;
+    }
+
+    if (loginMethod === 'phone-otp' && !otpSent) {
+      await dispatchLoginOtp('phone');
+      return;
+    }
+
+    setLoading(true);
+    setOtpVerifyErrorShake(false);
+    clearMessages();
 
     if (loginMethod === 'email-password') {
       if (!trimmedEmail) {
@@ -1388,57 +1769,35 @@ export function LoginPage() {
         setLoading(false);
         return;
       }
-      if (!otpSent) {
-        try {
-          const sent = await sendLoginOtpEmail();
-          if (sent) {
-            setOtpSent(true);
-            setSuccessMessage('OTP sent to your email.');
-          }
-        } catch (err) {
-          setError(getLoginErrorMessage(err));
-        } finally {
-          setLoading(false);
-        }
+      const cleanOtp = otp.trim().replace(/\D/g, '');
+      if (!cleanOtp) {
+        setOtpVerifyErrorShake(true);
+        setError('Please enter the 6-digit OTP.');
+        setLoading(false);
         return;
       }
-      if (!otp.trim()) {
-        setError('Please enter the OTP.');
+      if (cleanOtp.length !== 6) {
+        setOtpVerifyErrorShake(true);
+        setError('Please enter a valid 6-digit OTP.');
         setLoading(false);
         return;
       }
     } else if (loginMethod === 'phone-otp') {
       const digitsOnly = trimmedPhone.replace(/\D/g, '');
-      if (!digitsOnly) {
-        setError('Please enter your mobile number.');
-        setLoading(false);
-        return;
-      }
-      if (digitsOnly.length !== 10) {
+      if (!digitsOnly || digitsOnly.length !== 10) {
         setError('Please enter a valid 10-digit mobile number.');
         setLoading(false);
         return;
       }
-      if (!otpSent) {
-        try {
-          const sent = await sendLoginOtpPhone();
-          if (sent) {
-            setOtpSent(true);
-            setSuccessMessage('OTP sent to your mobile number.');
-          }
-        } catch (err) {
-          setError(getLoginErrorMessage(err));
-        } finally {
-          setLoading(false);
-        }
-        return;
-      }
-      if (!otp.trim()) {
+      const cleanOtp = otp.trim().replace(/\D/g, '');
+      if (!cleanOtp) {
+        setOtpVerifyErrorShake(true);
         setError('Please enter the 6-digit OTP.');
         setLoading(false);
         return;
       }
-      if (otp.trim().replace(/\D/g, '').length !== 6) {
+      if (cleanOtp.length !== 6) {
+        setOtpVerifyErrorShake(true);
         setError('Please enter a valid 6-digit OTP.');
         setLoading(false);
         return;
@@ -1448,7 +1807,7 @@ export function LoginPage() {
     const tryVerifiedOfflineUnlock = async (): Promise<boolean> => {
       if (loginMethod !== 'email-password') return false;
       const unlocked = await unlockVerifiedOfflineSession(trimmedEmail, password);
-      if (!unlocked.ok) {
+      if ('reason' in unlocked) {
         if (unlocked.reason === 'expired') {
           setError('Your offline session has expired. Connect to the network and sign in again.');
         } else if (unlocked.reason === 'invalid_password') {
@@ -1526,24 +1885,13 @@ export function LoginPage() {
 
         if (isNotActivatedError(loginErr)) {
           if (!otpSent && !otp.trim()) {
-            setError(
-              'Account not activated. Please use OTP verification.'
-            );
-            setOtpSent(true);
+            const targetChannel = loginMethod === 'phone-otp' ? 'phone' : 'email';
             if (loginMethod === 'email-password') {
               setLoginMethod('email-otp');
             }
-            try {
-              if (loginMethod === 'email-password' || loginMethod === 'email-otp') {
-                await sendLoginOtpEmail();
-              } else {
-                await sendLoginOtpPhone();
-              }
-            } catch (otpErr) {
-              setError(getLoginErrorMessage(otpErr));
-            } finally {
-              setLoading(false);
-            }
+            setError('Account not activated. Please verify using the OTP sent to you.');
+            setLoading(false);
+            await dispatchLoginOtp(targetChannel, { preserveErrorBanner: true });
             return;
           }
           const activated = await activateAccount();
@@ -1557,12 +1905,25 @@ export function LoginPage() {
         }
       }
 
-      await processLoginSuccess(response, trimmedEmail, trimmedPhone);
+      const ok = await processLoginSuccess(response, trimmedEmail, trimmedPhone);
+      if (!ok && loginMethod !== 'email-password') {
+        setOtpVerifyErrorShake(true);
+      }
     } catch (err) {
+      if (loginMethod !== 'email-password') {
+        setOtpVerifyErrorShake(true);
+      }
       setError(getApiErrorMessage(err));
     } finally {
       setLoading(false);
     }
+  };
+
+  const switchLoginMethod = (method: Exclude<LoginMethod, 'pin'>) => {
+    if (loginMethod === method && !otpSent) return;
+    cancelPendingOtpFlow({ resetSent: true });
+    setLoginMethod(method);
+    clearMessages();
   };
 
   return (
@@ -1670,6 +2031,7 @@ export function LoginPage() {
                   <button
                     type="submit"
                     disabled={loading}
+                    style={{ color: '#ffffff' }}
                     className="w-full h-11 sm:h-12 rounded-xl bg-[#5B2D6E] hover:bg-[#4A2458] dark:bg-purple-600 dark:hover:bg-purple-500 text-white text-sm font-bold shadow-md transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
                   >
                     <span>{loading ? 'Saving…' : 'Save PIN and continue'}</span>
@@ -1708,57 +2070,38 @@ export function LoginPage() {
 
                 {loginMethod !== 'pin' && (
                 <div className="mt-6 flex flex-col sm:flex-row p-1 bg-neutral-100/90 dark:bg-slate-900/90 border border-neutral-200/60 dark:border-white/10 rounded-2xl gap-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLoginMethod('email-password');
-                      clearMessages();
-                      setOtpSent(false);
-                      setOtp('');
-                    }}
-                    className={`flex-1 w-full sm:w-auto py-2.5 px-2 text-[11px] sm:text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                      loginMethod === 'email-password'
-                        ? 'bg-white dark:bg-slate-800 text-[#5B2D6E] dark:text-purple-300 shadow-sm border border-transparent dark:border-white/10'
-                        : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-white'
-                    }`}
-                  >
-                    <Lock className="h-3.5 w-3.5 shrink-0" />
-                    <span className="whitespace-nowrap">Email & Password</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLoginMethod('email-otp');
-                      clearMessages();
-                      setOtpSent(false);
-                      setOtp('');
-                    }}
-                    className={`flex-1 w-full sm:w-auto py-2.5 px-2 text-[11px] sm:text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                      loginMethod === 'email-otp'
-                        ? 'bg-white dark:bg-slate-800 text-[#5B2D6E] dark:text-purple-300 shadow-sm border border-transparent dark:border-white/10'
-                        : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-white'
-                    }`}
-                  >
-                    <Mail className="h-3.5 w-3.5 shrink-0" />
-                    <span className="whitespace-nowrap">Email & OTP</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLoginMethod('phone-otp');
-                      clearMessages();
-                      setOtpSent(false);
-                      setOtp('');
-                    }}
-                    className={`flex-1 w-full sm:w-auto py-2.5 px-2 text-[11px] sm:text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                      loginMethod === 'phone-otp'
-                        ? 'bg-white dark:bg-slate-800 text-[#5B2D6E] dark:text-purple-300 shadow-sm border border-transparent dark:border-white/10'
-                        : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-white'
-                    }`}
-                  >
-                    <Smartphone className="h-3.5 w-3.5 shrink-0" />
-                    <span className="whitespace-nowrap">Mobile & OTP</span>
-                  </button>
+                  {(
+                    [
+                      { id: 'email-password', label: 'Email & Password', icon: Lock },
+                      { id: 'email-otp', label: 'Email & OTP', icon: Mail },
+                      { id: 'phone-otp', label: 'Mobile & OTP', icon: Smartphone },
+                    ] as const
+                  ).map(({ id, label, icon: Icon }) => {
+                    const active = loginMethod === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => switchLoginMethod(id)}
+                        className={`relative flex-1 w-full sm:w-auto py-2.5 px-2 text-[11px] sm:text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                          active
+                            ? 'text-[#5B2D6E] dark:text-purple-300'
+                            : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-white'
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="staffLoginMethodTab"
+                            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                            className="absolute inset-0 rounded-xl bg-white dark:bg-slate-800 shadow-sm border border-transparent dark:border-white/10"
+                            aria-hidden
+                          />
+                        )}
+                        <Icon className="relative z-10 h-3.5 w-3.5 shrink-0" />
+                        <span className="relative z-10 whitespace-nowrap">{label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
                 )}
 
@@ -1840,6 +2183,7 @@ export function LoginPage() {
                   <button
                     type="submit"
                     disabled={loading}
+                    style={{ color: '#ffffff' }}
                     className="w-full h-11 sm:h-12 rounded-xl bg-[#5B2D6E] hover:bg-[#4A2458] dark:bg-purple-600 dark:hover:bg-purple-500 text-white text-sm font-bold shadow-md transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
                   >
                     <span>{loading ? 'Unlocking…' : 'Unlock with PIN'}</span>
@@ -1866,125 +2210,143 @@ export function LoginPage() {
                 </form>
                 ) : (
                 <form onSubmit={handleLogin} className="mt-5 space-y-4">
-                  {loginMethod !== 'phone-otp' ? (
-                    <div>
-                      <label htmlFor="email" className="text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5 block">
-                        Email
-                      </label>
-                      <div className="relative">
-                        <input
-                          id="email"
-                          type="email"
-                          className="w-full h-11 pl-4 pr-11 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/80 text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 outline-none focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-[#5B2D6E]/20 dark:focus:ring-purple-500/20 focus:border-[#5B2D6E] dark:focus:border-purple-400 transition-all"
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          placeholder="hospitaladmin@example.com"
-                          required
-                          autoComplete="email"
-                        />
-                        <Mail className="absolute right-3.5 top-3 h-5 w-5 text-neutral-400 dark:text-neutral-500 pointer-events-none" />
-                      </div>
-                    </div>
-                  ) : (
-                    <div>
-                      <label htmlFor="phone" className="text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5 block">
-                        Mobile Number
-                      </label>
-                      <div className="relative">
-                        <input
-                          id="phone"
-                          type="tel"
-                          inputMode="numeric"
-                          maxLength={10}
-                          className="w-full h-11 pl-4 pr-11 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/80 text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 outline-none focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-[#5B2D6E]/20 dark:focus:ring-purple-500/20 focus:border-[#5B2D6E] dark:focus:border-purple-400 transition-all"
-                          value={phone}
-                          onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                          placeholder="Enter 10-digit mobile number"
-                          required
-                          autoComplete="tel"
-                        />
-                        <Phone className="absolute right-3.5 top-3 h-5 w-5 text-neutral-400 dark:text-neutral-500 pointer-events-none" />
-                      </div>
-                    </div>
-                  )}
+                  <AnimatePresence mode="wait" initial={false}>
+                    {loginMethod !== 'email-password' && otpSent ? (
+                      <OtpVerificationPanel
+                        key={`otp-panel-${loginMethod}`}
+                        channel={loginMethod === 'email-otp' ? 'email' : 'phone'}
+                        targetValue={loginMethod === 'email-otp' ? email : phone}
+                        otpArray={otpArray}
+                        otpInputsRef={otpInputsRef}
+                        onBoxChange={handleOtpBoxChange}
+                        onBoxKeyDown={handleOtpKeyDown}
+                        onBoxPaste={handleOtpPaste}
+                        onChangeTarget={handleChangeOtpTarget}
+                        onResendOtp={() => void handleResendOtp()}
+                        deliveryStatus={otpDeliveryStatus}
+                        deliveryError={otpDeliveryError}
+                        resendSeconds={otpResendSeconds}
+                        verifying={loading}
+                        hasVerifyError={otpVerifyErrorShake || Boolean(error)}
+                      />
+                    ) : (
+                      <motion.div
+                        key={`input-panel-${loginMethod}`}
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -6 }}
+                        transition={{ duration: 0.16 }}
+                        className="space-y-4"
+                      >
+                        {loginMethod !== 'phone-otp' ? (
+                          <div>
+                            <div className="flex items-center justify-between mb-1.5">
+                              <label htmlFor="email" className="text-xs font-bold text-neutral-700 dark:text-neutral-300">
+                                Email
+                              </label>
+                              {EMAIL_REGEX.test(email.trim()) && (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  Valid email
+                                </span>
+                              )}
+                            </div>
+                            <div className="relative">
+                              <input
+                                ref={emailInputRef}
+                                id="email"
+                                type="email"
+                                className="w-full h-11 pl-4 pr-11 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/80 text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 outline-none focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-[#5B2D6E]/20 dark:focus:ring-purple-500/20 focus:border-[#5B2D6E] dark:focus:border-purple-400 transition-all"
+                                value={email}
+                                onChange={(e) => {
+                                  setEmail(e.target.value);
+                                  if (error || successMessage) clearMessages();
+                                }}
+                                placeholder="hospitaladmin@example.com"
+                                required
+                                autoComplete="email"
+                              />
+                              <Mail className="absolute right-3.5 top-3 h-5 w-5 text-neutral-400 dark:text-neutral-500 pointer-events-none" />
+                            </div>
+                          </div>
+                        ) : (
+                          <div>
+                            <div className="flex items-center justify-between mb-1.5">
+                              <label htmlFor="phone" className="text-xs font-bold text-neutral-700 dark:text-neutral-300">
+                                Mobile Number
+                              </label>
+                              {phone.length > 0 && (
+                                <span
+                                  className={`text-[11px] font-semibold tabular-nums ${
+                                    phone.length === 10
+                                      ? 'text-emerald-600 dark:text-emerald-400'
+                                      : 'text-neutral-400 dark:text-neutral-500'
+                                  }`}
+                                >
+                                  {phone.length === 10 ? '10 digits ready' : `${phone.length}/10 digits`}
+                                </span>
+                              )}
+                            </div>
+                            <div className="relative flex items-center">
+                              <span className="inline-flex h-11 items-center rounded-l-xl border border-r-0 border-neutral-200 dark:border-white/10 bg-neutral-100/80 dark:bg-slate-800/80 px-3 text-xs font-bold text-neutral-600 dark:text-neutral-300 select-none">
+                                +91
+                              </span>
+                              <input
+                                ref={phoneInputRef}
+                                id="phone"
+                                type="tel"
+                                inputMode="numeric"
+                                maxLength={10}
+                                className="w-full h-11 pl-3.5 pr-11 rounded-r-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/80 text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 outline-none focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-[#5B2D6E]/20 dark:focus:ring-purple-500/20 focus:border-[#5B2D6E] dark:focus:border-purple-400 transition-all"
+                                value={phone}
+                                onChange={(e) => {
+                                  setPhone(e.target.value.replace(/\D/g, '').slice(0, 10));
+                                  if (error || successMessage) clearMessages();
+                                }}
+                                placeholder="Enter 10-digit mobile number"
+                                required
+                                autoComplete="tel"
+                              />
+                              <Phone className="absolute right-3.5 top-3 h-5 w-5 text-neutral-400 dark:text-neutral-500 pointer-events-none" />
+                            </div>
+                          </div>
+                        )}
 
-                  {loginMethod === 'email-password' && (
-                    <div>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <label htmlFor="password" className="text-xs font-bold text-neutral-700 dark:text-neutral-300">
-                          Password
-                        </label>
-                      </div>
-                      <div className="relative">
-                        <input
-                          id="password"
-                          type={showPassword ? 'text' : 'password'}
-                          className="w-full h-11 pl-4 pr-11 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/80 text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 outline-none focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-[#5B2D6E]/20 dark:focus:ring-purple-500/20 focus:border-[#5B2D6E] dark:focus:border-purple-400 transition-all"
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          placeholder="••••••••"
-                          required
-                          autoComplete="current-password"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword(!showPassword)}
-                          className="absolute right-3.5 top-3 text-neutral-400 dark:text-neutral-500 hover:text-[#5B2D6E] dark:hover:text-purple-400 cursor-pointer"
-                          aria-label={showPassword ? 'Hide password' : 'Show password'}
-                        >
-                          {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {loginMethod !== 'email-password' && otpSent && (
-                    <div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                        <label className="text-xs font-bold text-neutral-700 dark:text-neutral-300">
-                          OTP Code
-                        </label>
-                        <button
-                          type="button"
-                          onClick={handleResendOtp}
-                          disabled={loading}
-                          className="text-xs text-[#5B2D6E] dark:text-purple-400 hover:text-[#4A2458] dark:hover:text-purple-300 font-extrabold cursor-pointer disabled:opacity-60"
-                        >
-                          Resend OTP
-                        </button>
-                      </div>
-
-                      <div className="grid grid-cols-6 gap-1 sm:gap-2.5 mb-2 min-w-0">
-                        {Array.from({ length: 6 }).map((_, index) => (
-                          <input
-                            key={index}
-                            ref={(el) => {
-                              if (el) otpInputsRef.current[index] = el;
-                            }}
-                            type="text"
-                            inputMode="numeric"
-                            maxLength={1}
-                            className={`w-full h-12 text-center rounded-xl border text-lg font-black text-neutral-900 dark:text-white outline-none transition-all ${
-                              otpArray[index]
-                                ? 'border-[#5B2D6E] dark:border-purple-400 bg-white dark:bg-slate-900 shadow-sm ring-2 ring-[#5B2D6E]/15 dark:ring-purple-500/20'
-                                : 'border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900/80 focus:border-[#5B2D6E] dark:focus:border-purple-400 focus:ring-2 focus:ring-[#5B2D6E]/20 dark:focus:ring-purple-500/20'
-                            }`}
-                            value={otpArray[index] || ''}
-                            onChange={(e) => handleOtpBoxChange(e.target.value, index)}
-                            onKeyDown={(e) => handleOtpKeyDown(e, index)}
-                            onPaste={handleOtpPaste}
-                            placeholder="-"
-                            required
-                            autoComplete="one-time-code"
-                          />
-                        ))}
-                      </div>
-
-                      <p className="mt-1.5 text-[11px] text-neutral-500 dark:text-neutral-400 font-medium">
-                        Enter the 6-digit OTP sent to your <strong className="text-neutral-700 dark:text-neutral-300">{loginMethod === 'email-otp' ? 'email' : 'mobile number'}</strong>.
-                      </p>
-                    </div>
-                  )}
+                        {loginMethod === 'email-password' && (
+                          <div>
+                            <div className="flex items-center justify-between mb-1.5">
+                              <label htmlFor="password" className="text-xs font-bold text-neutral-700 dark:text-neutral-300">
+                                Password
+                              </label>
+                            </div>
+                            <div className="relative">
+                              <input
+                                id="password"
+                                type={showPassword ? 'text' : 'password'}
+                                className="w-full h-11 pl-4 pr-11 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/80 text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 outline-none focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-[#5B2D6E]/20 dark:focus:ring-purple-500/20 focus:border-[#5B2D6E] dark:focus:border-purple-400 transition-all"
+                                value={password}
+                                onChange={(e) => {
+                                  setPassword(e.target.value);
+                                  if (error || successMessage) clearMessages();
+                                }}
+                                placeholder="••••••••"
+                                required
+                                autoComplete="current-password"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setShowPassword(!showPassword)}
+                                className="absolute right-3.5 top-3 text-neutral-400 dark:text-neutral-500 hover:text-[#5B2D6E] dark:hover:text-purple-400 cursor-pointer"
+                                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                              >
+                                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
 
                   {loginMethod === 'email-password' && (
                     <div className="flex flex-wrap items-center justify-between gap-3 text-xs pt-1">
@@ -2023,23 +2385,46 @@ export function LoginPage() {
 
                   <button
                     type="submit"
-                    disabled={loading}
-                    className="w-full h-11 sm:h-12 rounded-xl bg-[#5B2D6E] hover:bg-[#4A2458] dark:bg-purple-600 dark:hover:bg-purple-500 text-white text-sm font-bold shadow-md shadow-[#5B2D6E]/20 dark:shadow-purple-900/30 hover:shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:bg-neutral-400 dark:disabled:bg-slate-700"
+                    disabled={
+                      loading ||
+                      isPreparingOtp ||
+                      (loginMethod !== 'email-password' && otpSent && otpDeliveryStatus !== 'sent')
+                    }
+                    style={{ color: '#ffffff' }}
+                    className="w-full h-11 sm:h-12 rounded-xl bg-[#5B2D6E] hover:bg-[#4A2458] dark:bg-purple-600 dark:hover:bg-purple-500 text-white text-sm font-bold shadow-md shadow-[#5B2D6E]/20 dark:shadow-purple-900/30 hover:shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
                   >
+                    {(loading ||
+                      isPreparingOtp ||
+                      (loginMethod !== 'email-password' && otpSent && otpDeliveryStatus === 'sending')) && (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    )}
                     <span>
-                      {loading
-                        ? 'Loading...'
-                        : loginMethod === 'email-password'
-                          ? 'Sign In'
-                          : otpSent
-                            ? 'Sign In'
-                            : 'Send OTP'}
+                      {isPreparingOtp
+                        ? 'Sending Code…'
+                        : loginMethod !== 'email-password' && otpSent && otpDeliveryStatus === 'sending'
+                          ? 'Sending OTP…'
+                          : loginMethod !== 'email-password' && otpSent && otpDeliveryStatus === 'failed'
+                            ? 'Retry OTP to Continue'
+                            : loading
+                              ? loginMethod === 'email-password'
+                                ? 'Signing In…'
+                                : 'Verifying OTP…'
+                              : loginMethod === 'email-password'
+                                ? 'Sign In'
+                                : otpSent
+                                  ? 'Verify & Sign In'
+                                  : 'Send OTP'}
                     </span>
-                    {!loading && <ArrowRight className="h-4 w-4" />}
+                    {!loading &&
+                      !isPreparingOtp &&
+                      !(loginMethod !== 'email-password' && otpSent && otpDeliveryStatus !== 'sent') && (
+                        <ArrowRight className="h-4 w-4" />
+                      )}
                   </button>
                   <button
                     type="button"
                     onClick={() => {
+                      cancelPendingOtpFlow({ resetSent: true });
                       setLoginMethod('pin');
                       clearMessages();
                       resetPinInputs();
@@ -2106,11 +2491,13 @@ export function LoginPage() {
 
                     <button
                       type="submit"
-                      disabled={loading}
-                      className="w-full h-12 rounded-xl bg-[#5B2D6E] hover:bg-[#4A2458] dark:bg-purple-600 dark:hover:bg-purple-500 text-white text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
+                      disabled={isPreparingForgotOtp}
+                      style={{ color: '#ffffff' }}
+                      className="w-full h-12 rounded-xl bg-[#5B2D6E] hover:bg-[#4A2458] dark:bg-purple-600 dark:hover:bg-purple-500 text-white text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-75"
                     >
-                      <span>{loading ? 'Sending OTP…' : 'Send OTP'}</span>
-                      {!loading && <ArrowRight className="h-4 w-4" />}
+                      {isPreparingForgotOtp && <Loader2 className="h-4 w-4 animate-spin" />}
+                      <span>{isPreparingForgotOtp ? 'Sending Code…' : 'Send OTP'}</span>
+                      {!isPreparingForgotOtp && <ArrowRight className="h-4 w-4" />}
                     </button>
 
                     <button
@@ -2123,6 +2510,11 @@ export function LoginPage() {
                   </form>
                 ) : (
                   <form onSubmit={handleResetPassword} className="mt-6 space-y-4">
+                    <OtpDeliveryBanner
+                      status={forgotDeliveryStatus}
+                      error={forgotDeliveryError}
+                      onRetry={() => void handleForgotResendOtp()}
+                    />
                     <div>
                       <label htmlFor="forgot-email-readonly" className="text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5 block">
                         Email
@@ -2141,24 +2533,31 @@ export function LoginPage() {
                         <label htmlFor="forgot-otp" className="text-xs font-bold text-neutral-700 dark:text-neutral-300">
                           OTP
                         </label>
-                        <button
-                          type="button"
-                          onClick={handleForgotResendOtp}
-                          disabled={loading}
-                          className="text-xs text-[#5B2D6E] dark:text-purple-400 hover:text-[#4A2458] dark:hover:text-purple-300 font-bold disabled:opacity-60 cursor-pointer"
-                        >
-                          Resend OTP
-                        </button>
+                        {forgotResendSeconds > 0 ? (
+                          <span className="text-xs font-bold text-neutral-400 tabular-nums">
+                            Resend in {forgotResendSeconds}s
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => void handleForgotResendOtp()}
+                            disabled={loading || forgotDeliveryStatus === 'sending'}
+                            className="text-xs text-[#5B2D6E] dark:text-purple-400 hover:text-[#4A2458] dark:hover:text-purple-300 font-bold disabled:opacity-60 cursor-pointer"
+                          >
+                            Resend OTP
+                          </button>
+                        )}
                       </div>
                       <input
                         id="forgot-otp"
                         type="text"
                         inputMode="numeric"
                         maxLength={6}
-                        className="w-full h-11 pl-4 pr-4 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/80 text-sm text-neutral-900 dark:text-white outline-none focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-[#5B2D6E]/20 dark:focus:ring-purple-500/20 focus:border-[#5B2D6E] dark:focus:border-purple-400"
+                        disabled={forgotDeliveryStatus !== 'sent'}
+                        className="w-full h-11 pl-4 pr-4 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/80 text-sm text-neutral-900 dark:text-white outline-none focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-[#5B2D6E]/20 dark:focus:ring-purple-500/20 focus:border-[#5B2D6E] dark:focus:border-purple-400 disabled:opacity-60 disabled:cursor-not-allowed"
                         value={forgotOtp}
                         onChange={(e) => setForgotOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        placeholder="Enter 6-digit OTP"
+                        placeholder={forgotDeliveryStatus === 'sending' ? 'Waiting for OTP…' : 'Enter 6-digit OTP'}
                         required
                         autoComplete="one-time-code"
                       />
@@ -2232,7 +2631,8 @@ export function LoginPage() {
 
                     <button
                       type="submit"
-                      disabled={loading}
+                      disabled={loading || forgotDeliveryStatus !== 'sent'}
+                      style={{ color: '#ffffff' }}
                       className="w-full h-12 rounded-xl bg-[#5B2D6E] hover:bg-[#4A2458] dark:bg-purple-600 dark:hover:bg-purple-500 text-white text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
                     >
                       <span>{loading ? 'Resetting…' : 'Reset Password'}</span>
@@ -2316,11 +2716,13 @@ export function LoginPage() {
 
                     <button
                       type="submit"
-                      disabled={loading}
-                      className="w-full h-12 rounded-xl bg-[#5B2D6E] hover:bg-[#4A2458] dark:bg-purple-600 dark:hover:bg-purple-500 text-white text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
+                      disabled={isPreparingForgotOtp}
+                      style={{ color: '#ffffff' }}
+                      className="w-full h-12 rounded-xl bg-[#5B2D6E] hover:bg-[#4A2458] dark:bg-purple-600 dark:hover:bg-purple-500 text-white text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-75"
                     >
-                      <span>{loading ? 'Sending OTP…' : 'Send OTP'}</span>
-                      {!loading && <ArrowRight className="h-4 w-4" />}
+                      {isPreparingForgotOtp && <Loader2 className="h-4 w-4 animate-spin" />}
+                      <span>{isPreparingForgotOtp ? 'Sending Code…' : 'Send OTP'}</span>
+                      {!isPreparingForgotOtp && <ArrowRight className="h-4 w-4" />}
                     </button>
                     <button
                       type="button"
@@ -2332,29 +2734,41 @@ export function LoginPage() {
                   </form>
                 ) : (
                   <form onSubmit={handleResetPin} className="mt-6 space-y-5">
+                    <OtpDeliveryBanner
+                      status={forgotDeliveryStatus}
+                      error={forgotDeliveryError}
+                      onRetry={() => void handleForgotSendPinOtp(undefined, true)}
+                    />
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
                         <label htmlFor="forgot-pin-otp" className="text-xs font-bold text-neutral-700 dark:text-neutral-300">
                           OTP
                         </label>
-                        <button
-                          type="button"
-                          onClick={() => void handleForgotSendPinOtp()}
-                          disabled={loading}
-                          className="text-xs text-[#5B2D6E] dark:text-purple-400 font-bold disabled:opacity-60 cursor-pointer"
-                        >
-                          Resend OTP
-                        </button>
+                        {forgotResendSeconds > 0 ? (
+                          <span className="text-xs font-bold text-neutral-400 tabular-nums">
+                            Resend in {forgotResendSeconds}s
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => void handleForgotSendPinOtp(undefined, true)}
+                            disabled={loading || forgotDeliveryStatus === 'sending'}
+                            className="text-xs text-[#5B2D6E] dark:text-purple-400 font-bold disabled:opacity-60 cursor-pointer"
+                          >
+                            Resend OTP
+                          </button>
+                        )}
                       </div>
                       <input
                         id="forgot-pin-otp"
                         type="text"
                         inputMode="numeric"
                         maxLength={6}
-                        className="w-full h-11 pl-4 pr-4 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/80 text-sm text-neutral-900 dark:text-white outline-none focus:ring-2 focus:ring-[#5B2D6E]/20 dark:focus:ring-purple-500/20 focus:border-[#5B2D6E] dark:focus:border-purple-400"
+                        disabled={forgotDeliveryStatus !== 'sent'}
+                        className="w-full h-11 pl-4 pr-4 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/80 text-sm text-neutral-900 dark:text-white outline-none focus:ring-2 focus:ring-[#5B2D6E]/20 dark:focus:ring-purple-500/20 focus:border-[#5B2D6E] dark:focus:border-purple-400 disabled:opacity-60 disabled:cursor-not-allowed"
                         value={forgotOtp}
                         onChange={(e) => setForgotOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        placeholder="Enter 6-digit OTP"
+                        placeholder={forgotDeliveryStatus === 'sending' ? 'Waiting for OTP…' : 'Enter 6-digit OTP'}
                         required
                         autoComplete="one-time-code"
                       />
@@ -2421,7 +2835,8 @@ export function LoginPage() {
                     )}
                     <button
                       type="submit"
-                      disabled={loading}
+                      disabled={loading || forgotDeliveryStatus !== 'sent'}
+                      style={{ color: '#ffffff' }}
                       className="w-full h-12 rounded-xl bg-[#5B2D6E] hover:bg-[#4A2458] dark:bg-purple-600 dark:hover:bg-purple-500 text-white text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
                     >
                       <span>{loading ? 'Resetting…' : 'Reset PIN'}</span>

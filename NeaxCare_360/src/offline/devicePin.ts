@@ -10,6 +10,23 @@ import { MAX_OFFLINE_SESSION_MS } from './offlineAuth';
 export const DEVICE_PIN_LENGTH = 4;
 export const MAX_DEVICE_PIN_ATTEMPTS = 5;
 export const DEVICE_PIN_STORAGE_KEY = 'nexacare_device_pin_v1';
+export const PATIENT_DEVICE_PIN_STORAGE_KEY = 'nexacare_patient_device_pin_v1';
+
+function getStorageKey(portal: DevicePinPortal = 'organization'): string {
+  return portal === 'patient' ? PATIENT_DEVICE_PIN_STORAGE_KEY : DEVICE_PIN_STORAGE_KEY;
+}
+
+function isMatchingPortalRole(record: DevicePinRecord, portal: DevicePinPortal): boolean {
+  if (record.portal !== portal) return false;
+  const normalizedRole = String(record.roleName || record.profile?.role_name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, '');
+  if (portal === 'patient') {
+    return !normalizedRole || normalizedRole === 'patient' || normalizedRole === 'patients';
+  }
+  return normalizedRole !== 'patient' && normalizedRole !== 'patients';
+}
 
 const WEAK_PINS = new Set(['0000', '1111', '2222', '3333', '4444', '5555', '6666', '7777', '8888', '9999', '1234', '4321', '1212', '2580']);
 
@@ -45,20 +62,34 @@ export type UnlockDevicePinResult =
   | { ok: true; session: UnlockedOfflineSession }
   | { ok: false; reason: 'missing' | 'locked' | 'invalid_pin' | 'expired' | 'unavailable' | 'attempts_left'; attemptsLeft?: number };
 
-function readRecord(): DevicePinRecord | null {
+function readRecord(portal: DevicePinPortal = 'organization'): DevicePinRecord | null {
   try {
-    const raw = localStorage.getItem(DEVICE_PIN_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as DevicePinRecord;
-    if (!parsed?.pinVerifier || !parsed?.tokenCipher || !parsed?.profile?.id) return null;
-    return parsed;
+    const key = getStorageKey(portal);
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      const parsed = JSON.parse(raw) as DevicePinRecord;
+      if (parsed?.pinVerifier && parsed?.tokenCipher && parsed?.profile?.id && isMatchingPortalRole(parsed, portal)) {
+        return parsed;
+      }
+    }
+    // Migrate/fallback only if a valid patient record was saved under the legacy shared key
+    if (portal === 'patient') {
+      const legacyRaw = localStorage.getItem(DEVICE_PIN_STORAGE_KEY);
+      if (legacyRaw) {
+        const parsed = JSON.parse(legacyRaw) as DevicePinRecord;
+        if (parsed?.pinVerifier && parsed?.tokenCipher && parsed?.profile?.id && isMatchingPortalRole(parsed, 'patient')) {
+          return parsed;
+        }
+      }
+    }
+    return null;
   } catch {
     return null;
   }
 }
 
 function writeRecord(record: DevicePinRecord): void {
-  localStorage.setItem(DEVICE_PIN_STORAGE_KEY, JSON.stringify(record));
+  localStorage.setItem(getStorageKey(record.portal), JSON.stringify(record));
 }
 
 export function normalizePin(value: string): string {
@@ -73,10 +104,9 @@ export function isWeakPin(pin: string): boolean {
   return WEAK_PINS.has(pin);
 }
 
-export function getDevicePinMeta(portal?: DevicePinPortal): DevicePinMeta | null {
-  const record = readRecord();
+export function getDevicePinMeta(portal: DevicePinPortal = 'organization'): DevicePinMeta | null {
+  const record = readRecord(portal);
   if (!record) return null;
-  if (portal && record.portal !== portal) return null;
   return {
     portal: record.portal,
     displayName: record.displayName,
@@ -89,18 +119,34 @@ export function getDevicePinMeta(portal?: DevicePinPortal): DevicePinMeta | null
   };
 }
 
-export function hasDevicePin(portal?: DevicePinPortal): boolean {
+export function hasDevicePin(portal: DevicePinPortal = 'organization'): boolean {
   return Boolean(getDevicePinMeta(portal));
 }
 
-export function isDevicePinLocked(portal?: DevicePinPortal): boolean {
+export function isDevicePinLocked(portal: DevicePinPortal = 'organization'): boolean {
   const meta = getDevicePinMeta(portal);
   if (!meta) return false;
   return meta.failedAttempts >= MAX_DEVICE_PIN_ATTEMPTS;
 }
 
-export function clearDevicePin(): void {
-  localStorage.removeItem(DEVICE_PIN_STORAGE_KEY);
+export function clearDevicePin(portal?: DevicePinPortal): void {
+  if (!portal || portal === 'organization') {
+    localStorage.removeItem(DEVICE_PIN_STORAGE_KEY);
+  }
+  if (!portal || portal === 'patient') {
+    localStorage.removeItem(PATIENT_DEVICE_PIN_STORAGE_KEY);
+    try {
+      const legacyRaw = localStorage.getItem(DEVICE_PIN_STORAGE_KEY);
+      if (legacyRaw) {
+        const parsed = JSON.parse(legacyRaw) as Partial<DevicePinRecord>;
+        if (parsed?.portal === 'patient') {
+          localStorage.removeItem(DEVICE_PIN_STORAGE_KEY);
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  }
 }
 
 export async function saveDevicePin(input: {
@@ -151,7 +197,7 @@ export async function unlockWithDevicePin(
   pin: string,
   portal: DevicePinPortal = 'organization'
 ): Promise<UnlockDevicePinResult> {
-  const record = readRecord();
+  const record = readRecord(portal);
   if (!record || record.portal !== portal) return { ok: false, reason: 'missing' };
 
   if (record.failedAttempts >= MAX_DEVICE_PIN_ATTEMPTS) {
@@ -167,7 +213,7 @@ export async function unlockWithDevicePin(
   if (!pinOk) {
     const nextAttempts = record.failedAttempts + 1;
     if (nextAttempts >= MAX_DEVICE_PIN_ATTEMPTS) {
-      clearDevicePin();
+      clearDevicePin(portal);
       return { ok: false, reason: 'locked' };
     }
     writeRecord({ ...record, failedAttempts: nextAttempts });

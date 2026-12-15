@@ -153,16 +153,16 @@ function profileToForm(patient: Partial<PatientProfile> & {
 }): ProfileForm {
   return {
     fullName: patient.fullName || '',
-    gender: patient.gender || 'Male',
+    gender: patient.gender && patient.gender !== '—' ? patient.gender : '',
     dateOfBirth: patient.dateOfBirth || '',
-    bloodGroup: patient.bloodGroup || '',
-    maritalStatus: patient.maritalStatus || 'Single',
+    bloodGroup: patient.bloodGroup && patient.bloodGroup !== '—' ? patient.bloodGroup : '',
+    maritalStatus: patient.maritalStatus && patient.maritalStatus !== '—' ? patient.maritalStatus : '',
     phone: patient.phone || '',
     email: patient.email || '',
     address: patient.address || '',
     city: patient.city || '',
     state: patient.state || '',
-    country: patient.country || 'India',
+    country: patient.country || '',
     emergencyContactName: patient.emergencyContactName || '',
     emergencyContactRelationship: patient.emergencyContactRelationship || '',
     emergencyContactPhone: patient.emergencyContactPhone || '',
@@ -287,11 +287,13 @@ export function PatientProfilePage() {
                     Blood: {patient.bloodGroup || '—'}
                   </span>
                   <span className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700">
-                    {patient.age} Yrs · {patient.gender}
+                    {patient.age > 0 ? `${patient.age} Yrs` : 'Age —'} · {patient.gender || '—'}
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-xl border border-indigo-200/80 bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700">
-                    {patient.maritalStatus || 'Single'}
-                  </span>
+                  {patient.maritalStatus && patient.maritalStatus !== '—' && (
+                    <span className="inline-flex items-center gap-1 rounded-xl border border-indigo-200/80 bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700">
+                      {patient.maritalStatus}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -314,7 +316,7 @@ export function PatientProfilePage() {
         <SectionCard title="Personal Information" icon={User} iconClass="bg-indigo-50 text-indigo-600 border-indigo-100">
           <InfoCell label="Full Name" value={patient.fullName} icon={User} />
           <InfoCell label="Gender" value={patient.gender} />
-          <InfoCell label="Age" value={`${patient.age} years`} />
+          <InfoCell label="Age" value={patient.age > 0 ? `${patient.age} years` : '—'} />
           <InfoCell
             label="Date of Birth"
             value={formatDob(patient.dateOfBirth)}
@@ -374,6 +376,7 @@ export function PatientProfilePage() {
                   onChange={(e) => setField('gender', e.target.value)}
                   className={patientSelect}
                 >
+                  <option value="">Select Gender</option>
                   <option value="Male">Male</option>
                   <option value="Female">Female</option>
                   <option value="Other">Other</option>

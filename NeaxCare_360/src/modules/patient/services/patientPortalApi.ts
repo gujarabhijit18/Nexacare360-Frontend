@@ -115,7 +115,7 @@ export const EMPTY_PATIENT_PROFILE: PatientProfile = {
   address: '',
   city: '',
   state: '',
-  country: 'India',
+  country: '',
   pincode: '',
   emergencyContactName: '',
   emergencyContactRelationship: '',
@@ -586,7 +586,7 @@ function normalizeRegisteredHospitalRecord(
     city,
     state,
     address: rawAddress,
-    speciality: cleanText(rawHospital?.speciality) || 'Multi Speciality',
+    speciality: cleanText(rawHospital?.speciality),
     status: rawHospital?.is_active === false ? 'inactive' : 'active',
   };
 }
@@ -719,10 +719,10 @@ function mapRawPatientToProfile(raw: ApiRecord, hospitalId: string): PatientProf
     address: cleanText(raw.address),
     city: cleanText(raw.city),
     state: cleanText(raw.state),
-    country: cleanText(raw.country) || 'India',
+    country: cleanText(raw.country),
     pincode: cleanText(raw.pincode),
     emergencyContactName: cleanText(raw.emergency_contact_name),
-    emergencyContactRelationship: cleanText(raw.emergency_contact_relationship) || 'Emergency Contact',
+    emergencyContactRelationship: cleanText(raw.emergency_contact_relationship),
     emergencyContactPhone: cleanText(raw.emergency_contact_number ?? raw.emergency_contact_phone),
     allergies: cleanText(raw.allergies),
     chronicDiseases: cleanText(raw.chronic_disease ?? raw.chronic_diseases),
@@ -766,7 +766,7 @@ export function mapRawPatientToLinkedPatient(raw: ApiRecord, hospital: Hospital)
         isPrimary: true,
         isActive: normalizeRoleToken(profile.status) !== 'inactive',
         patientSince: cleanText(raw.created_at) || '',
-        specialization: hospital.speciality || 'Multi Speciality',
+        specialization: hospital.speciality || '',
         address: profile.address,
         city: profile.city,
         state: profile.state,
@@ -1459,7 +1459,7 @@ function buildFallbackPatientRecordFromAuthAndDashboard(
     ...(resolvedId ? { id: resolvedId, patient_id: resolvedId } : {}),
     patient_code:
       cleanText(me.patient_code ?? me.uhid) ||
-      (resolvedId ? `PAT-${resolvedId}` : cleanText(me.user_code) || 'PATIENT'),
+      (resolvedId ? `PAT-${resolvedId}` : cleanText(me.user_code)),
     first_name: firstName,
     last_name: lastName,
     full_name: fullName || 'Patient',

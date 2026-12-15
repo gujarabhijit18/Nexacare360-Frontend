@@ -224,7 +224,7 @@ function readVerifiedSessionHospital(): Hospital | null {
       city: '',
       state: '',
       address: '',
-      speciality: 'Multi Speciality',
+      speciality: '',
       status: 'active',
     };
   } catch {
@@ -618,7 +618,7 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
         city: '',
         state: '',
         address: '',
-        speciality: 'Multi Speciality',
+        speciality: '',
         status: 'active' as const,
       };
       const patientObj = apiPatients.find((p) => p.patientId === pId);
@@ -701,7 +701,7 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
           city: '',
           state: '',
           address: '',
-          speciality: 'Multi Speciality',
+          speciality: '',
           status: 'active',
         };
         resolvedHospital = fallbackHospital;

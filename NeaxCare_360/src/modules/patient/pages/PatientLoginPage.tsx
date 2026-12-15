@@ -3,10 +3,31 @@ import { useNavigate } from 'react-router-dom';
 import { Globe } from 'lucide-react';
 import { usePatientPortal } from '../context/PatientPortalContext';
 import type { PortalLanguage } from '../types';
-import { loginApi, sendOtpApi, forgotPasswordApi, resetPasswordApi, getApiErrorMessage, getMeApi } from '@/api/api';
+import {
+  loginApi,
+  sendOtpApi,
+  forgotPasswordApi,
+  resetPasswordApi,
+  setPinApi,
+  forgotPinApi,
+  resetPinApi,
+  getApiErrorMessage,
+  getMeApi,
+} from '@/api/api';
+import {
+  clearDevicePin,
+  DEVICE_PIN_LENGTH,
+  getDevicePinMeta,
+  isValidPinFormat,
+  isWeakPin,
+  normalizePin,
+  saveDevicePin,
+  type DevicePinMeta,
+} from '@/offline/devicePin';
+import type { UnlockedOfflineSession, VerifiedAuthProfile } from '@/offline/offlineAuthTypes';
 import { LoginHeroPanel, NexaCareBrandLogo } from './patient-login/LoginHeroPanel';
 import { PatientLoginFormCard } from './patient-login/PatientLoginFormCard';
-import type { LoginMethod } from './patient-login/PatientLoginFormCard';
+import type { LoginAuthView, LoginMethod } from './patient-login/PatientLoginFormCard';
 import { EMAIL_REGEX, OTP_LENGTH, OTP_RESEND_SECONDS } from './patient-login/assets';
 
 
@@ -18,6 +39,11 @@ function getLoginErrorMessage(err: unknown): string {
 }
 
 type LoginUserRecord = {
+  id?: string | number;
+  email?: string;
+  full_name?: string;
+  name?: string;
+  profile_image?: string | null;
   is_active?: boolean;
   role_name?: string;
   role?: string;
@@ -25,6 +51,8 @@ type LoginUserRecord = {
   hospital_id?: string | number;
   hospital_name?: string;
   hospital?: { name?: string };
+  setup_token?: string;
+  pin_set?: boolean;
 };
 
 type LoginResponsePayload = {
@@ -33,6 +61,13 @@ type LoginResponsePayload = {
   access_token?: string;
   refresh_token?: string;
   token?: string;
+  setup_token?: string;
+  pin_setup_token?: string;
+  requires_pin_setup?: boolean;
+  must_set_pin?: boolean;
+  pin_required?: boolean;
+  pin_set?: boolean;
+  has_pin?: boolean;
   role?: string;
   user_type?: string;
   hospital_id?: string | number;
@@ -42,13 +77,66 @@ type LoginResponsePayload = {
   data?: LoginResponsePayload;
 };
 
+type PendingPatientLogin = {
+  appProfile: VerifiedAuthProfile;
+  accessToken: string;
+  refreshToken?: string;
+  currentEmail: string;
+  currentPhone: string;
+  identifier: string;
+  hospitalId?: string;
+  hospitalName?: string;
+  setupToken?: string;
+};
+
+function pickNonEmptyString(...values: unknown[]): string {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return '';
+}
+
+function extractSetupToken(response: LoginResponsePayload): string {
+  return pickNonEmptyString(
+    response?.data?.setup_token,
+    response?.setup_token,
+    response?.data?.pin_setup_token,
+    response?.data?.user?.setup_token
+  );
+}
+
+function isServerPinSetupRequired(response: LoginResponsePayload, setupToken: string): boolean {
+  if (setupToken) return true;
+  const data = response?.data;
+  if (data?.requires_pin_setup === true || data?.must_set_pin === true || data?.pin_required === true) {
+    return true;
+  }
+  if (data?.pin_set === false || data?.has_pin === false || data?.user?.pin_set === false) {
+    return true;
+  }
+  return false;
+}
+
+function extractTokenPair(source: LoginResponsePayload | Record<string, unknown> | null | undefined): {
+  accessToken: string;
+  refreshToken: string;
+} {
+  const s = source as LoginResponsePayload | undefined;
+  return {
+    accessToken: pickNonEmptyString(s?.data?.access_token, s?.access_token, s?.data?.token, s?.token),
+    refreshToken: pickNonEmptyString(s?.data?.refresh_token, s?.refresh_token),
+  };
+}
+
 type PatientOtpPayload = Parameters<typeof sendOtpApi>[0] & {
   user_type: 'patient';
 };
 
+const PATIENT_REMEMBER_EMAIL_KEY = 'nexacare_patient_remember_email';
+
 function getSavedRememberEmail(): string {
   try {
-    return localStorage.getItem('nexacare_remember_email') ?? '';
+    return localStorage.getItem(PATIENT_REMEMBER_EMAIL_KEY) ?? '';
   } catch {
     return '';
   }
@@ -65,16 +153,26 @@ export function PatientLoginPage() {
   const { isLoggedIn, isGuest, selectedPatientId, commitLoginSession, language, setLanguage } =
     usePatientPortal();
 
-  const [authView, setAuthView] = useState<'signin' | 'forgot'>('signin');
+  const initialPinMeta = getDevicePinMeta('patient');
+  const [authView, setAuthView] = useState<LoginAuthView>(() => (initialPinMeta ? 'pin' : 'signin'));
   const [forgotStep, setForgotStep] = useState<1 | 2>(1);
 
-  const [email, setEmail] = useState(() => getSavedRememberEmail());
-  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState(() => initialPinMeta?.email || getSavedRememberEmail());
+  const [phone, setPhone] = useState(() => initialPinMeta?.phone || '');
   const [password, setPassword] = useState('');
   const [otp, setOtp] = useState('');
   const [loginMethod, setLoginMethod] = useState<LoginMethod>('email-password');
   const [otpSent, setOtpSent] = useState(false);
   const [resendSeconds, setResendSeconds] = useState(0);
+
+  const [pinMeta, setPinMeta] = useState<DevicePinMeta | null>(() => initialPinMeta);
+  const [pendingPatientLogin, setPendingPatientLogin] = useState<PendingPatientLogin | null>(null);
+  const [pinArray, setPinArray] = useState<string[]>(Array(DEVICE_PIN_LENGTH).fill(''));
+  const [confirmPinArray, setConfirmPinArray] = useState<string[]>(Array(DEVICE_PIN_LENGTH).fill(''));
+  const [pinValue, setPinValue] = useState('');
+  const [confirmPinValue, setConfirmPinValue] = useState('');
+  const pinInputsRef = useRef<HTMLInputElement[]>([]);
+  const confirmPinInputsRef = useRef<HTMLInputElement[]>([]);
 
   const [forgotOtp, setForgotOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -138,10 +236,32 @@ export function PatientLoginPage() {
     setResendSeconds(0);
   }, []);
 
+  const resetPinInputs = useCallback(() => {
+    setPinArray(Array(DEVICE_PIN_LENGTH).fill(''));
+    setConfirmPinArray(Array(DEVICE_PIN_LENGTH).fill(''));
+    setPinValue('');
+    setConfirmPinValue('');
+  }, []);
+
+  useEffect(() => {
+    if (authView === 'set-pin') {
+      const timer = window.setTimeout(() => {
+        pinInputsRef.current[0]?.focus();
+      }, 60);
+      return () => window.clearTimeout(timer);
+    }
+  }, [authView]);
+
   const onLoginMethodChange = (method: LoginMethod) => {
     setLoginMethod(method);
     clearMessages();
     resetOtpState();
+  };
+
+  const openPinLogin = () => {
+    setAuthView('pin');
+    resetPinInputs();
+    clearMessages();
   };
 
   const openForgotPassword = () => {
@@ -154,12 +274,23 @@ export function PatientLoginPage() {
     clearMessages();
   };
 
+  const openForgotPin = () => {
+    setAuthView('forgot-pin');
+    setForgotStep(1);
+    setForgotOtp('');
+    resetPinInputs();
+    clearMessages();
+    if (!email.trim() && pinMeta?.email) setEmail(pinMeta.email);
+    if (!phone.trim() && pinMeta?.phone) setPhone(pinMeta.phone);
+  };
+
   const backToSignIn = () => {
     setAuthView('signin');
     setForgotStep(1);
     setForgotOtp('');
     setNewPassword('');
     setConfirmPassword('');
+    resetPinInputs();
     clearMessages();
   };
 
@@ -217,58 +348,110 @@ export function PatientLoginPage() {
     return (await loginApi(payload)) as unknown as LoginResponsePayload;
   };
 
-  const finishLogin = async (trimmedEmail: string, trimmedPhone: string) => {
-    try {
-      const response = await performLogin();
-      if (!response || !response.success) {
-        setError(response?.message || 'Login failed.');
-        return;
+  const completePatientSession = async (pending: PendingPatientLogin) => {
+    localStorage.setItem('access_token', pending.accessToken);
+    if (pending.refreshToken) {
+      localStorage.setItem('refresh_token', pending.refreshToken);
+    }
+
+    if (rememberMe && pending.currentEmail) {
+      localStorage.setItem(PATIENT_REMEMBER_EMAIL_KEY, pending.currentEmail);
+    } else if (!rememberMe) {
+      localStorage.removeItem(PATIENT_REMEMBER_EMAIL_KEY);
+    }
+
+    await commitLoginSession(pending.accessToken, pending.identifier, {
+      hospitalId: pending.hospitalId,
+      hospitalName: pending.hospitalName,
+    });
+  };
+
+  const processLoginSuccess = async (
+    response: LoginResponsePayload,
+    trimmedEmail: string,
+    trimmedPhone: string
+  ): Promise<boolean> => {
+    if (!response || !response.success) {
+      setError(response?.message || 'Login failed.');
+      return false;
+    }
+
+    // Check account status if user data is provided
+    if (response?.data?.user?.is_active === false) {
+      setError('Your patient account is inactive. Please contact support.');
+      return false;
+    }
+
+    const { accessToken, refreshToken } = extractTokenPair(response);
+    const setupToken = extractSetupToken(response);
+
+    if (!accessToken && !setupToken) {
+      setError('Access token was not provided by server.');
+      return false;
+    }
+
+    const cleanPhone = trimmedPhone.replace(/\D/g, '');
+    const identifier = trimmedEmail && (!cleanPhone || loginMethod !== 'phone-otp') ? trimmedEmail : cleanPhone || trimmedEmail;
+
+    if (!accessToken && setupToken) {
+      const placeholderName = trimmedEmail
+        ? trimmedEmail.split('@')[0]
+        : cleanPhone
+          ? `Patient ${cleanPhone}`
+          : 'Patient';
+      setPendingPatientLogin({
+        appProfile: {
+          id: 'pending-pin-setup',
+          email: trimmedEmail,
+          full_name: placeholderName,
+          role_name: 'patient',
+        },
+        accessToken: '',
+        currentEmail: trimmedEmail,
+        currentPhone: cleanPhone,
+        identifier,
+        setupToken,
+      });
+      setAuthView('set-pin');
+      resetPinInputs();
+      setSuccessMessage(response?.message || 'Set a 4-digit PIN to finish signing in.');
+      return true;
+    }
+
+    // Resolve role prioritizing canonical backend response fields
+    let extractedRole: string | null = null;
+    const roleCandidates = [
+      response?.data?.role,
+      response?.data?.user?.role_name,
+      response?.data?.user?.role,
+      response?.role,
+      response?.user?.role_name,
+      response?.user?.role,
+      response?.data?.user?.user_type,
+      response?.user?.user_type,
+      response?.data?.user_type,
+      response?.user_type,
+    ];
+
+    for (const cand of roleCandidates) {
+      if (typeof cand === 'string' && cand.trim()) {
+        extractedRole = cand.trim();
+        break;
       }
+    }
 
-      // Check account status if user data is provided
-      if (response?.data?.user?.is_active === false) {
-        setError('Your patient account is inactive. Please contact support.');
-        return;
-      }
+    let profileData: LoginUserRecord | undefined = response?.data?.user || response?.user;
 
-      const accessToken =
-        response?.data?.access_token || response?.access_token || response?.data?.token || response?.token;
-
-      if (!accessToken) {
-        setError('Access token was not provided by server.');
-        return;
-      }
-
-      // Resolve role prioritizing canonical backend response fields
-      let extractedRole: string | null = null;
-      const roleCandidates = [
-        response?.data?.role,
-        response?.data?.user?.role_name,
-        response?.data?.user?.role,
-        response?.role,
-        response?.user?.role_name,
-        response?.user?.role,
-        response?.data?.user?.user_type,
-        response?.user?.user_type,
-        response?.data?.user_type,
-        response?.user_type,
-      ];
-
-      for (const cand of roleCandidates) {
-        if (typeof cand === 'string' && cand.trim()) {
-          extractedRole = cand.trim();
-          break;
-        }
-      }
-
-      // Optional profile check if role missing from login response
-      if (!extractedRole) {
-        try {
-          const meRes = (await getMeApi(accessToken)) as unknown as {
-            data?: LoginUserRecord & { data?: LoginUserRecord };
-          } & LoginUserRecord;
-          const profile = meRes?.data || meRes;
-          if (profile) {
+    // Optional profile check if role or user details missing from login response
+    if (!extractedRole || !profileData) {
+      try {
+        const meRes = (await getMeApi(accessToken)) as unknown as {
+          data?: LoginUserRecord & { data?: LoginUserRecord };
+        } & LoginUserRecord;
+        const profile = meRes?.data || meRes;
+        if (profile) {
+          profileData = profileData ? { ...profileData, ...profile } : profile;
+          if (!extractedRole) {
             const apiRole =
               profile.role_name ||
               profile.role ||
@@ -280,85 +463,445 @@ export function PatientLoginPage() {
               extractedRole = apiRole.trim();
             }
           }
-        } catch (e) {
-          console.error('Failed to fetch user profile for role check', e);
         }
+      } catch (e) {
+        console.error('Failed to fetch user profile for role check', e);
       }
+    }
 
-      // Fallback: check JWT token payload
-      if (!extractedRole) {
-        try {
-          const payloadBase64 = accessToken.split('.')[1];
-          if (payloadBase64) {
-            const decodedPayload = JSON.parse(atob(payloadBase64));
-            const tokenRole = decodedPayload.role_name || decodedPayload.role || decodedPayload.user_type;
-            if (typeof tokenRole === 'string' && tokenRole.trim()) {
-              extractedRole = tokenRole.trim();
-            }
+    // Fallback: check JWT token payload
+    if (!extractedRole) {
+      try {
+        const payloadBase64 = accessToken.split('.')[1];
+        if (payloadBase64) {
+          const decodedPayload = JSON.parse(atob(payloadBase64));
+          const tokenRole = decodedPayload.role_name || decodedPayload.role || decodedPayload.user_type;
+          if (typeof tokenRole === 'string' && tokenRole.trim()) {
+            extractedRole = tokenRole.trim();
           }
-        } catch (e) {
-          console.error('Failed to decode token for role check', e);
         }
+      } catch (e) {
+        console.error('Failed to decode token for role check', e);
       }
+    }
 
-      const normalizedRole = extractedRole ? extractedRole.trim().toLowerCase().replace(/[\s_-]+/g, '') : '';
+    const normalizedRole = extractedRole ? extractedRole.trim().toLowerCase().replace(/[\s_-]+/g, '') : '';
 
-      // Requirement 5 & 6: Allow access only when authenticated role is patient.
-      // If organization role is returned, reject session, clear invalid auth state, and display error.
-      if (!normalizedRole || normalizedRole !== 'patient') {
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('refresh_token');
-        sessionStorage.removeItem('nexacare_patient_portal_session');
-        sessionStorage.removeItem('nexacare_patient_auth');
+    // Allow access only when authenticated role is patient.
+    if (!normalizedRole || normalizedRole !== 'patient') {
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
+      sessionStorage.removeItem('nexacare_patient_portal_session');
+      sessionStorage.removeItem('nexacare_patient_auth');
 
-        const orgRoles = [
-          'admin', 'hospitaladmin', 'doctor', 'nurse', 'reception', 'receptionist',
-          'accountant', 'pharmacy', 'pharmacist', 'lab', 'labtechnician', 'housekeeping', 'radiology'
-        ];
+      const orgRoles = [
+        'admin', 'hospitaladmin', 'doctor', 'nurse', 'reception', 'receptionist',
+        'accountant', 'pharmacy', 'pharmacist', 'lab', 'labtechnician', 'housekeeping', 'radiology'
+      ];
 
-        if (orgRoles.includes(normalizedRole)) {
-          setError('Access denied. Staff and organization accounts cannot access the patient portal. Please use the Staff Login page.');
-        } else if (!normalizedRole) {
-          setError('Unable to verify user role from server response. Access denied.');
-        } else {
-          setError(`Access denied. Role '${extractedRole}' is not authorized to access the Patient Portal.`);
-        }
+      if (orgRoles.includes(normalizedRole)) {
+        setError('Access denied. Staff and organization accounts cannot access the patient portal. Please use the Staff Login page.');
+      } else if (!normalizedRole) {
+        setError('Unable to verify user role from server response. Access denied.');
+      } else {
+        setError(`Access denied. Role '${extractedRole}' is not authorized to access the Patient Portal.`);
+      }
+      return false;
+    }
+
+    setSuccessMessage(response?.message || 'Login successful');
+
+    const userRecord = profileData || {};
+    const loginHospitalId =
+      userRecord?.hospital_id ??
+      response?.data?.hospital_id ??
+      response?.hospital_id ??
+      '';
+    const loginHospitalName =
+      userRecord?.hospital?.name ||
+      userRecord?.hospital_name ||
+      response?.data?.hospital?.name ||
+      response?.data?.hospital_name ||
+      '';
+
+    const appProfile: VerifiedAuthProfile = {
+      id: userRecord?.id != null ? String(userRecord.id) : 'patient-user',
+      email: userRecord?.email || trimmedEmail,
+      full_name:
+        userRecord?.full_name ||
+        userRecord?.name ||
+        (trimmedEmail ? trimmedEmail.split('@')[0] : cleanPhone ? `Patient ${cleanPhone}` : 'Patient'),
+      role_name: extractedRole || 'patient',
+      profile_image: userRecord?.profile_image || null,
+      hospital_id: loginHospitalId ? String(loginHospitalId) : undefined,
+    };
+
+    const pending: PendingPatientLogin = {
+      appProfile,
+      accessToken,
+      refreshToken,
+      currentEmail: trimmedEmail,
+      currentPhone: cleanPhone,
+      identifier,
+      hospitalId: loginHospitalId ? String(loginHospitalId) : undefined,
+      hospitalName: typeof loginHospitalName === 'string' ? loginHospitalName.trim() : undefined,
+      setupToken,
+    };
+
+    if (isServerPinSetupRequired(response, setupToken)) {
+      setPendingPatientLogin(pending);
+      setAuthView('set-pin');
+      resetPinInputs();
+      return true;
+    }
+
+    await completePatientSession(pending);
+    return true;
+  };
+
+  const finishLogin = async (trimmedEmail: string, trimmedPhone: string) => {
+    try {
+      const response = await performLogin();
+      await processLoginSuccess(response, trimmedEmail, trimmedPhone);
+    } catch (err) {
+      setError(getLoginErrorMessage(err));
+    }
+  };
+
+  const handlePinLoginResponse = async (response: unknown, loginEmail: string, loginPhone: string) => {
+    clearMessages();
+    const ok = await processLoginSuccess(response as LoginResponsePayload, loginEmail, loginPhone);
+    if (!ok) {
+      throw new Error('PIN sign in failed.');
+    }
+  };
+
+  const handlePinOfflineUnlock = async (profile: VerifiedAuthProfile, session?: UnlockedOfflineSession) => {
+    clearMessages();
+    const token = session?.accessToken || localStorage.getItem('access_token') || '';
+    const identifier = profile.email || pinMeta?.email || pinMeta?.phone || 'patient';
+    await commitLoginSession(token, identifier, {
+      hospitalId: profile.hospital_id,
+    });
+  };
+
+  const handlePinBoxChange = (
+    val: string,
+    index: number,
+    which: 'pin' | 'confirm'
+  ) => {
+    const cleanVal = val.replace(/\D/g, '');
+    const current = which === 'pin' ? [...pinArray] : [...confirmPinArray];
+    const refs = which === 'pin' ? pinInputsRef : confirmPinInputsRef;
+
+    if (!cleanVal) {
+      current[index] = '';
+      if (which === 'pin') {
+        setPinArray(current);
+        setPinValue(current.join(''));
+      } else {
+        setConfirmPinArray(current);
+        setConfirmPinValue(current.join(''));
+      }
+      return;
+    }
+
+    if (cleanVal.length > 1) {
+      const digits = cleanVal.slice(0, DEVICE_PIN_LENGTH);
+      for (let i = 0; i < digits.length && index + i < DEVICE_PIN_LENGTH; i += 1) {
+        current[index + i] = digits[i];
+      }
+      refs.current[Math.min(index + digits.length, DEVICE_PIN_LENGTH - 1)]?.focus();
+    } else {
+      current[index] = cleanVal;
+      if (index < DEVICE_PIN_LENGTH - 1) {
+        refs.current[index + 1]?.focus();
+      }
+    }
+
+    const combined = current.join('');
+    if (which === 'pin') {
+      setPinArray(current);
+      setPinValue(combined);
+    } else {
+      setConfirmPinArray(current);
+      setConfirmPinValue(combined);
+    }
+  };
+
+  const handlePinKeyDown = (
+    e: React.KeyboardEvent<HTMLInputElement>,
+    index: number,
+    which: 'pin' | 'confirm'
+  ) => {
+    const refs = which === 'pin' ? pinInputsRef : confirmPinInputsRef;
+    if (e.key === 'ArrowLeft' && index > 0) {
+      e.preventDefault();
+      refs.current[index - 1]?.focus();
+      return;
+    }
+    if (e.key === 'ArrowRight' && index < DEVICE_PIN_LENGTH - 1) {
+      e.preventDefault();
+      refs.current[index + 1]?.focus();
+      return;
+    }
+    if (e.key !== 'Backspace') return;
+    const current = which === 'pin' ? [...pinArray] : [...confirmPinArray];
+    if (current[index]) {
+      current[index] = '';
+    } else if (index > 0) {
+      current[index - 1] = '';
+      refs.current[index - 1]?.focus();
+    }
+    if (which === 'pin') {
+      setPinArray(current);
+      setPinValue(current.join(''));
+    } else {
+      setConfirmPinArray(current);
+      setConfirmPinValue(current.join(''));
+    }
+    e.preventDefault();
+  };
+
+  const handlePinPaste = (
+    e: React.ClipboardEvent<HTMLInputElement>,
+    which: 'pin' | 'confirm'
+  ) => {
+    e.preventDefault();
+    const pasteData = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, DEVICE_PIN_LENGTH);
+    if (!pasteData) return;
+    const next = Array(DEVICE_PIN_LENGTH).fill('') as string[];
+    for (let i = 0; i < pasteData.length; i += 1) next[i] = pasteData[i];
+    const refs = which === 'pin' ? pinInputsRef : confirmPinInputsRef;
+    if (which === 'pin') {
+      setPinArray(next);
+      setPinValue(next.join(''));
+    } else {
+      setConfirmPinArray(next);
+      setConfirmPinValue(next.join(''));
+    }
+    refs.current[Math.min(pasteData.length, DEVICE_PIN_LENGTH - 1)]?.focus();
+  };
+
+  const handleSaveDevicePin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingPatientLogin || loading) return;
+    clearMessages();
+    const pin = normalizePin(pinValue);
+    const confirm = normalizePin(confirmPinValue);
+    if (!isValidPinFormat(pin)) {
+      setError('Enter a 4-digit PIN.');
+      return;
+    }
+    if (isWeakPin(pin)) {
+      setError('Choose a stronger PIN. Avoid sequences like 1234 or repeating digits.');
+      return;
+    }
+    if (pin !== confirm) {
+      setError('PIN and confirm PIN do not match.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const setupToken = pendingPatientLogin.setupToken || '';
+      if (!setupToken) {
+        setError('PIN setup token is missing. Sign in again with password or OTP, then set your PIN.');
+        setLoading(false);
         return;
       }
 
-      // Save refresh token if provided
-      const refreshToken = response?.data?.refresh_token || response?.refresh_token;
-      if (refreshToken) {
-        localStorage.setItem('refresh_token', refreshToken);
+      const setPinResponse = (await setPinApi({
+        pin,
+        confirm_pin: confirm,
+        setup_token: setupToken,
+      })) as { success?: boolean; message?: string; data?: Record<string, unknown> };
+
+      if (setPinResponse && setPinResponse.success === false) {
+        setError(setPinResponse.message || 'Failed to set PIN.');
+        setLoading(false);
+        return;
       }
 
-      setSuccessMessage(response?.message || 'Login successful');
-      const identifier = loginMethod.includes('email') ? trimmedEmail : trimmedPhone.replace(/\D/g, '');
-      if (rememberMe && trimmedEmail) {
-        localStorage.setItem('nexacare_remember_email', trimmedEmail);
-      } else if (!rememberMe) {
-        localStorage.removeItem('nexacare_remember_email');
+      const tokens = extractTokenPair(setPinResponse);
+      const pending: PendingPatientLogin = {
+        ...pendingPatientLogin,
+        accessToken: tokens.accessToken || pendingPatientLogin.accessToken,
+        refreshToken: tokens.refreshToken || pendingPatientLogin.refreshToken,
+      };
+
+      if (pending.accessToken) {
+        try {
+          const meRes = (await getMeApi(pending.accessToken)) as unknown as {
+            data?: LoginUserRecord;
+          } & LoginUserRecord;
+          const meData = meRes?.data || meRes;
+          if (meData && typeof meData === 'object') {
+            pending.appProfile = {
+              ...pending.appProfile,
+              id: meData.id != null ? String(meData.id) : pending.appProfile.id,
+              email: meData.email || pending.appProfile.email,
+              full_name: meData.full_name || meData.name || pending.appProfile.full_name,
+              role_name: meData.role_name || meData.role || pending.appProfile.role_name,
+              profile_image: meData.profile_image ?? pending.appProfile.profile_image,
+              hospital_id: meData.hospital_id ? String(meData.hospital_id) : pending.appProfile.hospital_id,
+            };
+            if (meData.hospital_id) pending.hospitalId = String(meData.hospital_id);
+          }
+        } catch {
+          /* keep pending profile */
+        }
       }
 
-      const userRecord = response?.data?.user || response?.user || {};
-      const loginHospitalId =
-        userRecord?.hospital_id ??
-        response?.data?.hospital_id ??
-        response?.hospital_id ??
-        '';
-      const loginHospitalName =
-        userRecord?.hospital?.name ||
-        userRecord?.hospital_name ||
-        response?.data?.hospital?.name ||
-        response?.data?.hospital_name ||
-        '';
+      if (!pending.accessToken) {
+        setError('PIN saved, but no access token was returned. Sign in with your PIN.');
+        setPinMeta(getDevicePinMeta('patient'));
+        setAuthView('pin');
+        setPendingPatientLogin(null);
+        resetPinInputs();
+        setLoading(false);
+        return;
+      }
 
-      await commitLoginSession(accessToken, identifier, {
-        hospitalId: loginHospitalId ? String(loginHospitalId) : undefined,
-        hospitalName: typeof loginHospitalName === 'string' ? loginHospitalName.trim() : undefined,
+      await saveDevicePin({
+        pin,
+        portal: 'patient',
+        profile: pending.appProfile,
+        accessToken: pending.accessToken,
+        refreshToken: pending.refreshToken,
+        email: pending.currentEmail || pending.appProfile.email,
+        phone: pending.currentPhone,
       });
+      setPinMeta(getDevicePinMeta('patient'));
+      setPendingPatientLogin(null);
+      resetPinInputs();
+      await completePatientSession(pending);
     } catch (err) {
       setError(getLoginErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSkipDevicePin = async () => {
+    if (!pendingPatientLogin || loading) return;
+    if (!pendingPatientLogin.accessToken) {
+      setError('Complete PIN setup to continue. A setup token login does not include an access token yet.');
+      return;
+    }
+    setLoading(true);
+    clearMessages();
+    try {
+      const pending = pendingPatientLogin;
+      setPendingPatientLogin(null);
+      resetPinInputs();
+      await completePatientSession(pending);
+    } catch (err) {
+      setError(getLoginErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const buildPinIdentityPayload = () => {
+    const trimmedEmail = email.trim();
+    const digits = phone.trim().replace(/\D/g, '') || pinMeta?.phone || '';
+    if (trimmedEmail.includes('@')) return { email: trimmedEmail };
+    if (digits.length >= 10) return { phone: digits };
+    if (trimmedEmail) return { identifier: trimmedEmail };
+    if (digits) return { identifier: digits };
+    return {};
+  };
+
+  const handleForgotSendPinOtp = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const identity = buildPinIdentityPayload();
+    if (!identity.email && !identity.phone && !identity.identifier) {
+      setError('Enter your email or mobile number to reset PIN.');
+      return;
+    }
+    try {
+      setLoading(true);
+      clearMessages();
+      const response = (await forgotPinApi(identity)) as {
+        success?: boolean;
+        message?: string;
+        data?: { message?: string };
+      };
+      if (response?.success !== false) {
+        setForgotStep(2);
+        resetPinInputs();
+        setSuccessMessage(
+          response?.message ||
+            response?.data?.message ||
+            'If the account exists, an OTP has been sent to reset your PIN.'
+        );
+      } else {
+        setError(response?.message || 'Failed to send PIN reset OTP.');
+      }
+    } catch (err) {
+      setError(getLoginErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleForgotResendPinOtp = async () => {
+    await handleForgotSendPinOtp();
+  };
+
+  const handleResetPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    clearMessages();
+    const identity = buildPinIdentityPayload();
+    const nextPin = normalizePin(pinValue);
+    const confirm = normalizePin(confirmPinValue);
+    if (!identity.email && !identity.phone && !identity.identifier) {
+      setError('Enter your email or mobile number.');
+      return;
+    }
+    if (!forgotOtp.trim()) {
+      setError('Please enter the OTP.');
+      return;
+    }
+    if (!isValidPinFormat(nextPin)) {
+      setError('Enter a new 4-digit PIN.');
+      return;
+    }
+    if (isWeakPin(nextPin)) {
+      setError('Choose a stronger PIN. Avoid sequences like 1234 or repeating digits.');
+      return;
+    }
+    if (nextPin !== confirm) {
+      setError('PIN and confirm PIN do not match.');
+      return;
+    }
+    try {
+      setLoading(true);
+      const response = (await resetPinApi({
+        ...identity,
+        otp: forgotOtp.trim(),
+        new_pin: nextPin,
+        confirm_pin: confirm,
+      })) as { success?: boolean; message?: string; data?: { message?: string } };
+      if (response?.success !== false) {
+        clearDevicePin('patient');
+        setPinMeta(null);
+        setAuthView('pin');
+        setForgotStep(1);
+        setForgotOtp('');
+        resetPinInputs();
+        setSuccessMessage(
+          response?.message ||
+            response?.data?.message ||
+            'PIN reset successful. Sign in with your new PIN.'
+        );
+      } else {
+        setError(response?.message || 'PIN reset failed.');
+      }
+    } catch (err) {
+      setError(getLoginErrorMessage(err));
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -705,6 +1248,23 @@ export function PatientLoginPage() {
               setShowNewPassword={setShowNewPassword}
               showConfirmPassword={showConfirmPassword}
               setShowConfirmPassword={setShowConfirmPassword}
+              pinArray={pinArray}
+              confirmPinArray={confirmPinArray}
+              pinInputsRef={pinInputsRef}
+              confirmPinInputsRef={confirmPinInputsRef}
+              handlePinBoxChange={handlePinBoxChange}
+              handlePinKeyDown={handlePinKeyDown}
+              handlePinPaste={handlePinPaste}
+              canSkipPinSetup={Boolean(pendingPatientLogin?.accessToken)}
+              onPinLoginResponse={handlePinLoginResponse}
+              onPinOfflineUnlock={handlePinOfflineUnlock}
+              onSaveDevicePin={handleSaveDevicePin}
+              onSkipDevicePin={handleSkipDevicePin}
+              onOpenPinLogin={openPinLogin}
+              onOpenForgotPin={openForgotPin}
+              onForgotSendPinOtp={handleForgotSendPinOtp}
+              onForgotResendPinOtp={handleForgotResendPinOtp}
+              onResetPin={handleResetPin}
               error={error}
               successMessage={successMessage}
               loading={loading}

@@ -23,11 +23,15 @@ import {
 import { OTP_LENGTH, PATIENT_LOGIN_SUPPORT } from './assets';
 import { usePatientPortal } from '../../context/PatientPortalContext';
 import { translations } from '../../data/translations';
+import { PinLogin } from '@/components/login/PinLogin';
+import { DEVICE_PIN_LENGTH } from '@/offline/devicePin';
+import type { UnlockedOfflineSession, VerifiedAuthProfile } from '@/offline/offlineAuthTypes';
 
 export type LoginMethod = 'email-password' | 'email-otp' | 'phone-otp';
+export type LoginAuthView = 'signin' | 'pin' | 'set-pin' | 'forgot' | 'forgot-pin';
 
 export type PatientLoginFormCardProps = {
-  authView: 'signin' | 'forgot';
+  authView: LoginAuthView;
   forgotStep: 1 | 2;
   loginMethod: LoginMethod;
   onLoginMethodChange: (m: LoginMethod) => void;
@@ -58,6 +62,23 @@ export type PatientLoginFormCardProps = {
   setShowNewPassword: (v: boolean) => void;
   showConfirmPassword: boolean;
   setShowConfirmPassword: (v: boolean) => void;
+  pinArray: string[];
+  confirmPinArray: string[];
+  pinInputsRef: React.MutableRefObject<HTMLInputElement[]>;
+  confirmPinInputsRef: React.MutableRefObject<HTMLInputElement[]>;
+  handlePinBoxChange: (val: string, index: number, which: 'pin' | 'confirm') => void;
+  handlePinKeyDown: (e: React.KeyboardEvent<HTMLInputElement>, index: number, which: 'pin' | 'confirm') => void;
+  handlePinPaste: (e: React.ClipboardEvent<HTMLInputElement>, which: 'pin' | 'confirm') => void;
+  canSkipPinSetup: boolean;
+  onPinLoginResponse: (response: unknown, email: string, phone: string) => Promise<void>;
+  onPinOfflineUnlock: (profile: VerifiedAuthProfile, session?: UnlockedOfflineSession) => Promise<void>;
+  onSaveDevicePin: (e: React.FormEvent) => void;
+  onSkipDevicePin: () => void;
+  onOpenPinLogin: () => void;
+  onOpenForgotPin: () => void;
+  onForgotSendPinOtp: (e: React.FormEvent) => void;
+  onForgotResendPinOtp: () => void;
+  onResetPin: (e: React.FormEvent) => void;
   error: string;
   successMessage: string;
   loading: boolean;
@@ -259,6 +280,48 @@ function OtpInputs({
   );
 }
 
+function PinBoxes({
+  which,
+  values,
+  inputsRef,
+  onBoxChange,
+  onBoxKeyDown,
+  onBoxPaste,
+  keyPrefix,
+}: {
+  which: 'pin' | 'confirm';
+  values: string[];
+  inputsRef: React.MutableRefObject<HTMLInputElement[]>;
+  onBoxChange: (val: string, index: number, which: 'pin' | 'confirm') => void;
+  onBoxKeyDown: (e: React.KeyboardEvent<HTMLInputElement>, index: number, which: 'pin' | 'confirm') => void;
+  onBoxPaste: (e: React.ClipboardEvent<HTMLInputElement>, which: 'pin' | 'confirm') => void;
+  keyPrefix: string;
+}) {
+  return (
+    <div className="grid grid-cols-4 gap-2.5 max-w-[260px] mx-auto">
+      {Array.from({ length: DEVICE_PIN_LENGTH }).map((_, index) => (
+        <input
+          key={`${keyPrefix}-${index}`}
+          ref={(el) => {
+            if (el) inputsRef.current[index] = el;
+          }}
+          type="password"
+          inputMode="numeric"
+          maxLength={4}
+          aria-label={`${which === 'pin' ? 'PIN' : 'Confirm PIN'} digit ${index + 1}`}
+          className="h-12 w-full rounded-xl border border-[#DCE6F5] bg-[#F8FAFD] text-center text-lg font-extrabold text-[#102A56] outline-none transition-all hover:border-[#BFD3EE] focus:border-[#0866E8] focus:bg-white focus:ring-4 focus:ring-[#0866E8]/10"
+          value={values[index] || ''}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => onBoxChange(e.target.value, index, which)}
+          onKeyDown={(e) => onBoxKeyDown(e, index, which)}
+          onPaste={(e) => onBoxPaste(e, which)}
+          autoComplete="off"
+        />
+      ))}
+    </div>
+  );
+}
+
 export function PatientLoginFormCard(props: PatientLoginFormCardProps) {
   const reduceMotion = useReducedMotion();
   const { language } = usePatientPortal();
@@ -307,6 +370,23 @@ export function PatientLoginFormCard(props: PatientLoginFormCardProps) {
     setShowNewPassword,
     showConfirmPassword,
     setShowConfirmPassword,
+    pinArray,
+    confirmPinArray,
+    pinInputsRef,
+    confirmPinInputsRef,
+    handlePinBoxChange,
+    handlePinKeyDown,
+    handlePinPaste,
+    canSkipPinSetup,
+    onPinLoginResponse,
+    onPinOfflineUnlock,
+    onSaveDevicePin,
+    onSkipDevicePin,
+    onOpenPinLogin,
+    onOpenForgotPin,
+    onForgotSendPinOtp,
+    onForgotResendPinOtp,
+    onResetPin,
     error,
     successMessage,
     loading,
@@ -792,6 +872,14 @@ export function PatientLoginFormCard(props: PatientLoginFormCardProps) {
                       <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
                     )}
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={onOpenPinLogin}
+                    className="w-full text-[13px] font-bold text-[#0866E8] hover:text-[#0756C4] hover:underline underline-offset-4 cursor-pointer text-center pt-0.5"
+                  >
+                    Use PIN instead
+                  </button>
                 </form>
               </div>
 
@@ -828,6 +916,240 @@ export function PatientLoginFormCard(props: PatientLoginFormCardProps) {
                   ))}
                 </div>
               </div>
+            </motion.div>
+          ) : authView === 'pin' ? (
+            <motion.div
+              key="pin"
+              initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduceMotion ? undefined : { opacity: 0, y: -8 }}
+              transition={{ duration: 0.22 }}
+              className="flex flex-1 flex-col justify-center min-w-0"
+            >
+              <PinLogin
+                portal="patient"
+                loginType="PATIENT"
+                variant="patient"
+                embedded
+                initialIdentity={email || phone}
+                onLoginResponse={onPinLoginResponse}
+                onOfflineUnlock={onPinOfflineUnlock}
+                onForgotPin={onOpenForgotPin}
+                onUseOtherMethod={backToSignIn}
+              />
+            </motion.div>
+          ) : authView === 'set-pin' ? (
+            <motion.div
+              key="set-pin"
+              initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduceMotion ? undefined : { opacity: 0, y: -8 }}
+              transition={{ duration: 0.22 }}
+              className="flex flex-1 flex-col justify-center min-w-0"
+            >
+              <header className="text-center mb-5">
+                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-[#D4E6FF] bg-[#EBF3FF] shadow-xs">
+                  <ShieldPlus className="h-6 w-6 text-[#0866E8]" strokeWidth={1.9} />
+                </div>
+                <h2
+                  id="patient-login-title"
+                  className="text-[22px] sm:text-[24px] font-extrabold tracking-tight text-[#102A56]"
+                >
+                  Set Login PIN
+                </h2>
+                <p className="mt-1.5 text-[13px] leading-relaxed text-[#526580]">
+                  Create a 4-digit PIN for this device so you can sign in quickly next time.
+                </p>
+              </header>
+
+              <form onSubmit={onSaveDevicePin} className="space-y-4">
+                <div>
+                  <label className="mb-2 block text-center text-[12.5px] font-bold text-[#102A56]">
+                    New PIN
+                  </label>
+                  <PinBoxes
+                    which="pin"
+                    values={pinArray}
+                    inputsRef={pinInputsRef}
+                    onBoxChange={handlePinBoxChange}
+                    onBoxKeyDown={handlePinKeyDown}
+                    onBoxPaste={handlePinPaste}
+                    keyPrefix="patient-set-pin"
+                  />
+                </div>
+                <div>
+                  <label className="mb-2 block text-center text-[12.5px] font-bold text-[#102A56]">
+                    Confirm PIN
+                  </label>
+                  <PinBoxes
+                    which="confirm"
+                    values={confirmPinArray}
+                    inputsRef={confirmPinInputsRef}
+                    onBoxChange={handlePinBoxChange}
+                    onBoxKeyDown={handlePinKeyDown}
+                    onBoxPaste={handlePinPaste}
+                    keyPrefix="patient-confirm-pin"
+                  />
+                </div>
+
+                <MessageAlerts successMessage={successMessage} error={error} />
+
+                <button type="submit" disabled={loading} className={PRIMARY_BTN_CLASS}>
+                  {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+                  <span>{loading ? 'Saving PIN...' : 'Save PIN and Continue'}</span>
+                  {!loading && <ArrowRight className="h-4 w-4" />}
+                </button>
+
+                {canSkipPinSetup && (
+                  <button
+                    type="button"
+                    onClick={onSkipDevicePin}
+                    disabled={loading}
+                    className="w-full text-[12.5px] font-semibold text-[#526580] hover:text-[#102A56] cursor-pointer text-center"
+                  >
+                    Skip for now
+                  </button>
+                )}
+              </form>
+            </motion.div>
+          ) : authView === 'forgot-pin' ? (
+            <motion.div
+              key="forgot-pin"
+              initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduceMotion ? undefined : { opacity: 0, y: -8 }}
+              transition={{ duration: 0.22 }}
+            >
+              <header className="mb-5">
+                <button
+                  type="button"
+                  onClick={onOpenPinLogin}
+                  className="group mb-3 inline-flex items-center gap-1.5 text-[13px] font-bold text-[#526580] transition-colors hover:text-[#0866E8] cursor-pointer"
+                >
+                  <ChevronLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
+                  Back to PIN Sign In
+                </button>
+                <h2
+                  id="patient-login-title"
+                  className="text-[22px] sm:text-[24px] font-extrabold tracking-tight text-[#102A56]"
+                >
+                  Reset PIN
+                </h2>
+                <p className="mt-1 text-[13px] leading-relaxed text-[#526580]">
+                  {forgotStep === 1
+                    ? 'Enter your email or mobile number. We will send an OTP to reset your PIN.'
+                    : 'Enter the 6-digit OTP and choose a new 4-digit PIN.'}
+                </p>
+              </header>
+
+              {forgotStep === 1 ? (
+                <form onSubmit={onForgotSendPinOtp} className="space-y-4">
+                  <div className="space-y-1.5">
+                    <label htmlFor="patient-forgot-pin-identity" className="text-[12.5px] font-semibold text-[#102A56]">
+                      Email or mobile
+                    </label>
+                    <div className="relative">
+                      <Mail
+                        className="pointer-events-none absolute left-3.5 top-1/2 h-[17px] w-[17px] -translate-y-1/2 text-[#7D8FA6]"
+                        aria-hidden
+                      />
+                      <input
+                        id="patient-forgot-pin-identity"
+                        type="text"
+                        className={INPUT_CLASS}
+                        value={email || phone}
+                        onChange={(e) => {
+                          const value = e.target.value.trim();
+                          if (/^\d+$/.test(value)) {
+                            setPhone(value.replace(/\D/g, '').slice(0, 10));
+                            setEmail('');
+                          } else {
+                            setEmail(e.target.value);
+                            setPhone('');
+                          }
+                        }}
+                        placeholder="patient@example.com or 10-digit mobile"
+                        required
+                        autoComplete="username"
+                      />
+                    </div>
+                  </div>
+
+                  <MessageAlerts successMessage={successMessage} error={error} />
+
+                  <button type="submit" disabled={loading} className={PRIMARY_BTN_CLASS}>
+                    {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+                    <span>{loading ? 'Sending OTP...' : 'Send PIN Reset OTP'}</span>
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={onResetPin} className="space-y-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="patient-forgot-pin-otp" className="text-[12.5px] font-semibold text-[#102A56]">
+                        Verification OTP
+                      </label>
+                      <button
+                        type="button"
+                        onClick={onForgotResendPinOtp}
+                        disabled={loading}
+                        className="text-[12.5px] font-bold text-[#0866E8] hover:underline underline-offset-4 cursor-pointer"
+                      >
+                        Resend OTP
+                      </button>
+                    </div>
+                    <input
+                      id="patient-forgot-pin-otp"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      className="h-11 sm:h-12 w-full rounded-xl border border-[#DCE6F5] bg-[#F8FAFD] px-4 text-center text-[16px] font-extrabold tracking-[0.28em] text-[#102A56] outline-none transition-all focus:border-[#0866E8] focus:bg-white focus:ring-4 focus:ring-[#0866E8]/10"
+                      value={forgotOtp}
+                      onChange={(e) => setForgotOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="••••••"
+                      required
+                      autoComplete="one-time-code"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-center text-[12.5px] font-bold text-[#102A56]">
+                      New PIN
+                    </label>
+                    <PinBoxes
+                      which="pin"
+                      values={pinArray}
+                      inputsRef={pinInputsRef}
+                      onBoxChange={handlePinBoxChange}
+                      onBoxKeyDown={handlePinKeyDown}
+                      onBoxPaste={handlePinPaste}
+                      keyPrefix="patient-reset-pin"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-center text-[12.5px] font-bold text-[#102A56]">
+                      Confirm PIN
+                    </label>
+                    <PinBoxes
+                      which="confirm"
+                      values={confirmPinArray}
+                      inputsRef={confirmPinInputsRef}
+                      onBoxChange={handlePinBoxChange}
+                      onBoxKeyDown={handlePinKeyDown}
+                      onBoxPaste={handlePinPaste}
+                      keyPrefix="patient-reset-confirm-pin"
+                    />
+                  </div>
+
+                  <MessageAlerts successMessage={successMessage} error={error} />
+
+                  <button type="submit" disabled={loading} className={PRIMARY_BTN_CLASS}>
+                    {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+                    <span>{loading ? 'Resetting PIN...' : 'Save New PIN'}</span>
+                  </button>
+                </form>
+              )}
             </motion.div>
           ) : (
             <motion.div

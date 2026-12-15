@@ -983,7 +983,7 @@ export function PatientDashboardPage() {
               <span className="text-slate-700 font-medium truncate">
                 Account:{' '}
                 <strong className="text-slate-900 font-bold">
-                  {authAccount.email || `+91 ${authAccount.phone}`}
+                  {authAccount.email || authAccount.phone}
                 </strong>
               </span>
             )}
@@ -1365,7 +1365,7 @@ export function PatientDashboardPage() {
                       mergedPatient.diagnosis ||
                       mergedPatient.medicalHistory ||
                       enrichment.dashboardExtra?.summaryNote ||
-                      'Routine healthcare checkup'
+                      'No diagnosis recorded'
                     }
                     maxLength={85}
                     popoverTitle="Diagnosis & Clinical History"
@@ -1400,7 +1400,7 @@ export function PatientDashboardPage() {
               <p className="text-xs text-slate-600 truncate mt-0.5">
                 {[selectedHospital?.city, selectedHospital?.state, selectedHospital?.speciality]
                   .filter(Boolean)
-                  .join(' · ') || 'Multi Speciality Care'}
+                  .join(' · ') || selectedHospital?.address || '—'}
               </p>
             </div>
 

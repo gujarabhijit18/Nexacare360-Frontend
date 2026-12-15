@@ -276,7 +276,7 @@ export function PatientHealthSummaryPage() {
                   Primary Diagnosis
                 </p>
                 <p className="mt-1 font-semibold text-slate-800 break-words">
-                  {patient.diagnosis || 'Routine healthcare checkup'}
+                  {patient.diagnosis || 'No diagnosis recorded'}
                 </p>
               </div>
             </div>

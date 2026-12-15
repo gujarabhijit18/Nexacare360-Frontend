@@ -538,12 +538,19 @@ export const loginApi = async (payload) => {
 };
 
 // SEND OTP
-export const sendOtpApi = async (payload) => {
+export const sendOtpApi = async (payload, config) => {
   try {
-    const response = await api.post("/auth/send-otp", payload);
+    const response = await api.post("/auth/send-otp", payload, config);
     return response.data;
   } catch (error) {
-    throw error.response?.data ?? { message: error.message };
+    if (error?.response?.data && typeof error.response.data === "object") {
+      throw {
+        ...error.response.data,
+        status: error.response.status,
+        code: error.code,
+      };
+    }
+    throw error.response?.data ?? { message: error.message, code: error.code, status: error.response?.status };
   }
 };
 
@@ -775,15 +782,23 @@ export const updateProfileApi = async (payload, token) => {
 };
 
 // FORGOT PASSWORD //
-export const forgotPasswordApi = async (payload) => {
+export const forgotPasswordApi = async (payload, config) => {
   try {
     const response = await api.post(
       "/auth/forgot-password",
-      payload
+      payload,
+      config
     );
     return response.data;
   } catch (error) {
-    throw error.response?.data ?? { message: error.message };
+    if (error?.response?.data && typeof error.response.data === "object") {
+      throw {
+        ...error.response.data,
+        status: error.response.status,
+        code: error.code,
+      };
+    }
+    throw error.response?.data ?? { message: error.message, code: error.code, status: error.response?.status };
   }
 };
 
@@ -823,9 +838,10 @@ const unwrapAuthError = (error) => {
       ...data,
       message: data.message || getApiErrorMessage(error),
       status: error.response.status,
+      code: error.code,
     };
   }
-  return { message: getApiErrorMessage(error), status: error?.status };
+  return { message: getApiErrorMessage(error), status: error?.status, code: error?.code };
 };
 
 // SET PIN (first-time, uses setup_token — no JWT)
@@ -864,14 +880,14 @@ export const changePinApi = async (payload, token) => {
 };
 
 // FORGOT PIN
-export const forgotPinApi = async (payload) => {
+export const forgotPinApi = async (payload, config) => {
   try {
     const body = compactAuthPayload({
       email: payload?.email,
       phone: payload?.phone,
       identifier: payload?.identifier,
     });
-    const response = await api.post("/auth/pin/forgot", body);
+    const response = await api.post("/auth/pin/forgot", body, config);
     return response.data;
   } catch (error) {
     throw unwrapAuthError(error);

@@ -58,23 +58,6 @@ import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 type SlotStatus = 'idle' | 'available' | 'no_slots' | 'on_leave' | 'fully_booked';
 
 const CONSULTATION_TYPES: ConsultationType[] = ['In-Person', 'Video', 'Follow-up'];
-const STANDARD_CLINIC_SLOTS = [
-  '09:00 AM',
-  '09:30 AM',
-  '10:00 AM',
-  '10:30 AM',
-  '11:00 AM',
-  '11:30 AM',
-  '12:00 PM',
-  '12:30 PM',
-  '02:00 PM',
-  '02:30 PM',
-  '03:00 PM',
-  '03:30 PM',
-  '04:00 PM',
-  '04:30 PM',
-  '05:00 PM',
-];
 
 const FILTERS = [
   'All',
@@ -201,7 +184,6 @@ export function PatientAppointmentsPage() {
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [slotStatus, setSlotStatus] = useState<SlotStatus>('idle');
   const [availableSlots, setAvailableSlots] = useState<string[]>([]);
-  const [usingStandardSlots, setUsingStandardSlots] = useState(false);
   const slotFetchSeqRef = useRef(0);
 
   // Book form state
@@ -407,14 +389,12 @@ export function PatientAppointmentsPage() {
     if (!targetDocId || !targetDate) {
       setSlotStatus('idle');
       setAvailableSlots([]);
-      setUsingStandardSlots(false);
       return;
     }
 
     if (doctorAvailabilityMap[targetDocId] === 'on_leave') {
       setSlotStatus('on_leave');
       setAvailableSlots([]);
-      setUsingStandardSlots(false);
       return;
     }
 
@@ -422,7 +402,6 @@ export function PatientAppointmentsPage() {
     setLoadingSlots(true);
     setSlotStatus('idle');
     setAvailableSlots([]);
-    setUsingStandardSlots(false);
 
     try {
       const res = await getDoctorScheduleApi(targetDocId).catch(() => null);
@@ -469,22 +448,10 @@ export function PatientAppointmentsPage() {
         }
       }
 
-      let fallbackStandard = false;
       const docObj = doctors.find((d) => d.id === targetDocId);
       if (rawSlots.length === 0 && docObj && docObj.availableSlots.length > 0) {
         for (const s of docObj.availableSlots) {
           const display = /am|pm/i.test(s) ? s : convert24hTo12h(s) || s;
-          const key = normalizeTimeStr(display);
-          if (key && !seen.has(key)) {
-            seen.add(key);
-            rawSlots.push(display);
-          }
-        }
-      }
-
-      if (rawSlots.length === 0 && scheduleRows.length === 0) {
-        fallbackStandard = true;
-        for (const display of STANDARD_CLINIC_SLOTS) {
           const key = normalizeTimeStr(display);
           if (key && !seen.has(key)) {
             seen.add(key);
@@ -531,7 +498,6 @@ export function PatientAppointmentsPage() {
       } else {
         setSlotStatus('available');
         setAvailableSlots(finalSlots);
-        setUsingStandardSlots(fallbackStandard);
       }
     } finally {
       if (seq === slotFetchSeqRef.current) {
@@ -580,7 +546,6 @@ export function PatientAppointmentsPage() {
     setSlotStatus('idle');
     setAvailableSlots([]);
     setLoadingSlots(false);
-    setUsingStandardSlots(false);
   };
 
   const handleCloseDrawer = () => {
@@ -1532,11 +1497,6 @@ export function PatientAppointmentsPage() {
                           </button>
                         ))}
                       </div>
-                      {usingStandardSlots && (
-                        <p className="text-[10px] text-neutral-400">
-                          Standard clinic hours shown for this date.
-                        </p>
-                      )}
                     </div>
                   ) : (
                     <p className="text-xs text-amber-600 font-medium bg-amber-50 border border-amber-100 rounded-xl px-3 py-2">

@@ -741,7 +741,10 @@ export declare const getLinkedPatientsByPhoneApi: (phone: string) => Promise<Api
 
 export declare const getHospitalsByPhoneApi: (phone: string) => Promise<ApiResponse<Hospital[]>>;
 
-export declare const sendOtpApi: (payload: { email?: string; phone?: string }) => Promise<{
+export declare const sendOtpApi: (
+  payload: { email?: string; phone?: string },
+  config?: { signal?: AbortSignal }
+) => Promise<{
   success?: boolean;
   message?: string;
 }>;
@@ -771,7 +774,8 @@ export declare const getMeApi: (token: string) => Promise<{
 }>;
 
 export declare const forgotPasswordApi: (
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  config?: { signal?: AbortSignal }
 ) => Promise<unknown>;
 
 export declare const resetPasswordApi: (
@@ -793,11 +797,14 @@ export declare const changePinApi: (
   token?: string
 ) => Promise<{ success?: boolean; message?: string; data?: Record<string, unknown> }>;
 
-export declare const forgotPinApi: (payload: {
-  email?: string;
-  phone?: string;
-  identifier?: string;
-}) => Promise<{ success?: boolean; message?: string; data?: Record<string, unknown> }>;
+export declare const forgotPinApi: (
+  payload: {
+    email?: string;
+    phone?: string;
+    identifier?: string;
+  },
+  config?: { signal?: AbortSignal }
+) => Promise<{ success?: boolean; message?: string; data?: Record<string, unknown> }>;
 
 export declare const resetPinApi: (payload: {
   email?: string;
