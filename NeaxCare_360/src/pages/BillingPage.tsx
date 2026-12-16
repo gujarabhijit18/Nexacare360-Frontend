@@ -124,10 +124,13 @@ import { useToast } from '@/hooks/useToast';
 import {
   BillPreviewDialog,
   type BillPreviewSource,
-  type BillPrintModel,
-  blobLooksLikePdf,
+  buildBillPrintModel,
+  downloadBillPdf,
+  enrichBillPreviewSource,
   extractCreatedBill,
+  loadHospitalPrintProfile,
   mergeSavedBill,
+  readStoredPaperSize,
 } from '@/modules/billing/print';
 import { showApiError } from '@/utils/showApiError';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -2389,8 +2392,12 @@ export const BillingPage: React.FC = () => {
 
       const openCreatedBillPreview = async (apiResponse: unknown, usedPayload: any) => {
         let saved = extractCreatedBill(apiResponse);
-        const savedId = saved?.id ?? saved?.billing_id ?? saved?.bill_id ?? saved?.billId;
-        if (savedId != null && !isTempBillId(savedId)) {
+        const rawSavedId = saved?.id ?? saved?.billing_id ?? saved?.bill_id ?? saved?.billId;
+        const savedId =
+          typeof rawSavedId === 'string' || typeof rawSavedId === 'number'
+            ? rawSavedId
+            : null;
+        if (savedId !== null && String(savedId).trim() !== '' && !isTempBillId(savedId)) {
           try {
             const detail = await getBillByIdApi(savedId);
             const fetched = extractCreatedBill(detail);
@@ -2851,7 +2858,53 @@ export const BillingPage: React.FC = () => {
     }
   };
 
-  // Download Invoice PDF
+  const findPatientForBill = (bill: any) => {
+    if (!bill) return undefined;
+    const keys = [bill.patient_id, bill.patientId, bill.patient_code, bill.patientCode]
+      .map((value) => String(value ?? '').trim())
+      .filter(Boolean);
+    if (keys.length === 0) return bill.patient;
+    const match = (patient: any) => {
+      const ids = [patient?.id, patient?.patient_id, patient?.patient_code, patient?.patientCode]
+        .map((value) => String(value ?? '').trim())
+        .filter(Boolean);
+      return ids.some((id) => keys.includes(id));
+    };
+    return allPatientsList.find(match) || patientsList.find(match) || bill.patient;
+  };
+
+  const resolveBillRecord = async (billId: string) => {
+    const localBill =
+      findBillBySelectionKey(bills, billId) ||
+      findBillBySelectionKey(pendingPayments, billId) ||
+      (selectedBillDetail && String(selectedBillId) === String(billId) ? selectedBillDetail : null);
+    let bill = localBill;
+    const internalId = localBill ? (localBill.dbId ?? localBill.id ?? localBill.billing_id ?? billId) : billId;
+
+    if (!shouldUseOfflineBilling() && !isTempBillId(internalId) && !isTempBillId(billId)) {
+      try {
+        let res: any = null;
+        if (String(billId).startsWith('PHR-') || String(billId).startsWith('REC-')) {
+          const { getInvoiceByIdApi } = await import('@/api/api');
+          res = await getInvoiceByIdApi(internalId).catch(() => getBillByIdApi(internalId).catch(() => null));
+        } else {
+          res = await getBillByIdApi(internalId);
+        }
+        const fetched = res?.data?.data ?? res?.data ?? res;
+        const usable = isUsableBillPayload(fetched);
+        const different = Boolean(localBill && usable && billNumbersConflict(localBill, fetched));
+        if (usable && !different) {
+          bill = { ...localBill, ...fetched };
+        }
+      } catch {
+        /* Fall back to the bill record already loaded on this page. */
+      }
+    }
+
+    return { bill, internalId };
+  };
+
+  // Download Invoice PDF using selected paper size layout
   const handleDownloadInvoice = async (billId: string) => {
     if (shouldUseOfflineBilling() || isTempBillId(billId)) {
       triggerToast('Downloading invoice PDF requires an internet connection.', 'error');
@@ -2859,18 +2912,41 @@ export const BillingPage: React.FC = () => {
     }
     setDownloadingInvoiceId(billId);
     try {
-      const localBill =
-        findBillBySelectionKey(bills, billId) ||
-        findBillBySelectionKey(pendingPayments, billId);
-      const internalId = localBill?.dbId ? String(localBill.dbId) : (localBill ? localBill.id : billId);
+      const { bill, internalId } = await resolveBillRecord(billId);
+      if (bill) {
+        const paper = readStoredPaperSize();
+        const baseSource: BillPreviewSource = {
+          bill,
+          patient: findPatientForBill(bill),
+          appointment: bill.appointment,
+          doctor: bill.doctor,
+        };
+        const [hospital, enriched] = await Promise.all([
+          loadHospitalPrintProfile().catch(() => null),
+          enrichBillPreviewSource(baseSource).catch(() => baseSource),
+        ]);
+        const model = buildBillPrintModel({
+          bill: enriched.bill,
+          patient: enriched.patient,
+          appointment: enriched.appointment,
+          doctor: enriched.doctor,
+          hospital,
+        });
+        if (model.items.length > 0) {
+          await downloadBillPdf({ model, paper });
+          triggerToast(`Invoice #${model.invoiceNumber} (${paper.label}) downloaded successfully`, 'success');
+          return;
+        }
+      }
 
+      const fallbackId = internalId ?? billId;
       let rawBlob: any;
       if (String(billId).startsWith('PHR-')) {
         const { downloadPharmacyInvoiceApi } = await import('@/api/api');
-        const res: any = await downloadPharmacyInvoiceApi(internalId);
+        const res: any = await downloadPharmacyInvoiceApi(fallbackId);
         rawBlob = res?.data ?? res;
       } else {
-        const res: any = await getInvoicePdfApi(internalId);
+        const res: any = await getInvoicePdfApi(fallbackId);
         rawBlob = res?.data ?? res;
       }
 
@@ -2898,48 +2974,8 @@ export const BillingPage: React.FC = () => {
     }
   };
 
-  const findPatientForBill = (bill: any) => {
-    if (!bill) return undefined;
-    const keys = [bill.patient_id, bill.patientId, bill.patient_code, bill.patientCode]
-      .map((value) => String(value ?? '').trim())
-      .filter(Boolean);
-    if (keys.length === 0) return bill.patient;
-    const match = (patient: any) => {
-      const ids = [patient?.id, patient?.patient_id, patient?.patient_code, patient?.patientCode]
-        .map((value) => String(value ?? '').trim())
-        .filter(Boolean);
-      return ids.some((id) => keys.includes(id));
-    };
-    return allPatientsList.find(match) || patientsList.find(match) || bill.patient;
-  };
-
   const openSavedBillPreview = async (billId: string) => {
-    const localBill =
-      findBillBySelectionKey(bills, billId) ||
-      findBillBySelectionKey(pendingPayments, billId) ||
-      (selectedBillDetail && String(selectedBillId) === String(billId) ? selectedBillDetail : null);
-    let bill = localBill;
-    const internalId = localBill ? (localBill.id ?? localBill.billing_id ?? billId) : billId;
-
-    if (!shouldUseOfflineBilling() && !isTempBillId(internalId) && !isTempBillId(billId)) {
-      try {
-        let res: any = null;
-        if (String(billId).startsWith('PHR-') || String(billId).startsWith('REC-')) {
-          const { getInvoiceByIdApi } = await import('@/api/api');
-          res = await getInvoiceByIdApi(internalId).catch(() => getBillByIdApi(internalId).catch(() => null));
-        } else {
-          res = await getBillByIdApi(internalId);
-        }
-        const fetched = res?.data?.data ?? res?.data ?? res;
-        const usable = isUsableBillPayload(fetched);
-        const different = Boolean(localBill && usable && billNumbersConflict(localBill, fetched));
-        if (usable && !different) {
-          bill = { ...localBill, ...fetched };
-        }
-      } catch {
-        /* Reprint the copy already loaded on this page. */
-      }
-    }
+    const { bill } = await resolveBillRecord(billId);
 
     if (!bill) {
       triggerToast('This invoice could not be opened for preview.', 'error');
@@ -2951,19 +2987,6 @@ export const BillingPage: React.FC = () => {
       patient: findPatientForBill(bill),
       appointment: bill.appointment,
     });
-  };
-
-  const resolvePreviewServerPdf = async (model: BillPrintModel) => {
-    if (model.billingId == null || shouldUseOfflineBilling() || isTempBillId(model.billingId)) return null;
-    let raw: any = null;
-    if (String(model.invoiceNumber).startsWith('PHR-')) {
-      const { downloadPharmacyInvoiceApi } = await import('@/api/api');
-      raw = await downloadPharmacyInvoiceApi(model.billingId);
-    } else {
-      raw = await getInvoicePdfApi(model.billingId);
-    }
-    const blob = raw?.data instanceof Blob ? raw.data : raw instanceof Blob ? raw : null;
-    return (await blobLooksLikePdf(blob)) ? blob : null;
   };
 
   const handleDownloadBillingBulkTemplate = useCallback(async () => {
@@ -5820,7 +5843,6 @@ export const BillingPage: React.FC = () => {
           source={billPreview}
           onClose={() => setBillPreview(null)}
           onNotify={triggerToast}
-          resolveServerPdf={resolvePreviewServerPdf}
         />
 
       </ResponsiveLayout>

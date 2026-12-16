@@ -4,15 +4,17 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { BillDocument } from './BillDocument';
 import { buildBillPrintModel, type BillPrintModel, type HospitalPrintProfile } from './billPrintModel';
 import { downloadBillPdf } from './downloadBillPdf';
+import { enrichBillPreviewSource } from './enrichBillSource';
 import { loadHospitalPrintProfile } from './loadHospitalProfile';
 import { PAPER_SIZE_OPTIONS, readStoredPaperSize, storePaperSize, type PaperSizeId } from './paperSizes';
 import { printBillDocument } from './printBillDocument';
-import { APP_PRINT_GUARD_CSS } from './printCss';
+import { APP_PRINT_GUARD_CSS, buildBillPreviewCss } from './printCss';
 
 export interface BillPreviewSource {
   bill: unknown;
   patient?: unknown;
   appointment?: unknown;
+  doctor?: unknown;
 }
 
 interface BillPreviewDialogProps {
@@ -22,11 +24,15 @@ interface BillPreviewDialogProps {
   resolveServerPdf?: (model: BillPrintModel) => Promise<Blob | null>;
 }
 
-export function BillPreviewDialog({ source, onClose, onNotify, resolveServerPdf }: BillPreviewDialogProps) {
+export function BillPreviewDialog({ source, onClose, onNotify }: BillPreviewDialogProps) {
   const printRef = useRef<HTMLDivElement>(null);
   const [paperId, setPaperId] = useState<PaperSizeId>(() => readStoredPaperSize().id);
   const [hospital, setHospital] = useState<HospitalPrintProfile | null>(null);
-  const [hospitalLoading, setHospitalLoading] = useState(false);
+  const [enrichedState, setEnrichedState] = useState<{
+    forSource: BillPreviewSource;
+    value: BillPreviewSource;
+  } | null>(null);
+  const [loadedSource, setLoadedSource] = useState<BillPreviewSource | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [printing, setPrinting] = useState(false);
   const paper = PAPER_SIZE_OPTIONS.find((option) => option.id === paperId) ?? PAPER_SIZE_OPTIONS[3];
@@ -34,31 +40,39 @@ export function BillPreviewDialog({ source, onClose, onNotify, resolveServerPdf 
   useEffect(() => {
     if (!source) return;
     let active = true;
-    setHospitalLoading(true);
-    loadHospitalPrintProfile()
-      .then((profile) => {
-        if (active) setHospital(profile);
-      })
-      .catch(() => {
-        if (active) setHospital(null);
+    Promise.all([
+      loadHospitalPrintProfile().catch(() => null),
+      enrichBillPreviewSource(source).catch(() => source),
+    ])
+      .then(([profile, enriched]) => {
+        if (!active) return;
+        if (profile) setHospital(profile);
+        if (enriched) setEnrichedState({ forSource: source, value: enriched });
       })
       .finally(() => {
-        if (active) setHospitalLoading(false);
+        if (active) setLoadedSource(source);
       });
     return () => {
       active = false;
     };
   }, [source]);
 
+  const loadingDetails = Boolean(source) && loadedSource !== source;
+  const effectiveSource =
+    source && enrichedState?.forSource === source ? enrichedState.value : source;
+
   const model = useMemo(() => {
-    if (!source) return null;
+    if (!effectiveSource) return null;
     return buildBillPrintModel({
-      bill: source.bill,
-      patient: source.patient,
-      appointment: source.appointment,
+      bill: effectiveSource.bill,
+      patient: effectiveSource.patient,
+      appointment: effectiveSource.appointment,
+      doctor: effectiveSource.doctor,
       hospital,
     });
-  }, [source, hospital]);
+  }, [effectiveSource, hospital]);
+
+  const previewCss = useMemo(() => buildBillPreviewCss(paper), [paper]);
 
   const handlePaperChange = (id: PaperSizeId) => {
     setPaperId(id);
@@ -90,16 +104,8 @@ export function BillPreviewDialog({ source, onClose, onNotify, resolveServerPdf 
     }
     setDownloading(true);
     try {
-      let serverPdf: Blob | null = null;
-      if (resolveServerPdf) {
-        try {
-          serverPdf = await resolveServerPdf(model);
-        } catch {
-          serverPdf = null;
-        }
-      }
-      await downloadBillPdf({ model, paper, serverPdf });
-      onNotify(`Invoice ${model.invoiceNumber} downloaded.`, 'success');
+      await downloadBillPdf({ model, paper });
+      onNotify(`Invoice ${model.invoiceNumber} (${paper.label}) downloaded.`, 'success');
     } catch (error) {
       console.error(error);
       onNotify('The invoice PDF could not be created. The saved invoice was not changed.', 'error');
@@ -110,8 +116,9 @@ export function BillPreviewDialog({ source, onClose, onNotify, resolveServerPdf 
 
   return (
     <Dialog open={Boolean(source)} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="w-[min(960px,calc(100vw-1rem))] max-w-none gap-0 overflow-hidden bg-neutral-100 p-0 dark:bg-neutral-950">
-        <style>{`${APP_PRINT_GUARD_CSS}
+      <DialogContent className="w-[min(980px,calc(100vw-1rem))] max-w-none gap-0 overflow-hidden bg-neutral-100 p-0 dark:bg-neutral-950">
+        <style>{`${previewCss}
+          ${APP_PRINT_GUARD_CSS}
           @media print {
             @page { size: ${paper.pageSize}; margin: ${paper.marginMm}mm; }
           }`}</style>
@@ -119,34 +126,45 @@ export function BillPreviewDialog({ source, onClose, onNotify, resolveServerPdf 
           <div className="min-w-0 pr-8">
             <DialogTitle className="text-base text-neutral-900 dark:text-neutral-100">Bill preview</DialogTitle>
             <p className="mt-0.5 text-[11px] leading-snug text-neutral-500">
-              Review the saved invoice, then print it on any printer installed on this computer. The print dialog is where the printer and paper size are chosen.
+              {paper.id === 'system'
+                ? 'Using your browser and OS printer default paper configuration. Choose a specific paper size for exact thermal or sheet PDFs.'
+                : `Formatted for ${paper.label} (${paper.dimensionLabel}). Preview, Download PDF, and Print use this exact layout.`}
             </p>
           </div>
-          <label className="flex shrink-0 items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
-            Paper
-            <select
-              value={paper.id}
-              onChange={(event) => handlePaperChange(event.target.value as PaperSizeId)}
-              className="rounded-lg border border-neutral-200 bg-white px-2 py-1.5 text-xs font-medium normal-case tracking-normal text-neutral-800 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100"
-            >
-              {PAPER_SIZE_OPTIONS.map((option) => (
-                <option key={option.id} value={option.id}>{option.label}</option>
-              ))}
-            </select>
-          </label>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <span className="rounded-md bg-neutral-100 px-2 py-1 text-[10px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+              {paper.dimensionLabel}
+            </span>
+            <label className="flex shrink-0 items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+              Paper
+              <select
+                value={paper.id}
+                onChange={(event) => handlePaperChange(event.target.value as PaperSizeId)}
+                className="rounded-lg border border-neutral-200 bg-white px-2 py-1.5 text-xs font-medium normal-case tracking-normal text-neutral-800 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100"
+              >
+                {PAPER_SIZE_OPTIONS.map((option) => (
+                  <option key={option.id} value={option.id}>{option.label}</option>
+                ))}
+              </select>
+            </label>
+          </div>
         </div>
 
-        <div className="max-h-[min(68vh,720px)] overflow-auto px-3 py-4 sm:px-6">
-          {hospitalLoading && !hospital?.name && (
+        <div className="max-h-[min(70vh,760px)] overflow-auto px-3 py-4 sm:px-6">
+          {loadingDetails && (
             <p className="bill-preview-chrome mb-2 flex items-center justify-center gap-2 text-[11px] text-neutral-500">
-              <Loader2 size={12} className="animate-spin" /> Loading hospital details
+              <Loader2 size={12} className="animate-spin" /> Loading invoice details
             </p>
           )}
           {model && (
             <div
               ref={printRef}
-              className="bill-print-root mx-auto bg-white px-3 py-4 text-neutral-900 shadow-sm sm:px-5"
-              style={{ width: '100%', maxWidth: `${paper.previewWidthMm}mm` }}
+              className="bill-print-root mx-auto bg-white text-neutral-900 shadow-sm ring-1 ring-neutral-200/80"
+              style={{
+                width: `${paper.previewWidthMm}mm`,
+                minWidth: `${paper.previewWidthMm}mm`,
+                padding: `${paper.marginMm}mm`,
+              }}
             >
               <BillDocument model={model} paper={paper} />
             </div>

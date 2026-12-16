@@ -1,193 +1,508 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { BillPrintModel } from './billPrintModel';
 import { formatInr } from './billPrintModel';
 import type { PaperSizeOption } from './paperSizes';
+import { buildQrMatrix } from './qrMatrix';
 
-function Money({ value }: { value: number }) {
-  return <span>{formatInr(value)}</span>;
+function QrSvg({ payload, className }: { payload: string; className: string }) {
+  const matrix = useMemo(() => buildQrMatrix(payload), [payload]);
+  if (!matrix) return null;
+  return (
+    <svg
+      className={className}
+      viewBox={`0 0 ${matrix.size} ${matrix.size}`}
+      xmlns="http://www.w3.org/2000/svg"
+      role="img"
+      aria-label="Patient Invoice QR Code"
+    >
+      <rect width={matrix.size} height={matrix.size} fill="#ffffff" />
+      {matrix.cells.map(([x, y]) => (
+        <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill="#111111" />
+      ))}
+    </svg>
+  );
 }
 
-function HospitalBlock({ model, compact }: { model: BillPrintModel; compact: boolean }) {
-  const { hospital } = model;
+function isPaidStatus(status: string): boolean {
+  return status.trim().toLowerCase() === 'paid';
+}
+
+function ThermalInvoice({ model, compact58 }: { model: BillPrintModel; compact58: boolean }) {
+  const { hospital, doctor } = model;
   const [logoFailed, setLogoFailed] = useState(false);
-  const contact = [hospital.phone, hospital.email].filter(Boolean).join(compact ? ' · ' : '  |  ');
+  const contactParts = [hospital.phone, hospital.email].filter(Boolean);
+  const hasDoctor = Boolean(
+    doctor.name || doctor.designation || doctor.qualification || doctor.registrationNumber,
+  );
+  const patientIdentity = [model.patientHeaderName || model.patientName, model.patientAge, model.patientGender]
+    .filter(Boolean)
+    .join(', ');
+
   return (
-    <header className={compact ? 'text-center' : 'flex items-start gap-4'}>
-      {hospital.logoUrl && !logoFailed && (
-        <img
-          src={hospital.logoUrl}
-          alt=""
-          className={compact ? 'mx-auto mb-1 h-12 w-12 object-contain' : 'h-16 w-16 shrink-0 object-contain'}
-          onError={() => setLogoFailed(true)}
-        />
-      )}
-      <div className={compact ? '' : 'min-w-0 flex-1'}>
-        <h1 className={`bill-hospital font-bold tracking-tight text-neutral-900 ${compact ? 'text-sm' : 'text-xl'}`}>
-          {hospital.name || 'Hospital'}
-        </h1>
-        {hospital.address && (
-          <p className={`text-neutral-600 ${compact ? 'mt-0.5 text-[10px]' : 'mt-1 text-xs'}`}>{hospital.address}</p>
+    <article className={`bill-sheet ${compact58 ? 'bill-sheet--58' : 'bill-sheet--80'}`}>
+      <header className="th-header">
+        {hospital.logoUrl && !logoFailed && (
+          <img
+            src={hospital.logoUrl}
+            alt="Hospital Logo"
+            className="th-logo"
+            onError={() => setLogoFailed(true)}
+          />
         )}
-        {contact && (
-          <p className={`text-neutral-600 ${compact ? 'text-[10px]' : 'mt-0.5 text-xs'}`}>{contact}</p>
-        )}
-        {hospital.gstin && (
-          <p className={`font-medium text-neutral-700 ${compact ? 'text-[10px]' : 'mt-0.5 text-xs'}`}>GSTIN: {hospital.gstin}</p>
-        )}
+        <h1 className="th-hospital">{hospital.name || 'Hospital'}</h1>
+        {hospital.address && <p className="th-subline">{hospital.address}</p>}
+        {contactParts.length > 0 && <p className="th-subline">{contactParts.join(' · ')}</p>}
+        {hospital.gstin && <p className="th-subline">GSTIN: {hospital.gstin}</p>}
+      </header>
+
+      <hr className="bill-rule" />
+      <div className="th-title-band">
+        <p className="th-title">TAX INVOICE</p>
+        <p className="th-title-sub">Original for Recipient</p>
       </div>
-      {!compact && (
-        <div className="text-right">
-          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-indigo-700">Patient Bill</p>
-          <p className="mt-1 font-mono text-sm font-semibold text-neutral-900">{model.invoiceNumber}</p>
+      <hr className="bill-rule" />
+
+      {hasDoctor && (
+        <>
+          <dl className="th-kv-list">
+            {doctor.name && (
+              <div className="th-kv-row">
+                <dt className="th-kv-label">Doctor</dt>
+                <dd className="th-kv-val">{doctor.name}</dd>
+              </div>
+            )}
+            {doctor.designation && (
+              <div className="th-kv-row">
+                <dt className="th-kv-label">Dept / Spec.</dt>
+                <dd className="th-kv-val">{doctor.designation}</dd>
+              </div>
+            )}
+            {doctor.qualification && (
+              <div className="th-kv-row">
+                <dt className="th-kv-label">Qualification</dt>
+                <dd className="th-kv-val">{doctor.qualification}</dd>
+              </div>
+            )}
+            {doctor.registrationNumber && (
+              <div className="th-kv-row">
+                <dt className="th-kv-label">Reg. No.</dt>
+                <dd className="th-kv-val">{doctor.registrationNumber}</dd>
+              </div>
+            )}
+          </dl>
+          <hr className="bill-rule" />
+        </>
+      )}
+
+      <dl className="th-kv-list">
+        <div className="th-kv-row">
+          <dt className="th-kv-label">Invoice No.</dt>
+          <dd className="th-kv-val bill-mono">{model.invoiceNumber}</dd>
         </div>
-      )}
-    </header>
-  );
-}
-
-function SummaryRows({ model, compact }: { model: BillPrintModel; compact: boolean }) {
-  return (
-    <div className={`bill-summary space-y-1 ${compact ? 'text-[11px]' : 'text-sm'}`}>
-      <div className="flex justify-between gap-3">
-        <span>Subtotal</span>
-        <span className="font-mono"><Money value={model.subtotal} /></span>
-      </div>
-      <div className="flex justify-between gap-3">
-        <span>Discount{model.discountPercent > 0 ? ` (${model.discountPercent}%)` : ''}</span>
-        <span className="font-mono">-{formatInr(model.discountAmount)}</span>
-      </div>
-      <div className="flex justify-between gap-3">
-        <span>Tax / GST</span>
-        <span className="font-mono">{formatInr(model.taxAmount)}</span>
-      </div>
-      <div className={`flex justify-between gap-3 border-t border-dashed border-neutral-400 pt-1 font-bold text-neutral-900 ${compact ? 'text-[13px]' : 'text-base'}`}>
-        <span>Total payable</span>
-        <span className="font-mono">{formatInr(model.payableAmount)}</span>
-      </div>
-      <div className="flex justify-between gap-3 pt-1 text-neutral-700">
-        <span>Payment mode</span>
-        <span className="text-right">{model.paymentMode || '—'}</span>
-      </div>
-      <div className="flex justify-between gap-3 text-neutral-700">
-        <span>Payment status</span>
-        <span className="text-right">{model.paymentStatus || 'Pending'}</span>
-      </div>
-      {model.notes && (
-        <p className="pt-1 text-neutral-600">
-          <span className="font-semibold text-neutral-800">Notes: </span>
-          {model.notes}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function ThermalBill({ model }: { model: BillPrintModel }) {
-  return (
-    <article className="bill-sheet text-neutral-900">
-      <HospitalBlock model={model} compact />
-      <hr className="bill-rule" />
-      <p className="text-center text-[11px] font-bold uppercase tracking-[0.18em]">Patient Bill</p>
-      <hr className="bill-rule" />
-      <dl className="space-y-0.5 text-[11px]">
-        <div className="flex justify-between gap-2"><dt>Invoice no.</dt><dd className="text-right font-semibold">{model.invoiceNumber}</dd></div>
-        <div className="flex justify-between gap-2"><dt>Invoice date</dt><dd className="text-right">{model.invoiceDate || '—'}</dd></div>
-        {model.dueDate && <div className="flex justify-between gap-2"><dt>Due date</dt><dd className="text-right">{model.dueDate}</dd></div>}
-        <div className="flex justify-between gap-2"><dt>Patient</dt><dd className="bill-desc text-right font-semibold">{model.patientName}</dd></div>
-        <div className="flex justify-between gap-2"><dt>Patient ID</dt><dd className="text-right">{model.patientId}</dd></div>
-        {model.patientPhone && <div className="flex justify-between gap-2"><dt>Mobile</dt><dd className="text-right">{model.patientPhone}</dd></div>}
-        {model.appointmentDetails && <div className="flex justify-between gap-2"><dt className="shrink-0">Appointment</dt><dd className="bill-desc text-right">{model.appointmentDetails}</dd></div>}
+        <div className="th-kv-row">
+          <dt className="th-kv-label">Date</dt>
+          <dd className="th-kv-val">{model.invoiceDateTime || model.invoiceDate || '—'}</dd>
+        </div>
+        {model.dueDate && (
+          <div className="th-kv-row">
+            <dt className="th-kv-label">Due Date</dt>
+            <dd className="th-kv-val">{model.dueDate}</dd>
+          </div>
+        )}
+        <div className="th-kv-row">
+          <dt className="th-kv-label">Patient</dt>
+          <dd className="th-kv-val">{patientIdentity || model.patientName}</dd>
+        </div>
+        <div className="th-kv-row">
+          <dt className="th-kv-label">Patient ID</dt>
+          <dd className="th-kv-val bill-mono">{model.patientId}</dd>
+        </div>
+        {model.patientPhone && (
+          <div className="th-kv-row">
+            <dt className="th-kv-label">Mobile</dt>
+            <dd className="th-kv-val">{model.patientPhone}</dd>
+          </div>
+        )}
+        {model.patientEmail && (
+          <div className="th-kv-row">
+            <dt className="th-kv-label">Email</dt>
+            <dd className="th-kv-val">{model.patientEmail}</dd>
+          </div>
+        )}
+        {model.patientAddress && (
+          <div className="th-kv-row">
+            <dt className="th-kv-label">Address</dt>
+            <dd className="th-kv-val">{model.patientAddress}</dd>
+          </div>
+        )}
+        {model.consultationDateTime && (
+          <div className="th-kv-row">
+            <dt className="th-kv-label">Consult</dt>
+            <dd className="th-kv-val">{model.consultationDateTime}</dd>
+          </div>
+        )}
+        <div className="th-kv-row">
+          <dt className="th-kv-label">Status</dt>
+          <dd className={`th-kv-val ${isPaidStatus(model.paymentStatus) ? 'inv-status-paid' : 'inv-status-unpaid'}`}>
+            {model.paymentStatus}
+          </dd>
+        </div>
       </dl>
+
       <hr className="bill-rule" />
-      <p className="mb-1 text-center text-[10px] font-bold uppercase tracking-wider">Item details</p>
+      <p className="th-section-label">Billed Items</p>
       {model.items.length === 0 ? (
-        <p className="py-2 text-center text-[11px] text-neutral-500">No billing items on this invoice.</p>
+        <p className="th-empty">No billing items on this invoice.</p>
       ) : (
         <div>
           {model.items.map((item, index) => (
-            <div key={`${item.description}-${index}`} className="bill-item border-b border-dashed border-neutral-200 py-1.5 text-[11px]">
-              <p className="bill-desc font-semibold">{item.description}</p>
-              <p className="text-[10px] text-neutral-500">{item.itemType}</p>
-              <div className="mt-0.5 grid grid-cols-4 gap-1 text-[10px]">
-                <span>Qty {item.quantity}</span>
-                <span className="text-right">{formatInr(item.rate)}</span>
-                <span className="text-right">Tax {item.taxPercent}%</span>
-                <span className="text-right font-semibold">{formatInr(item.lineTotal)}</span>
+            <div key={`${item.description}-${index}`} className="bill-item th-item">
+              <p className="th-item-title">
+                {index + 1}. {item.description}
+              </p>
+              <p className="th-item-type">{item.itemType}</p>
+              <div className="th-item-nums bill-mono">
+                <span>
+                  {item.quantity} × {formatInr(item.rate)}
+                </span>
+                <span>Tax {item.taxPercent}%</span>
+                <strong>{formatInr(item.lineTotal)}</strong>
               </div>
-              <p className="text-right text-[10px] text-neutral-500">Tax amount {formatInr(item.taxAmount)}</p>
+              {item.taxAmount > 0 && (
+                <p className="th-item-tax bill-mono">Tax Amt: {formatInr(item.taxAmount)}</p>
+              )}
             </div>
           ))}
         </div>
       )}
+
       <hr className="bill-rule" />
-      <SummaryRows model={model} compact />
-      <footer className="bill-footer mt-3 text-center text-[11px] text-neutral-600">
-        <p className="font-semibold text-neutral-800">Thank you</p>
-        <p>Get well soon</p>
+      <div className="bill-summary">
+        <div className="th-summary-row">
+          <span>Subtotal</span>
+          <span className="bill-mono">{formatInr(model.subtotal)}</span>
+        </div>
+        <div className="th-summary-row">
+          <span>Discount{model.discountPercent > 0 ? ` (${model.discountPercent}%)` : ''}</span>
+          <span className="bill-mono">-{formatInr(model.discountAmount)}</span>
+        </div>
+        <div className="th-summary-row">
+          <span>GST / Tax{model.gstRate > 0 ? ` (${model.gstRate}%)` : ''}</span>
+          <span className="bill-mono">{formatInr(model.gstAmount)}</span>
+        </div>
+        {model.otherTaxAmount > 0 && (
+          <div className="th-summary-row">
+            <span>Other Tax</span>
+            <span className="bill-mono">{formatInr(model.otherTaxAmount)}</span>
+          </div>
+        )}
+        <div className="th-summary-grand">
+          <span>Grand Total</span>
+          <span className="bill-mono">{formatInr(model.payableAmount)}</span>
+        </div>
+        <div className="th-summary-row">
+          <span>Amount Paid</span>
+          <span className="bill-mono">{formatInr(model.paidAmount)}</span>
+        </div>
+        <div className="th-summary-row inv-total-row--bold">
+          <span>Balance Due</span>
+          <span className="bill-mono">{formatInr(model.balanceAmount)}</span>
+        </div>
+        {model.paymentMode && (
+          <div className="th-summary-row">
+            <span>Payment Mode</span>
+            <span>{model.paymentMode}</span>
+          </div>
+        )}
+        {model.notes && (
+          <div className="th-notes">
+            <strong>Notes: </strong>
+            {model.notes}
+          </div>
+        )}
+      </div>
+
+      {model.qrPayload && (
+        <div className="th-qr-block">
+          <QrSvg payload={model.qrPayload} className="th-qr-svg" />
+        </div>
+      )}
+
+      <footer className="bill-footer">
+        <p className="bill-footer-thanks">
+          Thank you for choosing {hospital.name || 'our hospital'}! Wish you good health!
+        </p>
+        <p className="bill-footer-disclaimer">
+          This is a computer-generated invoice and does not require a physical signature.
+        </p>
       </footer>
     </article>
   );
 }
 
-function StandardBill({ model }: { model: BillPrintModel }) {
+function StandardTaxInvoice({ model, isA5 }: { model: BillPrintModel; isA5: boolean }) {
+  const { hospital, doctor } = model;
+  const [logoFailed, setLogoFailed] = useState(false);
+  const [nabhFailed, setNabhFailed] = useState(false);
+  const hasDoctor = Boolean(
+    doctor.name || doctor.designation || doctor.qualification || doctor.registrationNumber,
+  );
+  const paid = isPaidStatus(model.paymentStatus);
+
   return (
-    <article className="bill-sheet text-neutral-900">
-      <HospitalBlock model={model} compact={false} />
-      <hr className="my-4 border-neutral-200" />
-      <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs">
-        <p><span className="text-neutral-500">Invoice number</span><br /><span className="font-semibold">{model.invoiceNumber}</span></p>
-        <p><span className="text-neutral-500">Invoice date</span><br /><span className="font-semibold">{model.invoiceDate || '—'}</span></p>
-        <p><span className="text-neutral-500">Due date</span><br /><span className="font-semibold">{model.dueDate || '—'}</span></p>
-        <p><span className="text-neutral-500">Patient</span><br /><span className="bill-desc font-semibold">{model.patientName}</span></p>
-        <p><span className="text-neutral-500">Patient ID / UHID</span><br /><span className="font-semibold">{model.patientId}</span></p>
-        <p><span className="text-neutral-500">Contact</span><br /><span className="font-semibold">{model.patientPhone || '—'}</span></p>
-        {model.appointmentDetails && (
-          <p className="col-span-2"><span className="text-neutral-500">Appointment</span><br /><span className="bill-desc font-semibold">{model.appointmentDetails}</span></p>
-        )}
-      </div>
-      <h2 className="mb-2 mt-5 text-[11px] font-bold uppercase tracking-[0.16em] text-neutral-500">Billing items</h2>
+    <article className={`bill-sheet ${isA5 ? 'bill-sheet--a5' : 'bill-sheet--standard'}`}>
+      {/* Top Branding Row */}
+      <header className="inv-brand-row">
+        <div className="inv-brand-left">
+          {hospital.logoUrl && !logoFailed && (
+            <img
+              src={hospital.logoUrl}
+              alt="Hospital Logo"
+              className="inv-logo"
+              onError={() => setLogoFailed(true)}
+            />
+          )}
+          <h1 className="inv-hospital-name">{hospital.name || 'Hospital'}</h1>
+        </div>
+        <div className="inv-brand-right">
+          <div>
+            <div className="inv-tax-heading">TAX INVOICE</div>
+            <div className="inv-tax-sub">Original for Recipient</div>
+          </div>
+          {hospital.isNabhAccredited && hospital.accreditationLogoUrl && !nabhFailed && (
+            <img
+              src={hospital.accreditationLogoUrl}
+              alt="NABH Accreditation"
+              className="inv-nabh-logo"
+              onError={() => setNabhFailed(true)}
+            />
+          )}
+        </div>
+      </header>
+
+      {/* Two-column Doctor Information & Hospital Information */}
+      <section className="bill-info-grid inv-doc-hosp-box">
+        <div className="inv-doc-col">
+          <div className="inv-col-heading">Doctor Information</div>
+          {hasDoctor ? (
+            <>
+              {doctor.name && <div className="inv-doc-name">{doctor.name}</div>}
+              {doctor.designation && <div className="inv-doc-role">{doctor.designation}</div>}
+              {doctor.qualification && <div className="inv-meta-line">{doctor.qualification}</div>}
+              {doctor.registrationNumber && (
+                <div className="inv-meta-line">
+                  <strong>Medical Registration No :</strong> {doctor.registrationNumber}
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="inv-meta-line" style={{ color: '#64748b' }}>—</div>
+          )}
+        </div>
+        <div className="inv-hosp-col">
+          <div className="inv-col-heading">Hospital Information</div>
+          {hospital.name && (
+            <div className="inv-meta-line">
+              <strong>Hospital :</strong> <span style={{ textTransform: 'uppercase' }}>{hospital.name}</span>
+            </div>
+          )}
+          {hospital.address && (
+            <div className="inv-meta-line">
+              <strong>Address :</strong> {hospital.address}
+            </div>
+          )}
+          {hospital.phone && (
+            <div className="inv-meta-line">
+              <strong>Phone :</strong> {hospital.phone}
+            </div>
+          )}
+          {hospital.email && (
+            <div className="inv-meta-line">
+              <strong>Email :</strong> {hospital.email}
+            </div>
+          )}
+          {hospital.gstin && (
+            <div className="inv-meta-line">
+              <strong>GSTIN :</strong> {hospital.gstin}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Patient & Invoice Bordered Box with QR */}
+      <section className="bill-patient-box">
+        <div className="inv-patient-grid">
+          {model.qrPayload && (
+            <div className="inv-qr-wrap">
+              <QrSvg payload={model.qrPayload} className="inv-qr-svg" />
+            </div>
+          )}
+          <div className="inv-pat-cols">
+            <div className="inv-pat-col">
+              <div className="inv-meta-line">
+                <strong>Patient :</strong> <strong>{model.patientHeaderName || model.patientName}</strong>
+                {(model.patientAge || model.patientGender) && (
+                  <span>
+                    {' '}
+                    &nbsp; {[model.patientAge, model.patientGender].filter(Boolean).join(', ')}
+                  </span>
+                )}
+              </div>
+              <div className="inv-meta-line">
+                <strong>UHID / Patient ID :</strong> <span className="bill-mono">{model.patientId}</span>
+                {model.patientPhone && (
+                  <>
+                    {' '}
+                    &nbsp;|&nbsp; <strong>Mobile :</strong> {model.patientPhone}
+                  </>
+                )}
+              </div>
+              {model.patientEmail && (
+                <div className="inv-meta-line">
+                  <strong>Email :</strong> {model.patientEmail}
+                </div>
+              )}
+              {model.consultationDateTime && (
+                <div className="inv-meta-line">
+                  <strong>Consult Date / Time :</strong> {model.consultationDateTime}
+                </div>
+              )}
+            </div>
+            <div className="inv-pat-col">
+              {model.patientAddress && (
+                <div className="inv-meta-line">
+                  <strong>Address :</strong> {model.patientAddress}
+                </div>
+              )}
+              <div className="inv-meta-line">
+                <strong>Invoice No :</strong> <strong className="bill-mono">{model.invoiceNumber}</strong>
+              </div>
+              <div className="inv-meta-line">
+                <strong>Date / Time :</strong> {model.invoiceDateTime || model.invoiceDate || '—'}
+              </div>
+              {model.dueDate && (
+                <div className="inv-meta-line">
+                  <strong>Due Date :</strong> {model.dueDate}
+                </div>
+              )}
+              <div className="inv-meta-line">
+                <strong>Payment Status :</strong>{' '}
+                <span className={paid ? 'inv-status-paid' : 'inv-status-unpaid'}>{model.paymentStatus}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Billed Items Table */}
+      <h2 className="inv-section-heading">Billed Items</h2>
       {model.items.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-neutral-300 px-3 py-6 text-center text-sm text-neutral-500">No billing items on this invoice.</p>
+        <p className="th-empty" style={{ border: '1px dashed #cbd5e1', borderRadius: 6 }}>
+          No billing items on this invoice.
+        </p>
       ) : (
-        <table className="bill-table text-xs">
+        <table className="bill-table">
           <thead>
-            <tr className="border-b border-neutral-300 text-left text-[10px] uppercase tracking-wide text-neutral-500">
-              <th className="w-[34%] py-2 pr-2 font-semibold">Description</th>
-              <th className="w-[14%] py-2 pr-2 font-semibold">Type</th>
-              <th className="w-[8%] py-2 pr-2 text-right font-semibold">Qty</th>
-              <th className="w-[12%] py-2 pr-2 text-right font-semibold">Rate</th>
-              <th className="w-[8%] py-2 pr-2 text-right font-semibold">Tax %</th>
-              <th className="w-[12%] py-2 pr-2 text-right font-semibold">Tax</th>
-              <th className="w-[12%] py-2 text-right font-semibold">Amount</th>
+            <tr>
+              <th className="ctr" style={{ width: '7%' }}>Sr.</th>
+              <th style={{ width: '37%' }}>Description</th>
+              <th className="num" style={{ width: '8%' }}>Qty</th>
+              <th className="num" style={{ width: '16%' }}>Unit Price</th>
+              <th className="num" style={{ width: '15%' }}>GST / Tax</th>
+              <th className="num" style={{ width: '17%' }}>Total (Rs.)</th>
             </tr>
           </thead>
           <tbody>
             {model.items.map((item, index) => (
-              <tr key={`${item.description}-${index}`} className="bill-item border-b border-neutral-100">
-                <td className="bill-desc py-2 pr-2 font-medium">{item.description}</td>
-                <td className="bill-desc py-2 pr-2 text-neutral-600">{item.itemType}</td>
-                <td className="py-2 pr-2 text-right font-mono">{item.quantity}</td>
-                <td className="py-2 pr-2 text-right font-mono">{formatInr(item.rate)}</td>
-                <td className="py-2 pr-2 text-right font-mono">{item.taxPercent}</td>
-                <td className="py-2 pr-2 text-right font-mono">{formatInr(item.taxAmount)}</td>
-                <td className="py-2 text-right font-mono font-semibold">{formatInr(item.lineTotal)}</td>
+              <tr key={`${item.description}-${index}`} className="bill-item">
+                <td className="ctr bill-mono">{index + 1}</td>
+                <td>
+                  <div className="bill-desc" style={{ fontWeight: 600 }}>{item.description}</div>
+                  {item.itemType && <div className="inv-item-sub">{item.itemType}</div>}
+                </td>
+                <td className="num bill-mono">{item.quantity}</td>
+                <td className="num bill-mono">{formatInr(item.rate)}</td>
+                <td className="num bill-mono">
+                  {item.taxPercent}%
+                  {item.taxAmount > 0 ? ` (${formatInr(item.taxAmount)})` : ''}
+                </td>
+                <td className="num bill-mono" style={{ fontWeight: 700 }}>{formatInr(item.lineTotal)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
-      <div className="mt-4 ml-auto w-full max-w-xs">
-        <SummaryRows model={model} compact={false} />
-      </div>
-      <footer className="bill-footer mt-8 border-t border-neutral-200 pt-3 text-center text-xs text-neutral-500">
-        <p className="font-semibold text-neutral-800">Thank you</p>
-        <p>Get well soon</p>
+
+      {/* Notes & Totals Summary */}
+      <section className="bill-summary">
+        <div>
+          {model.notes && (
+            <>
+              <div className="inv-notes-title">Notes &amp; Comments:</div>
+              <div className="inv-notes-box">{model.notes}</div>
+            </>
+          )}
+          <div className="inv-pay-meta">
+            <div>
+              <strong>Payment Mode :</strong> {model.paymentMode || '—'}
+            </div>
+            <div>
+              <strong>Payment Status :</strong>{' '}
+              <span className={paid ? 'inv-status-paid' : 'inv-status-unpaid'}>{model.paymentStatus}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="inv-totals-box">
+          <div className="inv-total-row">
+            <span>Subtotal:</span>
+            <span className="bill-mono">{formatInr(model.subtotal)}</span>
+          </div>
+          <div className="inv-total-row">
+            <span>Discount{model.discountPercent > 0 ? ` (${model.discountPercent}%)` : ''}:</span>
+            <span className="bill-mono">-{formatInr(model.discountAmount)}</span>
+          </div>
+          <div className="inv-total-row">
+            <span>GST{model.gstRate > 0 ? ` (${model.gstRate}%)` : ''}:</span>
+            <span className="bill-mono">{formatInr(model.gstAmount)}</span>
+          </div>
+          {model.otherTaxAmount > 0 && (
+            <div className="inv-total-row">
+              <span>Other Tax:</span>
+              <span className="bill-mono">{formatInr(model.otherTaxAmount)}</span>
+            </div>
+          )}
+          <div className="inv-total-row inv-total-row--grand">
+            <span>Grand Total:</span>
+            <span className="bill-mono">{formatInr(model.payableAmount)}</span>
+          </div>
+          <div className="inv-total-row">
+            <span>Amount Paid:</span>
+            <span className="bill-mono">{formatInr(model.paidAmount)}</span>
+          </div>
+          <div className="inv-total-row inv-total-row--bold">
+            <span>Balance Due:</span>
+            <span className="bill-mono">{formatInr(model.balanceAmount)}</span>
+          </div>
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="bill-footer">
+        <div className="bill-footer-thanks">
+          Thank you for choosing {hospital.name || 'our hospital'}! Wish you good health!
+        </div>
+        <div className="bill-footer-disclaimer">
+          This is a computer-generated invoice and does not require a physical signature.
+        </div>
       </footer>
     </article>
   );
 }
 
 export function BillDocument({ model, paper }: { model: BillPrintModel; paper: PaperSizeOption }) {
-  if (paper.kind === 'thermal') return <ThermalBill model={model} />;
-  return <StandardBill model={model} />;
+  if (paper.kind === 'thermal') {
+    return <ThermalInvoice model={model} compact58={paper.id === '58mm'} />;
+  }
+  return <StandardTaxInvoice model={model} isA5={paper.id === 'a5'} />;
 }

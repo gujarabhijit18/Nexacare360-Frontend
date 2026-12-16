@@ -1,11 +1,31 @@
 import type { PaperSizeOption } from './paperSizes';
 import { buildBillPrintCss } from './printCss';
 
+function waitForImages(doc: Document, timeoutMs = 1500): Promise<void> {
+  const images = Array.from(doc.querySelectorAll('img')).filter((img) => !img.complete);
+  if (images.length === 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    let remaining = images.length;
+    const done = () => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        window.clearTimeout(timer);
+        resolve();
+      }
+    };
+    const timer = window.setTimeout(resolve, timeoutMs);
+    for (const img of images) {
+      img.addEventListener('load', done, { once: true });
+      img.addEventListener('error', done, { once: true });
+    }
+  });
+}
+
 /**
  * Opens the operating-system print dialog through window.print().
  * The dialog lists printers the OS already installed (USB, Wi-Fi, Ethernet, Bluetooth).
- * This does not detect printers or send ESC/POS commands. A silent or raw-receipt
- * bridge can be added later beside this function without coupling the app to one SDK.
+ * When "Printer Default" is selected, @page uses `size: auto` so the OS/printer driver
+ * chooses the configured paper dimensions without forcing hardware settings from JS.
  */
 export function printBillDocument(source: HTMLElement, paper: PaperSizeOption): void {
   const iframe = document.createElement('iframe');
@@ -33,7 +53,7 @@ export function printBillDocument(source: HTMLElement, paper: PaperSizeOption): 
 <html>
   <head>
     <meta charset="utf-8" />
-    <title>Patient Bill</title>
+    <title>Tax Invoice</title>
     <style>${buildBillPrintCss(paper)}</style>
   </head>
   <body>${markup}</body>
@@ -45,9 +65,11 @@ export function printBillDocument(source: HTMLElement, paper: PaperSizeOption): 
   };
   frameWindow.addEventListener('afterprint', removeFrame, { once: true });
 
-  window.setTimeout(() => {
-    frameWindow.focus();
-    frameWindow.print();
-    window.setTimeout(removeFrame, 60_000);
-  }, 200);
+  void waitForImages(frameDocument).then(() => {
+    window.setTimeout(() => {
+      frameWindow.focus();
+      frameWindow.print();
+      window.setTimeout(removeFrame, 60_000);
+    }, 100);
+  });
 }

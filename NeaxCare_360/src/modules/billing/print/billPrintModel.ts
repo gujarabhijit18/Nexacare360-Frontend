@@ -16,30 +16,69 @@ export interface HospitalPrintProfile {
   email: string;
   gstin: string;
   logoUrl: string;
+  website?: string;
+  isNabhAccredited?: boolean;
+  accreditationLogoUrl?: string;
+}
+
+export interface DoctorPrintProfile {
+  name: string;
+  designation: string;
+  qualification: string;
+  registrationNumber: string;
 }
 
 export interface BillPrintModel {
   billingId: string | number | null;
   invoiceNumber: string;
   invoiceDate: string;
+  invoiceDateTime: string;
   dueDate: string;
   patientName: string;
+  patientHeaderName: string;
+  patientAge: string;
+  patientGender: string;
   patientId: string;
   patientPhone: string;
+  patientEmail: string;
+  patientAddress: string;
   appointmentDetails: string;
+  consultationDateTime: string;
+  doctor: DoctorPrintProfile;
   items: BillPrintLine[];
   subtotal: number;
   discountAmount: number;
   discountPercent: number;
+  gstRate: number;
+  gstAmount: number;
+  otherTaxAmount: number;
   taxAmount: number;
   payableAmount: number;
+  paidAmount: number;
+  balanceAmount: number;
   paymentMode: string;
   paymentStatus: string;
   notes: string;
+  qrPayload: string;
   hospital: HospitalPrintProfile;
 }
 
+type DataRecord = Record<string, unknown>;
+
 const ITEM_LIST_KEYS = ['items', 'bill_items', 'invoice_items', 'line_items', 'details', 'services'] as const;
+
+const PLACEHOLDER_TEXTS = new Set([
+  '-',
+  '--',
+  'n/a',
+  'na',
+  'none',
+  'null',
+  'not recorded',
+  'undefined',
+  'walk-in patient',
+  'anonymous patient',
+]);
 
 export function roundMoney(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -65,9 +104,30 @@ export function formatBillDate(value: unknown): string {
   return new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(parsed);
 }
 
-function asRecord(value: unknown): Record<string, any> | null {
+export function formatBillDateTime(value: unknown): string {
+  if (value == null || value === '') return '';
+  const raw = String(value).trim();
+  if (!raw) return '';
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return raw;
+  const datePart = new Intl.DateTimeFormat('en-IN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  })
+    .format(parsed)
+    .replace(/\//g, '-');
+  const timePart = new Intl.DateTimeFormat('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).format(parsed);
+  return `${datePart} ${timePart.toUpperCase()}`;
+}
+
+function asRecord(value: unknown): DataRecord | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  return value as Record<string, any>;
+  return value as DataRecord;
 }
 
 function firstText(...values: unknown[]): string {
@@ -75,6 +135,15 @@ function firstText(...values: unknown[]): string {
     if (value == null) continue;
     const text = String(value).trim();
     if (text && text !== 'null' && text !== 'undefined') return text;
+  }
+  return '';
+}
+
+function cleanMeaningfulText(...values: unknown[]): string {
+  for (const value of values) {
+    if (value == null) continue;
+    const text = String(value).trim();
+    if (text && !PLACEHOLDER_TEXTS.has(text.toLowerCase())) return text;
   }
   return '';
 }
@@ -96,7 +165,7 @@ function titleCase(value: string): string {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
-export function extractCreatedBill(response: unknown): Record<string, any> | null {
+export function extractCreatedBill(response: unknown): DataRecord | null {
   const root = asRecord(response);
   if (!root) return null;
   const data = asRecord(root.data) ?? root;
@@ -109,23 +178,39 @@ export function extractCreatedBill(response: unknown): Record<string, any> | nul
   return nested;
 }
 
-function extractItems(source: Record<string, any> | null | undefined): any[] {
+function extractItems(source: DataRecord | null | undefined): unknown[] {
   if (!source) return [];
   for (const key of ITEM_LIST_KEYS) {
-    if (Array.isArray(source[key]) && source[key].length > 0) return source[key];
+    const candidate = source[key];
+    if (Array.isArray(candidate) && candidate.length > 0) return candidate;
   }
   return [];
 }
 
-function patientRecord(bill: Record<string, any>, patient?: Record<string, any> | null) {
-  return asRecord(bill.patient) ?? patient ?? null;
+function patientRecord(bill: DataRecord, patient?: DataRecord | null): DataRecord | null {
+  const billPatient = asRecord(bill.patient);
+  if (!billPatient && !patient) return null;
+  return { ...(billPatient ?? {}), ...(patient ?? {}) };
 }
 
-function appointmentRecord(bill: Record<string, any>, appointment?: Record<string, any> | null) {
-  return asRecord(bill.appointment) ?? appointment ?? null;
+function appointmentRecord(bill: DataRecord, appointment?: DataRecord | null): DataRecord | null {
+  const billAppt = asRecord(bill.appointment);
+  if (!billAppt && !appointment) return null;
+  return { ...(billAppt ?? {}), ...(appointment ?? {}) };
 }
 
-function buildPatientName(bill: Record<string, any>, patient: Record<string, any> | null): string {
+function doctorRecord(
+  bill: DataRecord,
+  appointment: DataRecord | null,
+  explicitDoctor?: DataRecord | null,
+): DataRecord | null {
+  const billDoc = asRecord(bill.doctor);
+  const apptDoc = asRecord(appointment?.doctor);
+  if (!billDoc && !apptDoc && !explicitDoctor) return null;
+  return { ...(billDoc ?? {}), ...(apptDoc ?? {}), ...(explicitDoctor ?? {}) };
+}
+
+function buildPatientName(bill: DataRecord, patient: DataRecord | null): string {
   const fromPatient = patient
     ? firstText(
         patient.full_name,
@@ -135,14 +220,55 @@ function buildPatientName(bill: Record<string, any>, patient: Record<string, any
       )
     : '';
   return firstText(
+    fromPatient,
     bill.patient_full_name,
     bill.patient_name,
     bill.patientName,
-    fromPatient,
   );
 }
 
-function buildPatientId(bill: Record<string, any>, patient: Record<string, any> | null): string {
+function buildPatientHeaderName(rawName: string, genderRaw: string, maritalRaw: string): string {
+  const clean = cleanMeaningfulText(rawName);
+  if (!clean) return 'Patient';
+  const lower = clean.toLowerCase();
+  const knownTitles = ['mr.', 'mr ', 'mrs.', 'mrs ', 'ms.', 'ms ', 'miss ', 'dr.', 'dr ', 'master ', 'baby ', 'shri ', 'smt '];
+  if (knownTitles.some((t) => lower.startsWith(t))) {
+    const idx = clean.indexOf(' ');
+    return idx > 0 ? `${clean.slice(0, idx)} ${clean.slice(idx + 1).toUpperCase()}` : clean.toUpperCase();
+  }
+  const g = genderRaw.trim().toLowerCase();
+  if (g === 'male') return `Mr. ${clean.toUpperCase()}`;
+  if (g === 'female') {
+    const title = maritalRaw.trim().toLowerCase() === 'married' ? 'Mrs.' : 'Ms.';
+    return `${title} ${clean.toUpperCase()}`;
+  }
+  return clean.toUpperCase();
+}
+
+function buildPatientAge(bill: DataRecord, patient: DataRecord | null): string {
+  const explicitAge = firstNumber(patient?.age, patient?.patient_age, bill.patient_age);
+  if (explicitAge != null && explicitAge >= 0) {
+    return `${Math.floor(explicitAge)} Yrs`;
+  }
+  const dobRaw = firstText(patient?.dob, patient?.date_of_birth, patient?.dateOfBirth, bill.patient_dob);
+  if (!dobRaw) return '';
+  const dob = new Date(dobRaw);
+  if (Number.isNaN(dob.getTime())) return '';
+  const now = new Date();
+  let years = now.getFullYear() - dob.getFullYear();
+  const mDiff = now.getMonth() - dob.getMonth();
+  if (mDiff < 0 || (mDiff === 0 && now.getDate() < dob.getDate())) {
+    years -= 1;
+  }
+  return `${Math.max(0, years)} Yrs`;
+}
+
+function buildPatientGender(bill: DataRecord, patient: DataRecord | null): string {
+  const raw = cleanMeaningfulText(patient?.gender, patient?.sex, bill.patient_gender);
+  return raw ? titleCase(raw) : '';
+}
+
+function buildPatientId(bill: DataRecord, patient: DataRecord | null): string {
   return firstText(
     patient?.uhid,
     patient?.UHID,
@@ -159,8 +285,8 @@ function buildPatientId(bill: Record<string, any>, patient: Record<string, any> 
   );
 }
 
-function buildPatientPhone(bill: Record<string, any>, patient: Record<string, any> | null): string {
-  return firstText(
+function buildPatientPhone(bill: DataRecord, patient: DataRecord | null): string {
+  return cleanMeaningfulText(
     patient?.phone,
     patient?.phone_number,
     patient?.phoneNumber,
@@ -174,7 +300,91 @@ function buildPatientPhone(bill: Record<string, any>, patient: Record<string, an
   );
 }
 
-function buildAppointmentDetails(bill: Record<string, any>, appointment: Record<string, any> | null): string {
+function buildPatientEmail(bill: DataRecord, patient: DataRecord | null): string {
+  return cleanMeaningfulText(
+    patient?.email,
+    patient?.email_address,
+    patient?.patient_email,
+    bill.patient_email,
+    bill.patientEmail,
+  );
+}
+
+function buildPatientAddress(bill: DataRecord, patient: DataRecord | null): string {
+  const direct = cleanMeaningfulText(
+    patient?.full_address,
+    patient?.patient_full_address,
+    bill.patient_address,
+    bill.patient_full_address,
+  );
+  if (direct) return direct;
+
+  const addrTokens: string[] = [];
+  for (const part of [
+    cleanMeaningfulText(patient?.address, patient?.street_address),
+    cleanMeaningfulText(patient?.city),
+    cleanMeaningfulText(patient?.state),
+  ]) {
+    if (!part) continue;
+    const exists = addrTokens.some((tok) =>
+      tok.split(',').some((seg) => seg.trim().toLowerCase() === part.toLowerCase()),
+    );
+    if (!exists) addrTokens.push(part);
+  }
+  const main = addrTokens.join(', ');
+  const pin = cleanMeaningfulText(patient?.pincode, patient?.postal_code, patient?.zip_code);
+  if (main && pin) return `${main} - ${pin}`;
+  return main || pin;
+}
+
+function formatConsultationDateTime(
+  bill: DataRecord,
+  appointment: DataRecord | null,
+): string {
+  const preformatted = cleanMeaningfulText(bill.consultation_datetime, appointment?.consultation_datetime);
+  if (preformatted) return preformatted;
+  const dateRaw = firstText(appointment?.appointment_date, appointment?.date, bill.appointment_date);
+  const timeRaw = firstText(appointment?.appointment_time, appointment?.time, bill.appointment_time);
+  const checkIn = firstText(appointment?.check_in_time);
+  if (!dateRaw && !checkIn) return '';
+
+  const datePart = dateRaw
+    ? (() => {
+        const d = new Date(dateRaw);
+        if (Number.isNaN(d.getTime())) return dateRaw;
+        return new Intl.DateTimeFormat('en-IN', {
+          weekday: 'short',
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        }).format(d);
+      })()
+    : '';
+
+  const formatTimeStr = (raw: string): string => {
+    const match = raw.match(/^(\d{1,2}):(\d{2})(?::\d{2})?/);
+    if (match) {
+      let hours = parseInt(match[1], 10);
+      const mins = match[2];
+      const ampm = hours >= 12 ? 'PM' : 'AM';
+      hours = hours % 12 || 12;
+      return `${hours}:${mins} ${ampm}`;
+    }
+    const dt = new Date(raw);
+    if (!Number.isNaN(dt.getTime())) {
+      return new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })
+        .format(dt)
+        .toUpperCase();
+    }
+    return '';
+  };
+
+  const timePart = timeRaw ? formatTimeStr(timeRaw) : checkIn ? formatTimeStr(checkIn) : '';
+  if (datePart && timePart) return `${datePart} | ${timePart}`;
+  return datePart || timePart;
+}
+
+function buildAppointmentDetails(bill: DataRecord, appointment: DataRecord | null): string {
   const id = firstText(
     appointment?.id,
     appointment?.appointment_id,
@@ -185,13 +395,15 @@ function buildAppointmentDetails(bill: Record<string, any>, appointment: Record<
   if (!id && !appointment) return '';
   const when = firstText(appointment?.appointment_date, appointment?.date, bill.appointment_date);
   const time = firstText(appointment?.appointment_time, appointment?.time, bill.appointment_time);
+  const apptDoc = asRecord(appointment?.doctor);
   const doctor = firstText(
     appointment?.doctor_name,
     appointment?.doctorName,
-    appointment?.doctor?.name,
+    apptDoc?.name,
+    [apptDoc?.first_name, apptDoc?.last_name].filter(Boolean).join(' '),
     bill.doctor_name,
     bill.doctorName,
-    bill.doctor,
+    typeof bill.doctor === 'string' ? bill.doctor : '',
   );
   const type = firstText(appointment?.appointment_type, appointment?.type, appointment?.reason, bill.appointment_type);
   const parts = [
@@ -204,7 +416,57 @@ function buildAppointmentDetails(bill: Record<string, any>, appointment: Record<
   return parts.join(' · ');
 }
 
-function mapLine(raw: any): BillPrintLine {
+function buildDoctorProfile(
+  bill: DataRecord,
+  appointment: DataRecord | null,
+  doc: DataRecord | null,
+): DoctorPrintProfile {
+  const rawName = cleanMeaningfulText(
+    doc ? [doc.first_name || doc.firstName, doc.last_name || doc.lastName].filter(Boolean).join(' ') : '',
+    doc?.full_name,
+    doc?.name,
+    appointment?.doctor_name,
+    appointment?.doctorName,
+    bill.doctor_name,
+    bill.doctorName,
+    bill.prescribed_by,
+    bill.prescribedBy,
+    typeof bill.doctor === 'string' ? bill.doctor : '',
+  );
+  const cleanName = rawName.replace(/^dr\.?\s*/i, '').trim();
+  const name = cleanName ? `Dr. ${cleanName.toUpperCase()}` : '';
+
+  const spec = cleanMeaningfulText(doc?.specialization, bill.doctor_specialization);
+  const deptObj = asRecord(doc?.department);
+  const dept = cleanMeaningfulText(
+    deptObj?.department_name,
+    deptObj?.name,
+    doc?.department_name,
+    typeof doc?.department === 'string' ? doc.department : '',
+    bill.department_name,
+  );
+  const explicitDesig = cleanMeaningfulText(bill.doctor_designation, doc?.designation);
+  let designation = explicitDesig;
+  if (!designation) {
+    if (spec && dept && spec.toLowerCase() !== dept.toLowerCase()) {
+      designation = `${spec} (${dept})`;
+    } else {
+      designation = spec || dept;
+    }
+  }
+
+  const qualification = cleanMeaningfulText(doc?.qualification, bill.doctor_qualification);
+  const registrationNumber = cleanMeaningfulText(
+    doc?.license_number,
+    doc?.registration_number,
+    doc?.medical_registration_no,
+    bill.doctor_license_number,
+  );
+
+  return { name, designation, qualification, registrationNumber };
+}
+
+function mapLine(raw: unknown): BillPrintLine {
   const item = asRecord(raw) ?? {};
   const quantity = Math.max(0, firstNumber(item.quantity, item.qty, item.qty_ordered) ?? 0);
   const rate = Math.max(0, firstNumber(item.unit_price, item.unitPrice, item.rate, item.price, item.amount_per_unit) ?? 0);
@@ -231,7 +493,7 @@ function mapLine(raw: any): BillPrintLine {
   };
 }
 
-function paymentStatus(bill: Record<string, any>): string {
+function paymentStatus(bill: DataRecord): string {
   const raw = firstText(
     bill.payment_status,
     bill.paymentStatus,
@@ -243,17 +505,18 @@ function paymentStatus(bill: Record<string, any>): string {
   return titleCase(raw);
 }
 
-function paymentMode(bill: Record<string, any>): string {
-  return firstText(
+function paymentMode(bill: DataRecord): string {
+  const raw = cleanMeaningfulText(
     bill.payment_method,
     bill.paymentMethod,
     bill.payment_mode,
     bill.paymentMode,
     bill.mode_of_payment,
   );
+  return raw ? titleCase(raw) : '';
 }
 
-function notesText(bill: Record<string, any>): string {
+function notesText(bill: DataRecord): string {
   return firstText(
     bill.notes,
     bill.remarks,
@@ -268,6 +531,7 @@ export function buildBillPrintModel(input: {
   bill: unknown;
   patient?: unknown;
   appointment?: unknown;
+  doctor?: unknown;
   hospital?: Partial<HospitalPrintProfile> | null;
   totals?: {
     subtotal?: number;
@@ -279,6 +543,7 @@ export function buildBillPrintModel(input: {
   const bill = asRecord(input.bill) ?? {};
   const patient = patientRecord(bill, asRecord(input.patient));
   const appointment = appointmentRecord(bill, asRecord(input.appointment));
+  const doc = doctorRecord(bill, appointment, asRecord(input.doctor));
   const rawItems = extractItems(bill);
   const items = rawItems.map(mapLine);
 
@@ -294,11 +559,59 @@ export function buildBillPrintModel(input: {
       ? Math.max(0, storedDiscount)
       : percentDiscount,
   );
-  const storedTax = firstNumber(bill.tax_amount, bill.taxAmount, bill.gst_amount, bill.gstAmount, bill.total_tax, input.totals?.taxAmount);
-  const taxAmount = roundMoney(storedTax != null && (storedTax > 0 || computedTax === 0) ? storedTax : computedTax);
+
+  const storedGst = firstNumber(bill.gst_amount, bill.gstAmount);
+  const storedTax = firstNumber(bill.tax_amount, bill.taxAmount, bill.total_tax, input.totals?.taxAmount);
+  const storedPayable = firstNumber(
+    bill.total_amount,
+    bill.totalAmount,
+    bill.grand_total,
+    bill.grandTotal,
+    bill.payable_amount,
+    bill.final_amount,
+    input.totals?.payableAmount,
+  );
+
+  let gstAmount: number;
+  let otherTaxAmount = 0;
+  if (storedGst != null && storedGst > 0) {
+    gstAmount = roundMoney(storedGst);
+    if (storedTax != null && storedTax > 0 && Math.abs(storedTax - gstAmount) > 0.05) {
+      const withBoth = Math.max(0, subtotal - discountAmount) + gstAmount + storedTax;
+      const withGstOnly = Math.max(0, subtotal - discountAmount) + gstAmount;
+      if (storedPayable != null && Math.abs(withBoth - storedPayable) <= 0.05 && Math.abs(withGstOnly - storedPayable) > 0.05) {
+        otherTaxAmount = roundMoney(storedTax);
+      }
+    }
+  } else if (storedTax != null && (storedTax > 0 || computedTax === 0)) {
+    gstAmount = roundMoney(Math.max(0, storedTax));
+  } else {
+    gstAmount = computedTax;
+  }
+
+  const taxAmount = roundMoney(gstAmount + otherTaxAmount);
+  const rawGstRate = firstNumber(bill.gst_rate, bill.gstRate);
+  const gstRate = roundMoney(
+    rawGstRate != null && (rawGstRate > 0 || gstAmount === 0)
+      ? rawGstRate
+      : items.length === 1
+        ? items[0].taxPercent
+        : subtotal > 0
+          ? (gstAmount / subtotal) * 100
+          : 0,
+  );
+
   const computedPayable = roundMoney(Math.max(0, subtotal + taxAmount - discountAmount));
-  const storedPayable = firstNumber(bill.total_amount, bill.totalAmount, bill.grand_total, bill.grandTotal, bill.payable_amount, bill.final_amount, input.totals?.payableAmount);
   const payableAmount = roundMoney(Math.max(0, storedPayable != null && (storedPayable > 0 || computedPayable === 0) ? storedPayable : computedPayable));
+
+  const statusText = paymentStatus(bill);
+  const statusLower = statusText.toLowerCase();
+  const rawPaid = firstNumber(bill.paid_amount, bill.paidAmount, bill.amount_paid, bill.amountPaid);
+  const paidAmount = roundMoney(Math.max(0, rawPaid ?? (statusLower === 'paid' ? payableAmount : 0)));
+  const rawBalance = firstNumber(bill.balance_amount, bill.balanceAmount, bill.balance_due, bill.balanceDue);
+  const balanceAmount = roundMoney(
+    Math.max(0, rawBalance ?? (statusLower === 'paid' || statusLower === 'cancelled' || statusLower === 'void' ? 0 : payableAmount - paidAmount)),
+  );
 
   const hospital = input.hospital ?? {};
   const invoiceNumber = firstText(
@@ -311,24 +624,58 @@ export function buildBillPrintModel(input: {
     bill.id,
   );
 
+  const rawCreatedDate = firstText(bill.created_at, bill.createdAt, bill.invoice_date, bill.invoiceDate, bill.date, bill.bill_date);
+  const invoiceDate = formatBillDate(rawCreatedDate) || formatBillDate(new Date().toISOString());
+  const invoiceDateTime = formatBillDateTime(rawCreatedDate) || formatBillDateTime(new Date().toISOString());
+
+  const patientName = buildPatientName(bill, patient) || 'Patient';
+  const patientGender = buildPatientGender(bill, patient);
+  const patientAge = buildPatientAge(bill, patient);
+  const patientHeaderName = buildPatientHeaderName(
+    patientName,
+    patientGender,
+    cleanMeaningfulText(patient?.marital_status),
+  );
+  const patientId = buildPatientId(bill, patient) || '—';
+
+  const qrParts = [
+    patientId && patientId !== '—' ? `UHID:${patientId}` : '',
+    patientHeaderName && patientHeaderName !== 'Patient' ? `PAT:${patientHeaderName}` : '',
+    invoiceNumber ? `INV:${invoiceNumber}` : '',
+  ].filter(Boolean);
+
   return {
     billingId: firstNumber(bill.id, bill.billing_id, bill.billingId, bill.dbId) ?? (invoiceNumber || null),
     invoiceNumber: invoiceNumber || '—',
-    invoiceDate: formatBillDate(firstText(bill.created_at, bill.createdAt, bill.invoice_date, bill.invoiceDate, bill.date, bill.bill_date)) || formatBillDate(new Date().toISOString()),
+    invoiceDate,
+    invoiceDateTime,
     dueDate: formatBillDate(firstText(bill.due_date, bill.dueDate, bill.due_date_time)),
-    patientName: buildPatientName(bill, patient) || 'Patient',
-    patientId: buildPatientId(bill, patient) || '—',
+    patientName,
+    patientHeaderName,
+    patientAge,
+    patientGender,
+    patientId,
     patientPhone: buildPatientPhone(bill, patient),
+    patientEmail: buildPatientEmail(bill, patient),
+    patientAddress: buildPatientAddress(bill, patient),
     appointmentDetails: buildAppointmentDetails(bill, appointment),
+    consultationDateTime: formatConsultationDateTime(bill, appointment),
+    doctor: buildDoctorProfile(bill, appointment, doc),
     items,
     subtotal,
     discountAmount,
     discountPercent: roundMoney(discountPercent),
+    gstRate,
+    gstAmount,
+    otherTaxAmount,
     taxAmount,
     payableAmount,
+    paidAmount,
+    balanceAmount,
     paymentMode: paymentMode(bill),
-    paymentStatus: paymentStatus(bill),
+    paymentStatus: statusText,
     notes: notesText(bill),
+    qrPayload: qrParts.join('|'),
     hospital: {
       name: firstText(hospital.name),
       address: firstText(hospital.address),
@@ -336,19 +683,22 @@ export function buildBillPrintModel(input: {
       email: firstText(hospital.email),
       gstin: firstText(hospital.gstin),
       logoUrl: firstText(hospital.logoUrl),
+      website: firstText(hospital.website),
+      isNabhAccredited: Boolean(hospital.isNabhAccredited),
+      accreditationLogoUrl: firstText(hospital.accreditationLogoUrl),
     },
   };
 }
 
 export function mergeSavedBill(
-  payload: Record<string, any>,
-  saved: Record<string, any> | null | undefined,
+  payload: DataRecord,
+  saved: DataRecord | null | undefined,
   extras?: {
-    patient?: Record<string, any> | null;
-    appointment?: Record<string, any> | null;
+    patient?: DataRecord | null;
+    appointment?: DataRecord | null;
     totals?: { subtotal: number; discountAmount: number; taxAmount: number; payableAmount: number };
   },
-): Record<string, any> {
+): DataRecord {
   const savedRecord = saved ?? {};
   const savedItems = extractItems(savedRecord);
   const payloadItems = extractItems(payload);
@@ -370,8 +720,11 @@ export function mergeSavedBill(
     patient_phone: firstText(savedRecord.patient_phone, patient?.phone, patient?.phone_number, patient?.mobile),
     subtotal: firstNumber(savedRecord.subtotal, extras?.totals?.subtotal) ?? extras?.totals?.subtotal,
     discount_amount: firstNumber(savedRecord.discount_amount, savedRecord.discountAmount, extras?.totals?.discountAmount) ?? extras?.totals?.discountAmount,
+    gst_amount: firstNumber(savedRecord.gst_amount, savedRecord.gstAmount, extras?.totals?.taxAmount) ?? extras?.totals?.taxAmount,
     tax_amount: firstNumber(savedRecord.tax_amount, savedRecord.taxAmount, savedRecord.gst_amount, extras?.totals?.taxAmount) ?? extras?.totals?.taxAmount,
     total_amount: firstNumber(savedRecord.total_amount, savedRecord.totalAmount, extras?.totals?.payableAmount) ?? extras?.totals?.payableAmount,
+    paid_amount: firstNumber(savedRecord.paid_amount, savedRecord.paidAmount, 0) ?? 0,
+    balance_amount: firstNumber(savedRecord.balance_amount, savedRecord.balanceAmount, savedRecord.total_amount, extras?.totals?.payableAmount) ?? extras?.totals?.payableAmount ?? 0,
     payment_status: firstText(savedRecord.payment_status, savedRecord.paymentStatus, savedRecord.status, 'Pending'),
     status: firstText(savedRecord.status, savedRecord.payment_status, 'Pending'),
     patient: patient ?? savedRecord.patient ?? null,

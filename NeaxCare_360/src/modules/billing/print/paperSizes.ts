@@ -8,18 +8,76 @@ export interface PaperSizeOption {
   kind: PaperKind;
   /** CSS @page size. "auto" lets the printer driver choose. */
   pageSize: string;
-  /** Content width used by the on-screen preview, in millimetres. */
+  /** Exact page width in millimetres (nominal 210 mm for on-screen Printer Default preview). */
   previewWidthMm: number;
+  /** Exact page height in millimetres, or null for content-based thermal / system-configured size. */
+  heightMm: number | null;
   marginMm: number;
+  /** Human-readable paper dimensions shown in the preview toolbar. */
+  dimensionLabel: string;
 }
 
 export const PAPER_SIZE_OPTIONS: PaperSizeOption[] = [
-  { id: '58mm', label: 'Thermal 58 mm', kind: 'thermal', pageSize: '58mm auto', previewWidthMm: 58, marginMm: 2 },
-  { id: '80mm', label: 'Thermal 80 mm', kind: 'thermal', pageSize: '80mm auto', previewWidthMm: 80, marginMm: 2.5 },
-  { id: 'a5', label: 'A5', kind: 'standard', pageSize: 'A5', previewWidthMm: 148, marginMm: 8 },
-  { id: 'a4', label: 'A4', kind: 'standard', pageSize: 'A4', previewWidthMm: 210, marginMm: 12 },
-  { id: 'letter', label: 'Letter', kind: 'standard', pageSize: 'letter', previewWidthMm: 216, marginMm: 12 },
-  { id: 'system', label: 'Printer default', kind: 'standard', pageSize: 'auto', previewWidthMm: 210, marginMm: 12 },
+  {
+    id: '58mm',
+    label: 'Thermal 58 mm',
+    kind: 'thermal',
+    pageSize: '58mm auto',
+    previewWidthMm: 58,
+    heightMm: null,
+    marginMm: 2,
+    dimensionLabel: '58 mm × content height',
+  },
+  {
+    id: '80mm',
+    label: 'Thermal 80 mm',
+    kind: 'thermal',
+    pageSize: '80mm auto',
+    previewWidthMm: 80,
+    heightMm: null,
+    marginMm: 2.5,
+    dimensionLabel: '80 mm × content height',
+  },
+  {
+    id: 'a5',
+    label: 'A5',
+    kind: 'standard',
+    pageSize: 'A5',
+    previewWidthMm: 148,
+    heightMm: 210,
+    marginMm: 8,
+    dimensionLabel: '148 × 210 mm',
+  },
+  {
+    id: 'a4',
+    label: 'A4',
+    kind: 'standard',
+    pageSize: 'A4',
+    previewWidthMm: 210,
+    heightMm: 297,
+    marginMm: 12,
+    dimensionLabel: '210 × 297 mm',
+  },
+  {
+    id: 'letter',
+    label: 'Letter',
+    kind: 'standard',
+    pageSize: 'letter',
+    previewWidthMm: 215.9,
+    heightMm: 279.4,
+    marginMm: 12,
+    dimensionLabel: '215.9 × 279.4 mm',
+  },
+  {
+    id: 'system',
+    label: 'Printer Default',
+    kind: 'standard',
+    pageSize: 'auto',
+    previewWidthMm: 210,
+    heightMm: null,
+    marginMm: 12,
+    dimensionLabel: 'System / printer configured',
+  },
 ];
 
 const STORAGE_KEY = 'nexacare.billing.paperSize';

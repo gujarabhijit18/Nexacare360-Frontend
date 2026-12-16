@@ -186,3 +186,126 @@ test('client pdf contains every line for a long invoice', async () => {
   }
   assert.equal(model.payableAmount, totals.payableAmount);
 });
+
+function parseFirstMediaBoxMm(pdfText: string): { widthMm: number; heightMm: number } {
+  const match = pdfText.match(/\/MediaBox\s*\[\s*0\s+0\s+([0-9.]+)\s+([0-9.]+)\s*\]/);
+  assert.ok(match, 'Expected /MediaBox in generated PDF');
+  const ptToMm = 25.4 / 72;
+  return {
+    widthMm: Number(match[1]) * ptToMm,
+    heightMm: Number(match[2]) * ptToMm,
+  };
+}
+
+test('gst_amount is preserved when tax_amount is 0 and paid/balance/doctor/patient fields map cleanly', () => {
+  const model = buildBillPrintModel({
+    bill: {
+      id: 74,
+      bill_number: 'BIL-20261215CCD8A6',
+      items: [line('Consultation', 1, 500, 18)],
+      subtotal: 500,
+      discount_percent: 0,
+      discount_amount: 0,
+      gst_rate: 18,
+      gst_amount: 90,
+      tax_amount: 0,
+      total_amount: 590,
+      paid_amount: 200,
+      balance_amount: 390,
+      status: 'partial',
+      notes: 'Follow up after 5 days',
+    },
+    patient: {
+      first_name: 'Raghav',
+      last_name: 'Bhosale',
+      gender: 'male',
+      dob: '2000-01-01',
+      patient_code: 'PAT-74',
+      phone: '+918767543222',
+      email: 'raghav@example.com',
+      address: 'Pune',
+      state: 'Maharashtra',
+      pincode: '411001',
+    },
+    doctor: {
+      first_name: 'Ananya',
+      last_name: 'Deshmukh',
+      specialization: 'General Medicine',
+      qualification: 'MBBS, MD',
+      license_number: 'MMC-12345',
+    },
+  });
+
+  assert.equal(model.gstAmount, 90);
+  assert.equal(model.otherTaxAmount, 0);
+  assert.equal(model.taxAmount, 90);
+  assert.equal(model.paidAmount, 200);
+  assert.equal(model.balanceAmount, 390);
+  assert.equal(model.patientHeaderName, 'Mr. RAGHAV BHOSALE');
+  assert.equal(model.patientEmail, 'raghav@example.com');
+  assert.match(model.patientAddress, /Pune/);
+  assert.equal(model.doctor.name, 'Dr. ANANYA DESHMUKH');
+  assert.equal(model.doctor.registrationNumber, 'MMC-12345');
+  assert.ok(model.qrPayload.includes('UHID:PAT-74'));
+});
+
+test('all paper sizes generate PDFs with matching physical MediaBox dimensions and content-based thermal height', async () => {
+  const shortModel = buildBillPrintModel({
+    bill: {
+      id: 74,
+      bill_number: 'BIL-74',
+      items: [line('Consultation Fee', 1, 500, 18)],
+      subtotal: 500,
+      gst_rate: 18,
+      gst_amount: 90,
+      tax_amount: 0,
+      total_amount: 590,
+      paid_amount: 0,
+      balance_amount: 590,
+      status: 'overdue',
+    },
+    patient: { first_name: 'Raghav', last_name: 'Bhosale', patient_code: 'PAT-74', phone: '9876543210' },
+    hospital: { name: 'Jay Ganesh Hospital', address: 'MG Road, Pune', phone: '020-123456' },
+  });
+
+  const longModel = buildBillPrintModel({
+    bill: {
+      id: 75,
+      bill_number: 'BIL-75',
+      items: Array.from({ length: 18 }, (_, i) => line(`Diagnostic Panel ${i + 1}`, 1, 100, 5, 'Lab')),
+      total_amount: 1890,
+    },
+    hospital: { name: 'Jay Ganesh Hospital' },
+  });
+
+  const short58 = parseFirstMediaBoxMm(await (await createBillPdfBlob(shortModel, PAPER_SIZE_OPTIONS[0])).text());
+  const long58 = parseFirstMediaBoxMm(await (await createBillPdfBlob(longModel, PAPER_SIZE_OPTIONS[0])).text());
+  assert.ok(Math.abs(short58.widthMm - 58) < 0.5);
+  assert.ok(Math.abs(long58.widthMm - 58) < 0.5);
+  assert.ok(long58.heightMm > short58.heightMm + 60, `Expected long thermal height (${long58.heightMm}) > short (${short58.heightMm})`);
+
+  const box80 = parseFirstMediaBoxMm(await (await createBillPdfBlob(shortModel, PAPER_SIZE_OPTIONS[1])).text());
+  assert.ok(Math.abs(box80.widthMm - 80) < 0.5);
+
+  const boxA5 = parseFirstMediaBoxMm(await (await createBillPdfBlob(shortModel, PAPER_SIZE_OPTIONS[2])).text());
+  assert.ok(Math.abs(boxA5.widthMm - 148) < 0.5 && Math.abs(boxA5.heightMm - 210) < 0.5);
+
+  const boxA4 = parseFirstMediaBoxMm(await (await createBillPdfBlob(shortModel, PAPER_SIZE_OPTIONS[3])).text());
+  assert.ok(Math.abs(boxA4.widthMm - 210) < 0.5 && Math.abs(boxA4.heightMm - 297) < 0.5);
+
+  const boxLetter = parseFirstMediaBoxMm(await (await createBillPdfBlob(shortModel, PAPER_SIZE_OPTIONS[4])).text());
+  assert.ok(Math.abs(boxLetter.widthMm - 215.9) < 0.5 && Math.abs(boxLetter.heightMm - 279.4) < 0.5);
+
+  const boxSystem = await createBillPdfBlob(shortModel, PAPER_SIZE_OPTIONS[5]);
+  assert.equal((await boxSystem.slice(0, 5).text()).startsWith('%PDF'), true);
+});
+
+test('print css is self-contained with layout rules for thermal and standard sheets', () => {
+  const thermalCss = buildBillPrintCss(PAPER_SIZE_OPTIONS[0]);
+  assert.match(thermalCss, /\.th-kv-row\s*\{/);
+  assert.match(thermalCss, /\.th-item-nums\s*\{/);
+  const standardCss = buildBillPrintCss(PAPER_SIZE_OPTIONS[3]);
+  assert.match(standardCss, /\.inv-brand-row\s*\{/);
+  assert.match(standardCss, /\.inv-doc-hosp-box\s*\{/);
+  assert.match(standardCss, /\.bill-summary\s*\{/);
+});
