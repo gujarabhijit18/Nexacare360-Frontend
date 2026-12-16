@@ -271,6 +271,44 @@ export function buildLabOrdersQueryParams(opts: {
 }
 
 /**
+ * Flattens Swagger `GET /api/v1/lab/orders` grouped responses
+ * (`PatientLabOrderGroup[]` where each entry holds `tests: PatientGroupedTestOrderItem[]`)
+ * into individual test order records while passing already-flat order objects through unchanged.
+ */
+export function flattenGroupedLabOrderItems<T = Record<string, any>>(items: T[]): any[] {
+  if (!Array.isArray(items) || items.length === 0) return [];
+
+  const flattened: any[] = [];
+
+  for (const entry of items) {
+    if (!entry || typeof entry !== 'object') continue;
+    const record = entry as Record<string, any>;
+
+    if (Array.isArray(record.tests)) {
+      for (const testItem of record.tests) {
+        if (!testItem || typeof testItem !== 'object') continue;
+        const t = testItem as Record<string, any>;
+        const resolvedId = t.id ?? t.test_order_id ?? t.order_id;
+        flattened.push({
+          ...t,
+          id: resolvedId,
+          test_order_id: t.test_order_id ?? resolvedId,
+          patient_id: t.patient_id ?? record.patient_id,
+          patient_name: t.patient_name ?? record.patient_name,
+          patient_code: t.patient_code ?? record.patient_code,
+          ordered_at: t.ordered_at ?? t.request_date ?? t.created_at ?? record.latest_ordered_at,
+        });
+      }
+      continue;
+    }
+
+    flattened.push(record);
+  }
+
+  return flattened;
+}
+
+/**
  * Merges and deduplicates lab order lists across hospital-wide and per-patient
  * responses, preferring later/fresher entries for the same canonical order key.
  */
@@ -302,7 +340,8 @@ export function mergeLabOrderItems<T extends Record<string, any>>(lists: T[][]):
 
   for (const list of lists) {
     if (!Array.isArray(list)) continue;
-    for (const item of list) {
+    const flatList = flattenGroupedLabOrderItems(list) as T[];
+    for (const item of flatList) {
       if (!item || typeof item !== 'object') continue;
       const key = resolveKey(item);
       if (!key) {

@@ -478,6 +478,10 @@ html:not(.dark) {
   }
 
   button.text-white,
+  button.bg-neutral-900,
+  button.bg-neutral-800,
+  button.bg-primary-600,
+  button.bg-blue-600,
   .bg-indigo-600,
   .bg-indigo-500,
   .bg-rose-600,
@@ -491,6 +495,10 @@ html:not(.dark) {
   }
 
   button.text-white *,
+  button.bg-neutral-900 *,
+  button.bg-neutral-800 *,
+  button.bg-primary-600 *,
+  button.bg-blue-600 *,
   .bg-indigo-600 *,
   [class*='from-indigo'] *,
   [class*='from-blue'] * {
@@ -1042,6 +1050,7 @@ main::-webkit-scrollbar-thumb:hover {
     transform: translateX(100%);
     opacity: 0.9;
   }
+
   to {
     transform: translateX(0);
     opacity: 1;
@@ -1050,4 +1059,4 @@ main::-webkit-scrollbar-thumb:hover {
 
 .slide-in-right {
   animation: slideInFromRight 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
+}

@@ -88,6 +88,7 @@ import {
   buildLabOrdersQueryParams,
   matchesLabOrderPriority,
   matchesLabOrderFilters,
+  flattenGroupedLabOrderItems,
   mergeLabOrderItems,
 } from '../services/nurseLabStatusRules';
 import { 
@@ -651,7 +652,9 @@ export function NurseLabPage() {
         return { name: `Patient #${sId}`, code: `P-${sId}`, room: '—' };
       };
 
-      return rawOrdersList.map((item, idx) => {
+      const flattenedOrders = flattenGroupedLabOrderItems(rawOrdersList);
+
+      return flattenedOrders.map((item, idx) => {
         const pInfo = resolvePat(item.patient_id);
         const orderIdNum = Number(
           item.id || item.order_id || item.test_order_id || (item as any).orderId || (item as any).testOrderId || 0
@@ -730,6 +733,7 @@ export function NurseLabPage() {
 
         const orderedAt =
           item?.ordered_at ||
+          item?.request_date ||
           item?.created_at ||
           item?.order_date ||
           linkedSample?.ordered_at ||
@@ -742,7 +746,7 @@ export function NurseLabPage() {
             ? linkedSample.appointment_id
             : '—';
         const sampleType =
-          linkedSample?.sample_type ||
+          (linkedSample?.sample_type && linkedSample.sample_type !== '—' ? linkedSample.sample_type : '') ||
           item?.sample_type ||
           item?.lab_test?.sample_type ||
           matchedTest?.sample_type ||
@@ -1332,8 +1336,9 @@ export function NurseLabPage() {
 
         const orderLookup = new Map<number, any>();
         rawOrdersList.forEach(o => {
-          if (o.id) {
-            orderLookup.set(Number(o.id), o);
+          const oid = Number(o.id || o.test_order_id || 0);
+          if (oid > 0) {
+            orderLookup.set(oid, o);
           }
         });
 
@@ -3578,9 +3583,13 @@ export function NurseLabPage() {
                     header: 'SPECIMEN',
                     className: 'whitespace-nowrap min-w-[100px]',
                     render: (r: EnhancedTestOrder) => (
-                      <span className="text-xs text-neutral-700 dark:text-slate-300 bg-neutral-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-neutral-200 dark:border-slate-700 inline-block font-medium">
-                        {r.sampleType || 'Blood'}
-                      </span>
+                      r.sampleType && r.sampleType.trim() !== '' && r.sampleType.trim() !== '—' ? (
+                        <span className="text-xs text-neutral-700 dark:text-slate-300 bg-neutral-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-neutral-200 dark:border-slate-700 inline-block font-medium capitalize">
+                          {r.sampleType}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-neutral-400 dark:text-slate-500 font-mono">—</span>
+                      )
                     ),
                   },
                   {
@@ -4678,12 +4687,12 @@ export function NurseLabPage() {
                   >
                     {nt.common.cancel}
                   </Button>
-                  <Button
+                  <button
                     type="submit"
                     form="update-sample-form"
-                    size="sm"
                     disabled={isUpdatingSample}
-                    className="h-8 text-xs bg-primary-600 hover:bg-primary-700 text-white flex items-center gap-1.5 font-medium shadow-xs"
+                    style={{ color: '#ffffff' }}
+                    className="h-8 px-3.5 rounded-lg text-xs bg-blue-600 hover:bg-blue-700 text-[#ffffff] inline-flex items-center justify-center gap-1.5 font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
                   >
                     {isUpdatingSample ? (
                       <RefreshCw size={13} className="animate-spin" />
@@ -4691,20 +4700,20 @@ export function NurseLabPage() {
                       <Save size={13} />
                     )}
                     {isUpdatingSample ? nt.common.syncing : 'Save Changes'}
-                  </Button>
+                  </button>
                 </>
               ) : (
                 <>
-                  <Button
+                  <button
                     type="button"
-                    size="sm"
                     disabled={loadingSampleDetail}
                     onClick={() => startEditingSample(selectedSample)}
-                    className="h-8 text-xs bg-primary-600 hover:bg-primary-700 text-white flex items-center gap-1.5 font-medium shadow-xs"
+                    style={{ color: '#ffffff' }}
+                    className="h-8 px-3.5 rounded-lg text-xs bg-blue-600 hover:bg-blue-700 text-[#ffffff] inline-flex items-center justify-center gap-1.5 font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
                   >
                     <Edit2 size={13} />
                     Update Sample
-                  </Button>
+                  </button>
                   <Button
                     type="button"
                     size="sm"
@@ -4715,19 +4724,18 @@ export function NurseLabPage() {
                     <Printer size={13} />
                     {nt.lab.btnPrintSpecimen}
                   </Button>
-                  <Button
+                  <button
                     type="button"
-                    size="sm"
-                    variant="default"
                     onClick={() => {
                       setIsSampleDetailModalOpen(false);
                       setIsEditingSample(false);
                       setSelectedSample(null);
                     }}
-                    className="h-8 text-xs bg-neutral-900 hover:bg-neutral-800 text-white font-medium"
+                    style={{ color: '#ffffff' }}
+                    className="h-8 px-3.5 rounded-lg text-xs font-semibold bg-neutral-900 hover:bg-neutral-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-[#ffffff] transition-colors cursor-pointer inline-flex items-center justify-center shadow-xs"
                   >
                     {nt.common.close}
-                  </Button>
+                  </button>
                 </>
               )}
             </div>
@@ -5051,17 +5059,17 @@ export function NurseLabPage() {
                   <Printer size={13} />
                   Print Report
                 </Button>
-                <Button
-                  size="sm"
-                  variant="default"
+                <button
+                  type="button"
                   onClick={() => {
                     setIsReportModalOpen(false);
                     setSelectedReport(null);
                   }}
-                  className="h-8 text-xs bg-neutral-900 hover:bg-neutral-800 text-white font-medium"
+                  style={{ color: '#ffffff' }}
+                  className="h-8 px-3.5 rounded-lg text-xs font-semibold bg-neutral-900 hover:bg-neutral-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-[#ffffff] transition-colors cursor-pointer inline-flex items-center justify-center shadow-xs"
                 >
                   {nt.common.close}
-                </Button>
+                </button>
               </div>
             </div>
           </div>
