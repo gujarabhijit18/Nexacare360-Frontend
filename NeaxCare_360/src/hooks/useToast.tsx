@@ -1,5 +1,4 @@
 import {
-  createContext,
   useCallback,
   useContext,
   useEffect,
@@ -8,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { createHmrSafeContext } from '@/lib/createHmrSafeContext';
 import { ToastStack } from '@/components/ui/ToastStack';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
@@ -37,7 +37,7 @@ interface ToastContextValue {
   dismissToast: (id: string) => void;
 }
 
-const ToastContext = createContext<ToastContextValue | null>(null);
+const ToastContext = createHmrSafeContext<ToastContextValue | null>('ToastContext', null);
 
 type PushToastFn = (message: string, type: ToastType, options?: ToastOptions) => string;
 

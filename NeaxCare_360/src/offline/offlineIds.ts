@@ -60,6 +60,16 @@ export function createTempAppointmentId(): string {
   return `tmp_apt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+export function isTempDischargeId(id: string | number | null | undefined): boolean {
+  if (id == null) return false;
+  const n = Number(id);
+  return Number.isFinite(n) && n < 0;
+}
+
+export function createTempDischargeId(): number {
+  return -Date.now();
+}
+
 export function createTempPrescriptionId(): string {
   return `tmp_rx_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -98,16 +108,6 @@ export function createTempBillId(): string {
 
 export function createTempPharmacyInvoiceId(): string {
   return `tmp_phinv_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-}
-
-export function isTempDischargeId(id: string | number | null | undefined): boolean {
-  if (id == null) return false;
-  const n = Number(id);
-  return Number.isFinite(n) && n < 0;
-}
-
-export function createTempDischargeId(): number {
-  return -Date.now();
 }
 
 export function serializeFormData(formData: FormData): Record<string, string> {

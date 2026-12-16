@@ -1145,7 +1145,6 @@ export function NurseCommunicationPage() {
       }
     }
   }, [unwrapList]);
-
   const hydrateAppointmentsAndDoctors = useCallback(
     async (apptIds: Array<number | null | undefined>) => {
       const uniqueIds = Array.from(
