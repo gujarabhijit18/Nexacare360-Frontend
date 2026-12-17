@@ -19,6 +19,7 @@ import { RoomChargesSetupPage } from '@/pages/RoomChargesSetupPage';
 import { AppointmentsPage } from '@/pages/AppointmentsPage';
 import { ConfirmVisitListPage } from '@/pages/ConfirmVisitListPage';
 import { BillingPage } from '@/pages/BillingPage';
+import { SubscriptionPage } from '@/pages/SubscriptionPage';
 import { ExpensesPage } from '@/pages/ExpensesPage';
 import { InsurancePage } from '@/pages/InsurancePage';
 import { InventoryPage } from '@/pages/InventoryPage';
@@ -248,6 +249,7 @@ export function AppRoutes() {
         <Route path="appointments" element={<AppointmentsPage />} />
         <Route path="confirm-visit-list" element={<ConfirmVisitListPage />} />
         <Route path="billing" element={<BillingPage />} />
+        <Route path="subscription" element={<SubscriptionPage />} />
         <Route path="expenses" element={<ExpensesPage />} />
         <Route path="insurance" element={<InsurancePage />} />
         <Route path="transaction-history" element={<TransactionHistoryPage />} />

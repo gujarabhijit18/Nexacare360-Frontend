@@ -28,6 +28,7 @@ export const ROLE_NAV_ITEMS: Record<UserRole, PageId[]> = {
     'bed-allocation',
     'discharge-clearances',
     'billing',
+    'subscription',
     'inventory',
     'doctor-management',
     'department-management',

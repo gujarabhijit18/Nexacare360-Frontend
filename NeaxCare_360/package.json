@@ -24,7 +24,9 @@
     "test:nurse-medication-logs": "node --test scripts/test-nurse-medication-logs.mjs",
     "test:nurse-attendance": "node --test scripts/test-nurse-attendance.mjs",
     "test:nurse-vitals-date": "node --test scripts/test-nurse-vitals-date.mjs",
-    "test:nurse-emergency-alerts": "node --test scripts/test-nurse-emergency-alerts.mjs"
+    "test:nurse-emergency-alerts": "node --test scripts/test-nurse-emergency-alerts.mjs",
+    "test:subscription-razorpay": "node --test scripts/test-subscription-razorpay.mjs",
+    "test:access-control": "node --test scripts/test-access-control.mjs"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.1.11",

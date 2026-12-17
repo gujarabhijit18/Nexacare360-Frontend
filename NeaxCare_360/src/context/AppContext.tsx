@@ -43,6 +43,7 @@ export type PageId =
   | 'patients'
   | 'appointments'
   | 'billing'
+  | 'subscription'
   | 'inventory'
   | 'reports'
   | 'expenses'

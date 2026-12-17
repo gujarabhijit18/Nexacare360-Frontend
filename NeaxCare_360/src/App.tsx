@@ -10,11 +10,13 @@ import { AppRoutes } from './routes';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AppThemeProvider } from './theme/AppThemeProvider';
 import { NetworkStatusBanner } from './components/common/NetworkStatusBanner';
+import { AccessProvider } from './modules/access/AccessProvider';
 
 function App() {
   return (
     <ErrorBoundary>
       <AppProvider>
+        <AccessProvider>
         <AppThemeProvider>
           <ToastProvider>
             <BrowserRouter>
@@ -37,6 +39,7 @@ function App() {
             </BrowserRouter>
           </ToastProvider>
         </AppThemeProvider>
+        </AccessProvider>
       </AppProvider>
     </ErrorBoundary>
   );

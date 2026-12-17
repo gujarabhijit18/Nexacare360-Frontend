@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { useApp } from '@/context/AppContext';
 import { ROLE_LABELS, type UserRole } from '@/data/roles';
 import { ROLE_NAV_ITEMS } from '@/hooks/useRoleNav';
+import { useAccess } from '@/modules/access/AccessProvider';
+import { evaluatePageAccess, visiblePages } from '@/modules/access/accessControl';
 import { PROFILE_UPDATED_EVENT } from '@/utils/userProfileSync';
 import { AuthenticatedAvatar } from '@/components/common/AuthenticatedAvatar';
 import { toTitleCase } from '@/utils/formatDisplayText';
@@ -13,6 +15,7 @@ import {
   Users,
   Calendar,
   CreditCard,
+  BadgeDollarSign,
   Package,
   BarChart3,
   Bell,
@@ -81,6 +84,7 @@ const ICONS: Record<PageId, React.ComponentType<{ size?: number; className?: str
   'radiology-reports': FileText,
   appointments: Calendar,
   billing: CreditCard,
+  subscription: BadgeDollarSign,
   expenses: Wallet,
   insurance: ShieldCheck,
   'transaction-history': ClipboardListIcon,
@@ -141,6 +145,7 @@ const LABELS: Record<PageId, string> = {
   'radiology-reports': 'Radiology Reports',
   appointments: 'Appointments',
   billing: 'Billing & Payments',
+  subscription: 'Subscription',
   expenses: 'Expense Management',
   insurance: 'Insurance Management',
   'transaction-history': 'Transaction Management',
@@ -388,8 +393,9 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
   const cleanCustom = customAvatar && customAvatar !== 'string' && customAvatar !== 'null' && !customAvatar.includes('/media/null') ? customAvatar : '';
   const cleanUser = currentUser?.avatar && currentUser.avatar !== 'string' && currentUser.avatar !== 'null' && !currentUser.avatar.includes('/media/null') ? currentUser.avatar : '';
   const rawAvatar = cleanCustom || (customAvatar === 'removed' ? '' : cleanUser);
+  const { snapshot } = useAccess();
   const showAiModules = userRole === 'admin' || userRole === 'reception' || userRole === 'doctor';
-  const menuItems = ROLE_NAV_ITEMS[userRole] || ROLE_NAV_ITEMS.admin;
+  const menuItems = visiblePages(ROLE_NAV_ITEMS[userRole] || ROLE_NAV_ITEMS.admin, snapshot);
   const unread = notifications.filter((n) => !n.read).length;
 
   const currentPage = location.pathname.split('/').pop() as PageId || 'dashboard';
@@ -553,8 +559,8 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
             {(aiModulesExpanded || isCollapsedState) && (
               <nav className="space-y-1">
                 {AI_HEALTHCARE_MODULES.filter((mod) => {
-                  if (!mod.roles) return true;
-                  return mod.roles.includes(userRole as 'admin' | 'reception' | 'doctor');
+                  if (mod.roles && !mod.roles.includes(userRole as 'admin' | 'reception' | 'doctor')) return false;
+                  return evaluatePageAccess(mod.path, snapshot, true).allowed || evaluatePageAccess(mod.path, snapshot, true).pending;
                 }).map((mod) => {
                   const isActive = location.pathname.endsWith(mod.path);
                   const ModIcon = mod.icon;

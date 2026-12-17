@@ -11,6 +11,7 @@ import { ViewActionButton } from '@/components/ui/view-action-button';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { PlanLimitNotice } from '@/modules/access/PlanLimitNotice';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { StatCard } from '@/components/cards/StatCard';
@@ -1896,6 +1897,7 @@ export function DoctorManagementPage() {
               >
                 <Plus size={14} className="mr-1" /> {t('doctorManagementPage.actions.addDoctor', 'Add Doctor')}
               </Button>
+              <PlanLimitNotice limit="doctors" />
             </div>
           </div>
 

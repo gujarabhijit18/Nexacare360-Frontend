@@ -10,6 +10,7 @@ import {
   Bed, LogOut, Stethoscope, UserPlus, X, ScanBarcode, Barcode,
 } from 'lucide-react';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
+import { PlanLimitNotice } from '@/modules/access/PlanLimitNotice';
 import { AppTheme } from '@/theme/AppTheme';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
@@ -3793,6 +3794,7 @@ export function PatientsPage() {
           />
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end shrink-0">
+          <PlanLimitNotice limit="patients" />
           <Button
             onClick={() => setScanPatientOpen(true)}
             variant="outline"

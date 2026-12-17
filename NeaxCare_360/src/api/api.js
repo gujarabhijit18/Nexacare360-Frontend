@@ -1,5 +1,6 @@
 import axios from "axios";
 import { toast } from "../hooks/useToast";
+import { publishAccessEvent } from "../modules/access/accessControl";
 import {
   initNetworkConnectivity,
   isBrowserOffline,
@@ -394,6 +395,7 @@ api.interceptors.response.use(
     if (error.response && error.response.data && typeof error.response.data === 'object') {
       error.response.data.message = getApiErrorMessage(error);
     }
+    publishAccessEvent(error, error.config?.url);
     return Promise.reject(error);
   }
 );

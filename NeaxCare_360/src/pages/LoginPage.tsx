@@ -22,6 +22,7 @@ import {
   registerApi,
   getApiErrorMessage,
 } from '../api/api';
+import { classifyAccessError, SUBSCRIPTION_RESTRICTION_MESSAGE } from '@/modules/access/accessControl';
 import { DEMO_AUTH_ENABLED } from '@/config/demoAuth';
 import { isBrowserOffline, isNetworkFailureError } from '@/utils/networkConnectivity';
 import {
@@ -237,6 +238,7 @@ export function LoginPage() {
   const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [subscriptionBlocked, setSubscriptionBlocked] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -1352,7 +1354,12 @@ export function LoginPage() {
 
       await processLoginSuccess(response, trimmedEmail, trimmedPhone);
     } catch (err) {
-      setError(getApiErrorMessage(err));
+      if (classifyAccessError(err).kind === 'subscription') {
+        setSubscriptionBlocked(true);
+        setError(SUBSCRIPTION_RESTRICTION_MESSAGE);
+      } else {
+        setError(getApiErrorMessage(err));
+      }
     } finally {
       setLoading(false);
     }
@@ -1559,7 +1566,12 @@ export function LoginPage() {
 
       await processLoginSuccess(response, trimmedEmail, trimmedPhone);
     } catch (err) {
-      setError(getApiErrorMessage(err));
+      if (classifyAccessError(err).kind === 'subscription') {
+        setSubscriptionBlocked(true);
+        setError(SUBSCRIPTION_RESTRICTION_MESSAGE);
+      } else {
+        setError(getApiErrorMessage(err));
+      }
     } finally {
       setLoading(false);
     }
@@ -1567,6 +1579,18 @@ export function LoginPage() {
 
   return (
     <ResponsiveLayout className="min-h-screen flex flex-col xl:flex-row bg-neutral-50/70 dark:bg-[#030712] relative overflow-hidden text-neutral-900 dark:text-white transition-colors" fullWidth padding="none">
+      {subscriptionBlocked && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-neutral-950/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 text-center shadow-xl dark:bg-[#0b0f19]">
+            <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">Subscription</p>
+            <h1 className="mt-2 text-2xl font-semibold text-neutral-900 dark:text-white">Subscription Expired</h1>
+            <p className="mt-2 text-sm leading-6 text-neutral-600 dark:text-neutral-300">{SUBSCRIPTION_RESTRICTION_MESSAGE}</p>
+            <button type="button" onClick={() => setSubscriptionBlocked(false)} className="mt-5 rounded-lg bg-cyan-600 px-4 py-2 text-sm font-medium text-white">
+              Back to sign in
+            </button>
+          </div>
+        </div>
+      )}
       {/* Decorative soft purple glow shapes & dot matrix matching tablet background design */}
       <div className="absolute top-10 -left-16 w-80 h-80 rounded-full bg-purple-200/40 dark:bg-purple-900/20 blur-3xl pointer-events-none" aria-hidden />
       <div className="absolute bottom-0 -right-16 w-96 h-96 rounded-full bg-purple-300/30 dark:bg-purple-950/25 blur-3xl pointer-events-none" aria-hidden />

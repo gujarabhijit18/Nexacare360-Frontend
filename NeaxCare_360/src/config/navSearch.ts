@@ -1,5 +1,6 @@
 import type { PageId } from '@/context/AppContext';
 import { ROLE_NAV_ITEMS } from '@/hooks/useRoleNav';
+import { getAccessSnapshot, visiblePages } from '@/modules/access/accessControl';
 import type { UserRole } from '@/data/roles';
 import { VALID_ROLES } from '@/data/roles';
 
@@ -33,6 +34,7 @@ export const PAGE_LABELS: Record<PageId, string> = {
   'radiology-reports': 'Radiology Reports',
   appointments: 'Appointments',
   billing: 'Billing & Payments',
+  subscription: 'Subscription',
   expenses: 'Expense Management',
   insurance: 'Insurance Management',
   'transaction-history': 'Transaction Management',
@@ -85,6 +87,7 @@ const PAGE_KEYWORDS: Partial<Record<PageId | string, string[]>> = {
   appointments: ['appointment', 'schedule', 'booking', 'slot'],
   'confirm-visit-list': ['confirm', 'visit', 'completed'],
   billing: ['billing', 'payment', 'invoice'],
+  subscription: ['subscription', 'plan', 'upgrade', 'invoice', 'billing cycle'],
   'pharmacy-billing': ['pharma', 'billing', 'pharmacy', 'invoice', 'medicine'],
   inventory: ['inventory', 'stock', 'resource'],
   reports: ['report', 'analytics', 'insight'],
@@ -139,7 +142,7 @@ function buildPath(role: UserRole, pageId: string): string {
 
 export function getSearchableEntityKinds(role?: string): SearchableEntityKind[] {
   const validRole = resolveRole(role);
-  const pageIds = ROLE_NAV_ITEMS[validRole] || [];
+  const pageIds = visiblePages(ROLE_NAV_ITEMS[validRole] || [], getAccessSnapshot());
   return (Object.keys(ENTITY_PAGE_MAP) as SearchableEntityKind[]).filter((kind) =>
     pageIds.includes(ENTITY_PAGE_MAP[kind])
   );
@@ -305,7 +308,7 @@ export function getNavSearchResults(role: string | undefined, query: string): Na
   const q = query.trim();
   if (!q) return [];
 
-  const pageIds = ROLE_NAV_ITEMS[validRole] || [];
+  const pageIds = visiblePages(ROLE_NAV_ITEMS[validRole] || [], getAccessSnapshot());
   const results: NavSearchResult[] = [];
 
   for (const pageId of pageIds) {
