@@ -33,6 +33,7 @@ export interface AssignPatientToNurseModalProps {
   open: boolean;
   onClose: () => void;
   preSelectedPatientId?: number | null;
+  preSelectedNurseId?: number | null;
   patients?: PatientApi[];
   onSuccess?: () => void;
 }
@@ -41,6 +42,7 @@ export function AssignPatientToNurseModal({
   open,
   onClose,
   preSelectedPatientId,
+  preSelectedNurseId,
   patients = [],
   onSuccess,
 }: AssignPatientToNurseModalProps) {
@@ -77,6 +79,12 @@ export function AssignPatientToNurseModal({
         if (isMounted) {
           setNurses(items);
 
+          const preselected = preSelectedNurseId != null ? String(preSelectedNurseId) : '';
+          if (preselected && items.some((n: any) => String(n.id) === preselected)) {
+            setSelectedNurseIds([preselected]);
+            return;
+          }
+
           // Auto-select current nurse if logged in as nurse
           const currentNurseIdCandidate =
             (currentUser as any)?.nurseId ||
@@ -110,7 +118,7 @@ export function AssignPatientToNurseModal({
     return () => {
       isMounted = false;
     };
-  }, [open, currentUser]);
+  }, [open, currentUser, preSelectedNurseId]);
 
   // Sync pre-selected patient
   useEffect(() => {

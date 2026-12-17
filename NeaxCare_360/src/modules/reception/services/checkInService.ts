@@ -1,5 +1,5 @@
 import { listAppointmentsApi, getTodayAppointmentsApi, getAppointmentByIdApi, updateAppointmentApi, listDoctorsApi, checkInAppointmentApi, checkOutAppointmentApi, completeQueueTokenApi, clearApiCache } from '@/api/api';
-import { normalizeVisitTrackingDetail, cleanVisitNotes } from './visitTrackingRules';
+import { normalizeVisitTrackingDetail, cleanVisitNotes, deriveVisitStatus } from './visitTrackingRules';
 import { mapApiAppointmentToFrontend, demoAppointments } from '@/data/appointments';
 import type { DoctorOption, VisitAppointment, VisitStatus } from '../types';
 import { getMockVisits, setMockVisitStatus, setMockVisits, getVisitStatusOverride } from '../data/mockVisits';
@@ -11,10 +11,10 @@ import {
   isAppointmentConfirmed,
   isAppointmentCheckedOut,
   isPatientCheckedInForAppt,
-  isTokenCompletedForAppt,
   isAppointmentCompleted,
   markAppointmentCompleted,
-  markTokenCompleted
+  markTokenCompleted,
+  clearAppointmentCompleted
 } from './tokenService';
 import {
   useApiQuery,
@@ -94,124 +94,24 @@ function deriveVisitStatusFromAppointment(
   apptId?: string,
   rawItem?: any
 ): VisitStatus {
-  const visitStatusRaw = String(
-    rawItem?.visit_status ||
-    rawItem?.visitStatus ||
-    rawItem?.check_in_status ||
-    rawItem?.queue_status ||
-    rawItem?.token_status ||
-    ''
-  ).toLowerCase().trim();
-
-  const s = String(apiStatus || rawItem?.status || rawItem?.appointment_status || '').toLowerCase().trim();
-
-  if (
-    isCancelledByAppt ||
-    s === 'cancelled' ||
-    s === 'canceled' ||
-    visitStatusRaw === 'cancelled' ||
-    visitStatusRaw === 'canceled'
-  ) {
-    return 'Cancelled';
-  }
-
-  // 1. Live backend terminal/workflow states take priority over stale localStorage flags
-  if (s === 'completed' || s === 'done' || s === 'finished' || s === 'success' || s === 'paid' || visitStatusRaw === 'completed') {
-    return 'Completed';
-  }
-
-  const isLiveCheckedOut =
-    Boolean(rawItem?.checked_out_at) ||
-    Boolean(rawItem?.check_out_time) ||
-    rawItem?.checked_out === true ||
-    s === 'checked-out' ||
-    s === 'checked_out' ||
-    s === 'checked out' ||
-    visitStatusRaw === 'checked-out' ||
-    visitStatusRaw === 'checked_out' ||
-    visitStatusRaw === 'checked out';
-
-  if (isLiveCheckedOut) {
-    return apptId && isAppointmentCompleted(apptId) ? 'Completed' : 'Checked Out';
-  }
-
-  if (
-    s === 'in-progress' ||
-    s === 'in_progress' ||
-    s === 'in_consultation' ||
-    s === 'in consultation' ||
-    s === 'consulting' ||
-    visitStatusRaw === 'in-progress' ||
-    visitStatusRaw === 'in_progress' ||
-    visitStatusRaw === 'in_consultation' ||
-    visitStatusRaw === 'in consultation' ||
-    visitStatusRaw === 'calling'
-  ) {
-    return 'In Consultation';
-  }
-
-  const isLiveCheckedIn =
-    Boolean(rawItem?.checked_in_at) ||
-    Boolean(rawItem?.check_in_time) ||
-    rawItem?.checked_in === true ||
-    rawItem?.is_checked_in === true ||
-    s === 'checked-in' ||
-    s === 'checked_in' ||
-    s === 'checked in' ||
-    visitStatusRaw === 'checked-in' ||
-    visitStatusRaw === 'checked_in' ||
-    visitStatusRaw === 'checked in';
-
-  if (isLiveCheckedIn) {
-    return 'Checked In';
-  }
-
-  if (
-    s === 'confirmed' ||
-    s === 'confirm' ||
-    visitStatusRaw === 'confirmed'
-  ) {
-    return 'Confirmed';
-  }
-
-  // 2. Local storage fallback checks only when live backend did not report a specific workflow status above
-  if (apptId) {
-    const cancelledIds = getCancelledApptIdsFromStorage();
-    if (cancelledIds.has(String(apptId))) {
-      return 'Cancelled';
-    }
-    if (isAppointmentCompleted(apptId) || isTokenCompletedForAppt(apptId)) {
-      return 'Completed';
-    }
-    if (isAppointmentCheckedOut(apptId)) {
-      return 'Checked Out';
-    }
-    if (s !== 'scheduled' && s !== 'pending' && s !== 'arrived' && isPatientCheckedInForAppt(apptId)) {
-      return 'Checked In';
-    }
-    if (s !== 'scheduled' && s !== 'pending' && s !== 'arrived' && isAppointmentConfirmed(apptId)) {
-      return 'Confirmed';
-    }
-  }
-
-  // 3. Embedded visit status in notes tag [VISIT_STATUS:...]
-  const fromNotes = parseVisitStatusFromNotes(notes);
-  if (fromNotes) {
-    return fromNotes;
-  }
-
-  // 4. Fallback override from storage when backend reports no status or only generic pending/scheduled
-  if (apptId && s !== 'scheduled' && s !== 'pending') {
-    const override = getVisitStatusOverride(String(apptId));
-    if (override) {
-      return override;
-    }
-  }
-
-  if (s === 'scheduled' || s === 'pending' || s === 'waiting') {
-    return doctorId ? 'Scheduled' : 'Arrived';
-  }
-  return 'Arrived';
+  const cancelledIds = apptId ? getCancelledApptIdsFromStorage() : null;
+  return deriveVisitStatus({
+    apiStatus,
+    notes,
+    doctorId,
+    isCancelledByAppt,
+    rawItem,
+    localFlags: apptId
+      ? {
+          cancelled: cancelledIds?.has(String(apptId)) ?? false,
+          completed: isAppointmentCompleted(apptId),
+          checkedOut: isAppointmentCheckedOut(apptId),
+          checkedIn: isPatientCheckedInForAppt(apptId),
+          confirmed: isAppointmentConfirmed(apptId),
+          override: getVisitStatusOverride(String(apptId)),
+        }
+      : undefined,
+  });
 }
 
 export function isTodayDate(dateStr?: string, createdAtStr?: string): boolean {
@@ -717,6 +617,8 @@ export async function advanceVisitStatus(
   const targetId = cleanId || visit.appointmentId;
 
   if (newStatus === 'Checked In') {
+    clearAppointmentCompleted(visit.appointmentId);
+    clearAppointmentCompleted(targetId);
     markAppointmentConfirmed(visit.appointmentId);
     markAppointmentConfirmed(targetId);
     markAppointmentCheckedIn(visit.appointmentId);
@@ -744,6 +646,8 @@ export async function advanceVisitStatus(
       }
     }
   } else if (newStatus === 'Checked Out') {
+    clearAppointmentCompleted(visit.appointmentId);
+    clearAppointmentCompleted(targetId);
     markAppointmentCheckedOut(visit.appointmentId);
     markAppointmentCheckedOut(targetId);
     updateTokenStatus(visit.appointmentId, 'Checked Out');
@@ -759,6 +663,28 @@ export async function advanceVisitStatus(
     try {
       const coRes: any = await checkOutAppointmentApi(targetId, payload);
       const coData = coRes?.data?.data ?? coRes?.data ?? coRes;
+      const returnedStatus = String(coData?.appointment_status || coData?.status || '')
+        .toLowerCase()
+        .replace(/[_-]+/g, ' ')
+        .trim();
+      if (returnedStatus === 'completed' || returnedStatus === 'done' || returnedStatus === 'finished') {
+        try {
+          await updateAppointmentApi(targetId, {
+            appointment_status: 'Checked-Out',
+            ...(extra?.notes ? { notes: appendVisitStatusToNotes(extra.notes, 'Checked Out') } : {}),
+          } as any);
+        } catch {
+          try {
+            await updateAppointmentApi(targetId, {
+              appointment_status: 'checked_out',
+              ...(extra?.notes ? { notes: appendVisitStatusToNotes(extra.notes, 'Checked Out') } : {}),
+            } as any);
+          } catch {
+            // Keep Checked Out state locally even if secondary status guard fails
+          }
+        }
+      }
+      updated.visitStatus = 'Checked Out';
       updated.checkOutTime =
         coData?.check_out_time || coData?.checked_out_at || updated.checkOutTime || new Date().toISOString();
       apiSuccess = true;
@@ -770,6 +696,7 @@ export async function advanceVisitStatus(
           notes: appendVisitStatusToNotes(extra?.notes ?? '', 'Checked Out'),
           appointment_status: 'Checked-Out',
         } as any);
+        updated.visitStatus = 'Checked Out';
         updated.checkOutTime = updated.checkOutTime || new Date().toISOString();
         apiSuccess = true;
       } catch (fallbackErr) {

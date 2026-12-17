@@ -4,7 +4,15 @@ import { useTranslation } from 'react-i18next';
 import { normalizeAppLanguage } from '@/i18n';
 import { AppTheme } from '@/theme/AppTheme';
 import { AppThemeProvider } from '@/theme/AppThemeProvider';
-import { AlertCircle, Calendar, CheckCircle2, ChevronDown, Clock, Download, FileDown, FileSpreadsheet, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, Search, Send, Trash2, Upload, User, Wallet, XCircle } from 'lucide-react';
+import { AlertCircle, Calendar, CheckCircle2, ChevronDown, Clock, Download, FileDown, FileSpreadsheet, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Plus, Receipt, Search, Send, Trash2, Upload, User, Wallet, X, XCircle } from 'lucide-react';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetBody,
+  SheetCloseButton,
+} from '@/components/ui/sheet';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -316,11 +324,6 @@ export function ReceptionBillingPage() {
   const [genTax, setGenTax] = useState('');
   const [genDiscountPercent, setGenDiscountPercent] = useState('0');
   const [genDiscount, setGenDiscount] = useState('0');
-  const [genPaidAmount, setGenPaidAmount] = useState('0');
-  const [genPaymentMode, setGenPaymentMode] = useState('Cash');
-  const [genRefundAmount, setGenRefundAmount] = useState('0');
-  const [genRefundReason, setGenRefundReason] = useState('');
-  const [genRefundMode, setGenRefundMode] = useState('Cash');
   const [genDueDate, setGenDueDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [genNotes, setGenNotes] = useState('');
 
@@ -334,11 +337,6 @@ export function ReceptionBillingPage() {
     setGenTax('');
     setGenDiscountPercent('0');
     setGenDiscount('0');
-    setGenPaidAmount('0');
-    setGenPaymentMode('Cash');
-    setGenRefundAmount('0');
-    setGenRefundReason('');
-    setGenRefundMode('Cash');
     setGenDueDate(new Date().toISOString().split('T')[0]);
     setGenNotes('');
   };
@@ -356,20 +354,60 @@ export function ReceptionBillingPage() {
     resetGenerateForm();
   };
 
+  interface ReceptionEditBillItem {
+    description: string;
+    quantity: number;
+    unit_price: number | string;
+    gst_rate: number;
+    item_type: string;
+  }
+
+  const normalizeEditItemType = useCallback((raw?: string): string => {
+    const val = String(raw || '').trim();
+    const lower = val.toLowerCase();
+    if (!lower || lower === 'consultation') return 'Consultation';
+    if (lower === 'laboratory' || lower === 'lab' || lower === 'lab test' || lower === 'lab_test') return 'Laboratory';
+    if (lower === 'pharmacy' || lower === 'medicine') return 'Pharmacy';
+    if (lower === 'room rent' || lower === 'room_rent' || lower === 'ward' || lower === 'bed') return 'Room Rent';
+    if (lower === 'surgery' || lower === 'procedure') return 'Surgery';
+    return val;
+  }, []);
+
+  const buildEditItemsFromBill = useCallback((bill: ReceptionBill, fallbackGst: number): ReceptionEditBillItem[] => {
+    const filtered = (bill.itemsList || []).filter((it) => {
+      const t = String(it.itemType || '').toLowerCase();
+      const d = String(it.description || '').toLowerCase();
+      return t !== 'tax' && d !== 'tax' && t !== 'discount' && d !== 'discount';
+    });
+    if (filtered.length > 0) {
+      return filtered.map((it) => ({
+        description: it.description || 'Consultation Fee',
+        quantity: Math.max(1, Number(it.quantity) || 1),
+        unit_price: Number(it.unitPrice ?? 0),
+        gst_rate: Number(it.gstRate ?? fallbackGst ?? 0),
+        item_type: normalizeEditItemType(it.itemType),
+      }));
+    }
+    return [
+      {
+        description: bill.doctorName ? `Consultation Fee - ${bill.doctorName}` : 'Consultation Fee',
+        quantity: 1,
+        unit_price: Number(bill.consultationFee ?? 0),
+        gst_rate: Number(fallbackGst ?? 0),
+        item_type: 'Consultation',
+      },
+    ];
+  }, [normalizeEditItemType]);
+
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editingBill, setEditingBill] = useState<ReceptionBill | null>(null);
-  const [editFee, setEditFee] = useState('0');
+  const [loadingEditDetail, setLoadingEditDetail] = useState(false);
   const [editTax, setEditTax] = useState('0');
   const [editDiscountPercent, setEditDiscountPercent] = useState('0');
-  const [editDiscount, setEditDiscount] = useState('0');
-  const [editPaidAmount, setEditPaidAmount] = useState('0');
-  const [editPaymentMode, setEditPaymentMode] = useState('Cash');
-  const [editRefundAmount, setEditRefundAmount] = useState('0');
-  const [editRefundReason, setEditRefundReason] = useState('');
-  const [editRefundMode, setEditRefundMode] = useState('Cash');
   const [editPaymentStatus, setEditPaymentStatus] = useState<ReceptionPaymentStatus>('Pending');
   const [editNotes, setEditNotes] = useState('');
   const [editDueDate, setEditDueDate] = useState('');
+  const [editItems, setEditItems] = useState<ReceptionEditBillItem[]>([]);
   const initialEditNotesRef = useRef<string>('');
   const editOpenSeqRef = useRef<number>(0);
   const editDirtyFieldsRef = useRef<Set<string>>(new Set());
@@ -413,7 +451,7 @@ export function ReceptionBillingPage() {
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
 
-  useOverlayScrollLockAny(generateOpen, editModalOpen, deleteModalOpen);
+  useOverlayScrollLockAny(generateOpen, deleteModalOpen);
   const [billToDelete, setBillToDelete] = useState<ReceptionBill | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -489,192 +527,159 @@ export function ReceptionBillingPage() {
     const openSeq = ++editOpenSeqRef.current;
     editDirtyFieldsRef.current.clear();
 
-    setEditingBill(bill);
-    setEditFee(String(bill.consultationFee ?? 0));
-    setEditTax(String(bill.tax ?? 0));
-    const disc = bill.discount ?? 0;
     const fee = bill.consultationFee ?? 0;
+    const disc = bill.discount ?? 0;
     const discPercent = bill.discountPercent ?? (fee > 0 ? (disc / fee) * 100 : 0);
-    setEditDiscountPercent(String(Math.round(discPercent * 100) / 100));
-    setEditDiscount(String(disc));
-    // Default Collect Payment field to '0' when opening Edit Billing modal (fixes auto-populating previous payment)
-    setEditPaidAmount('0');
-    setEditPaymentMode(bill.paymentMode || 'Cash');
-    setEditRefundAmount(String(bill.refundAmount ?? 0));
-    setEditRefundReason(bill.refundReason || '');
-    setEditRefundMode(bill.refundMode || 'Cash');
-    setEditPaymentStatus(bill.paymentStatus || 'Pending');
+    const initialTax = Number(bill.tax ?? 0);
     const cleanedBillNotes = cleanInitialNotes(bill.notes);
+
+    setEditingBill(bill);
+    setEditTax(String(initialTax));
+    setEditDiscountPercent(String(Math.round(discPercent * 100) / 100));
+    setEditPaymentStatus(getEffectiveReceptionBillStatus(bill));
     setEditNotes(cleanedBillNotes);
     initialEditNotesRef.current = cleanedBillNotes;
     setEditDueDate(bill.dueDate ? bill.dueDate.split('T')[0] : new Date().toISOString().split('T')[0]);
+    setEditItems(buildEditItemsFromBill(bill, initialTax));
     setEditModalOpen(true);
+    setLoadingEditDetail(true);
 
     try {
       const detail = await fetchBillSummary(bill);
       if (!detail || openSeq !== editOpenSeqRef.current) return;
 
-      setEditingBill((prev) =>
-        prev
-          ? {
-              ...prev,
-              ...detail,
-              patientName: prev.patientName || detail.patientName,
-            }
-          : detail
-      );
+      const mergedDetail: ReceptionBill = {
+        ...bill,
+        ...detail,
+        patientName: bill.patientName || detail.patientName,
+      };
+      setEditingBill(mergedDetail);
+
       const detailFee = detail.consultationFee ?? bill.consultationFee ?? 0;
       const detailDisc = detail.discount ?? bill.discount ?? 0;
       const detailDiscPct = detail.discountPercent ?? (detailFee > 0 ? (detailDisc / detailFee) * 100 : 0);
-      setEditFee(String(detailFee));
+      const detailTax = Number(detail.tax ?? bill.tax ?? 0);
+
       if (!editDirtyFieldsRef.current.has('tax')) {
-        setEditTax(String(detail.tax ?? bill.tax ?? 0));
+        setEditTax(String(detailTax));
       }
       if (!editDirtyFieldsRef.current.has('discount')) {
         setEditDiscountPercent(String(Math.round(detailDiscPct * 100) / 100));
-        setEditDiscount(String(detailDisc));
+      }
+      if (!editDirtyFieldsRef.current.has('status')) {
+        setEditPaymentStatus(getEffectiveReceptionBillStatus(mergedDetail));
+      }
+      if (!editDirtyFieldsRef.current.has('dueDate') && detail.dueDate) {
+        setEditDueDate(detail.dueDate.split('T')[0]);
       }
       if (!editDirtyFieldsRef.current.has('notes')) {
         const cleanedDetailNotes = cleanInitialNotes(detail.notes);
         setEditNotes(cleanedDetailNotes);
         initialEditNotesRef.current = cleanedDetailNotes;
       }
+      if (!editDirtyFieldsRef.current.has('items')) {
+        const resolvedTax = editDirtyFieldsRef.current.has('tax') ? (Number(editTax) || 0) : detailTax;
+        setEditItems(buildEditItemsFromBill(mergedDetail, resolvedTax));
+      }
     } catch {
-      // Keep defaults
+      // Keep initial defaults
+    } finally {
+      if (openSeq === editOpenSeqRef.current) {
+        setLoadingEditDetail(false);
+      }
     }
   };
 
-  const recalculateEditPaymentStatus = (
-    nextFee: string,
-    nextTax: string,
-    nextDiscount: string,
-    nextPaidAmount: string,
-    nextRefundAmount: string,
-    nextDueDate: string
-  ) => {
-    if (!editingBill) return;
-    const feeVal = Number(nextFee) || 0;
-    const discVal = Number(nextDiscount) || 0;
-    const taxVal = Number(nextTax) || 0;
-    const totVal = Math.max(0, feeVal - discVal) + ((feeVal * taxVal) / 100);
-    const prevPaidVal = Number(
-      (editingBill.paidAmount !== undefined && editingBill.paidAmount !== null && editingBill.paidAmount > 0)
-        ? editingBill.paidAmount
-        : (editingBill.paymentStatus === 'Paid' ? (editingBill.totalAmount || totVal) : 0)
+  const handleEditAddItem = () => {
+    editDirtyFieldsRef.current.add('items');
+    setEditItems((prev) => [
+      ...prev,
+      { description: '', quantity: 1, unit_price: 0, gst_rate: Number(editTax) || 0, item_type: 'Consultation' },
+    ]);
+  };
+
+  const handleEditRemoveItem = (index: number) => {
+    if (editItems.length <= 1) return;
+    editDirtyFieldsRef.current.add('items');
+    setEditItems((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleEditItemChange = (index: number, field: keyof ReceptionEditBillItem, value: any) => {
+    editDirtyFieldsRef.current.add('items');
+    setEditItems((prev) =>
+      prev.map((item, i) => (i === index ? { ...item, [field]: value } : item))
     );
-    const amt = Number(nextPaidAmount) || 0;
-    const refundVal = Number(nextRefundAmount) || 0;
-    const totalPaid = prevPaidVal + amt;
-    const netPaidVal = Math.max(0, totalPaid - refundVal);
-
-    if (refundVal > 0 && totalPaid > 0 && netPaidVal === 0) {
-      setEditPaymentStatus('Refunded');
-    } else if (netPaidVal >= totVal && totVal > 0) {
-      setEditPaymentStatus('Paid');
-    } else if (netPaidVal > 0) {
-      setEditPaymentStatus('Partial');
-    } else if (editingBill.paymentStatus === 'Cancelled' && amt === 0 && refundVal === 0) {
-      setEditPaymentStatus('Cancelled');
-    } else if (nextDueDate && nextDueDate < getTodayDateStr()) {
-      setEditPaymentStatus('Overdue');
-    } else {
-      setEditPaymentStatus('Pending');
-    }
   };
 
-  const handleEditFeeChange = (val: string) => {
-    const clean = val.replace(/[^0-9.]/g, '');
-    const parts = clean.split('.');
-    if (parts.length > 2) return;
-    setEditFee(clean);
-    const feeNum = Number(clean) || 0;
-    const percent = Number(editDiscountPercent) || 0;
-    if (feeNum > 0 && percent >= 0) {
-      const calculatedAmount = (feeNum * percent) / 100;
-      setEditDiscount(calculatedAmount > 0 ? String(Math.round(calculatedAmount * 100) / 100) : '0');
-    }
-  };
+  const editBillCalculations = useMemo(() => {
+    if (!editingBill) return null;
+    const subtotal = editItems.reduce(
+      (sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unit_price) || 0),
+      0
+    );
+    const discountAmount = subtotal * ((Number(editDiscountPercent) || 0) / 100);
+    const gstAmount = editItems.reduce(
+      (sum, item) =>
+        sum + (Number(item.quantity) || 0) * (Number(item.unit_price) || 0) * ((Number(item.gst_rate) || 0) / 100),
+      0
+    );
+    const grandTotal = Math.max(0, subtotal + gstAmount - discountAmount);
+    const paidAmount = Number(editingBill.paidAmount ?? 0);
+    const balanceAmount = Math.max(0, grandTotal - paidAmount);
+    return {
+      subtotal,
+      discountAmount,
+      gstAmount,
+      grandTotal,
+      paidAmount,
+      balanceAmount,
+    };
+  }, [editingBill, editItems, editDiscountPercent]);
 
-  const handleEditTaxChange = (val: string) => {
-    const clean = val.replace(/[^0-9.]/g, '');
-    const parts = clean.split('.');
-    if (parts.length > 2) return;
-    editDirtyFieldsRef.current.add('tax');
-    const taxNum = Number(clean);
-    const nextTax = !isNaN(taxNum) && taxNum > 100 ? '100' : clean;
-    setEditTax(nextTax);
-    recalculateEditPaymentStatus(editFee, nextTax, editDiscount, editPaidAmount, editRefundAmount, editDueDate);
-  };
-
-  const handleEditDiscountPercentChange = (val: string) => {
-    const clean = val.replace(/[^0-9.]/g, '');
-    const parts = clean.split('.');
-    if (parts.length > 2) return;
-    editDirtyFieldsRef.current.add('discount');
-    let percent = Number(clean) || 0;
-    if (percent > 100) {
-      percent = 100;
-      setEditDiscountPercent('100');
-    } else {
-      setEditDiscountPercent(clean);
-    }
-    const fee = Number(editFee) || 0;
-    let nextDiscount = editDiscount;
-    if (fee > 0 && percent >= 0) {
-      const calculatedAmount = (fee * percent) / 100;
-      nextDiscount = calculatedAmount > 0 ? String(Math.round(calculatedAmount * 100) / 100) : '0';
-      setEditDiscount(nextDiscount);
-    }
-    recalculateEditPaymentStatus(editFee, editTax, nextDiscount, editPaidAmount, editRefundAmount, editDueDate);
-  };
-
-  const handleEditDiscountChange = (val: string) => {
-    const clean = val.replace(/[^0-9.]/g, '');
-    const parts = clean.split('.');
-    if (parts.length > 2) return;
-    editDirtyFieldsRef.current.add('discount');
-    if (parts.length > 2) return;
-    let amount = Number(clean) || 0;
-    const fee = Number(editFee) || 0;
-    if (fee > 0 && amount > fee) {
-      amount = fee;
-      const clampedDiscount = String(fee);
-      setEditDiscount(clampedDiscount);
-      setEditDiscountPercent('100');
-      recalculateEditPaymentStatus(editFee, editTax, clampedDiscount, editPaidAmount, editRefundAmount, editDueDate);
-      return;
-    }
-    setEditDiscount(clean);
-    if (fee > 0 && amount >= 0) {
-      const calculatedPercent = Math.min(100, (amount / fee) * 100);
-      setEditDiscountPercent(calculatedPercent > 0 ? String(Math.round(calculatedPercent * 100) / 100) : '0');
-    }
-    recalculateEditPaymentStatus(editFee, editTax, clean, editPaidAmount, editRefundAmount, editDueDate);
-  };
-
-  const handleSaveEdit = async () => {
+  const handleSaveEdit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!editingBill) return;
 
-    const fee = Number(editFee);
-    if (Number.isNaN(fee) || fee <= 0) {
-      setError('Consultation fee must be a positive number.');
+    if (editItems.length === 0) {
+      setError('At least one billing item is required.');
       return;
+    }
+
+    for (const item of editItems) {
+      if (!String(item.description || '').trim()) {
+        setError('Each billing item must have a description.');
+        return;
+      }
+      if (!String(item.item_type || '').trim() || item.item_type === 'Other') {
+        setError('Each billing item must specify a valid item type.');
+        return;
+      }
+      const qty = Number(item.quantity);
+      const price = Number(item.unit_price);
+      const itemTax = Number(item.gst_rate);
+      if (Number.isNaN(qty) || qty < 1) {
+        setError('Item quantity must be at least 1.');
+        return;
+      }
+      if (Number.isNaN(price) || price < 0) {
+        setError('Item rate must be a non-negative number.');
+        return;
+      }
+      if (Number.isNaN(itemTax) || itemTax < 0 || itemTax > 100) {
+        setError('Item tax rate must be between 0 and 100.');
+        return;
+      }
     }
 
     const gstRate = Number(editTax) || 0;
     const discountPercent = Number(editDiscountPercent) || 0;
-    const discount = Number(editDiscount) || 0;
 
-    if (Number.isNaN(gstRate) || gstRate < 0) {
-      setError('GST Rate must be a non-negative number.');
+    if (Number.isNaN(gstRate) || gstRate < 0 || gstRate > 100) {
+      setError('GST / Tax Rate must be between 0 and 100.');
       return;
     }
     if (Number.isNaN(discountPercent) || discountPercent < 0 || discountPercent > 100) {
-      setError('Discount percent must be between 0 and 100.');
-      return;
-    }
-    if (Number.isNaN(discount) || discount < 0) {
-      setError('Discount must be a non-negative number.');
+      setError('Discount rate must be between 0 and 100.');
       return;
     }
 
@@ -684,36 +689,18 @@ export function ReceptionBillingPage() {
       return;
     }
 
-    const newlyCollected = Number(editPaidAmount) || 0;
-    const previousPaid = (editingBill.paidAmount !== undefined && editingBill.paidAmount !== null && editingBill.paidAmount > 0)
-      ? editingBill.paidAmount
-      : (editingBill.paymentStatus === 'Paid' ? (editingBill.totalAmount || fee) : 0);
-    const refund = Number(editRefundAmount) || 0;
-    const totalPaidAmount = previousPaid + newlyCollected;
-    const netPaid = Math.max(0, totalPaidAmount - refund);
-    const currentTotal = Math.max(0, fee - discount) + ((fee * gstRate) / 100);
-    const currentBalance = Math.max(0, Math.round((currentTotal - netPaid) * 100) / 100);
+    const normalizedItems = editItems.map((it) => ({
+      description: String(it.description).trim(),
+      quantity: Math.max(1, Number(it.quantity) || 1),
+      unit_price: Math.max(0, Number(it.unit_price) || 0),
+      gst_rate: Math.max(0, Math.min(100, Number(it.gst_rate) || 0)),
+      item_type: String(it.item_type).trim(),
+    }));
 
-    const remainingBeforeNew = Math.max(0, Math.round((currentTotal - (previousPaid - refund)) * 100) / 100);
-    if (newlyCollected > 0 && remainingBeforeNew > 0 && newlyCollected > remainingBeforeNew) {
-      const msg = `Payment amount (₹${newlyCollected}) cannot exceed the remaining balance of ₹${remainingBeforeNew}.`;
-      toast.warning(msg);
-      setError(msg);
-      return;
-    }
-
-    let finalStatus: ReceptionPaymentStatus = editPaymentStatus;
-    if (finalStatus !== 'Cancelled' && finalStatus !== 'Refunded') {
-      if (netPaid >= currentTotal && currentTotal > 0) {
-        finalStatus = 'Paid';
-      } else if (netPaid > 0 && currentBalance > 0) {
-        finalStatus = 'Partial';
-      } else if (editDueDate && editDueDate < new Date().toISOString().split('T')[0] && currentBalance > 0) {
-        finalStatus = 'Overdue';
-      } else if (currentBalance > 0 && netPaid === 0) {
-        finalStatus = 'Pending';
-      }
-    }
+    const computedSubtotal = Math.round(
+      normalizedItems.reduce((sum, it) => sum + it.quantity * it.unit_price, 0) * 100
+    ) / 100;
+    const computedDiscountAmount = Math.round(computedSubtotal * (discountPercent / 100) * 100) / 100;
 
     setActionLoading(true);
     setError(null);
@@ -722,20 +709,15 @@ export function ReceptionBillingPage() {
       const trimmedEditNotes = editNotes.trim();
       const notesChanged = trimmedEditNotes !== initialEditNotesRef.current;
       const success = await updateReceptionBill(editingBill, {
-        consultationFee: fee,
+        consultationFee: computedSubtotal,
         gstRate,
         tax: gstRate,
         discountPercent,
-        discount,
-        paidAmount: totalPaidAmount,
-        newlyCollectedAmount: newlyCollected,
-        paymentMode: editPaymentMode,
-        refundAmount: refund,
-        refundReason: editRefundReason.trim() || undefined,
-        refundMode: editRefundMode,
-        paymentStatus: finalStatus,
+        discount: computedDiscountAmount,
+        paymentStatus: editPaymentStatus,
         notes: notesChanged ? trimmedEditNotes : undefined,
         dueDate: editDueDate,
+        items: normalizedItems,
       });
 
       if (success) {
@@ -766,7 +748,6 @@ export function ReceptionBillingPage() {
         saveStoredLocalBill(partialBill);
         setBills((prev) => prev.map(b => (b.id === partialBill.id || b.billId === partialBill.billId || b.billNumber === partialBill.billNumber) ? partialBill : b));
         setEditingBill(partialBill);
-        setEditPaidAmount('0');
         setEditPaymentStatus(partialBill.paymentStatus);
         const stuckMsg = `Billing update stopped at backend state (Paid: Rs. ${(partialBill.paidAmount ?? 0).toLocaleString()}, Balance: Rs. ${(partialBill.balanceAmount ?? 0).toLocaleString()}, Status: ${partialBill.paymentStatus}): ${errMsg}`;
         setError(stuckMsg);
@@ -2046,8 +2027,7 @@ export function ReceptionBillingPage() {
         tax: gstRate,
         discountPercent,
         discount,
-        paidAmount: Number(genPaidAmount) || 0,
-        paymentMode: genPaymentMode,
+        paidAmount: 0,
         dueDate: genDueDate || new Date().toISOString().split('T')[0],
         notes: genNotes.trim() || undefined,
       });
@@ -3389,49 +3369,6 @@ export function ReceptionBillingPage() {
                   </div>
                 );
               })()}
-
-              {/* Payment Collection Options while Bill Generating */}
-              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider">{t('receptionBilling.modals.paymentCollectionRefund', 'Payment Collection & Refund')}</span>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${(Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0
-                    ? 'bg-emerald-100 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-500/20'
-                    : (Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) > 0
-                      ? 'bg-amber-100 dark:bg-amber-500/10 text-amber-800 dark:text-amber-400 border border-amber-300 dark:border-amber-500/20'
-                      : 'bg-neutral-200 dark:bg-slate-800 text-neutral-700 dark:text-neutral-300'
-                    }`}>
-                    {t('receptionBilling.modals.status', 'Status')}: {(Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0 ? (t('receptionBilling.statuses.paid', t('billingPage.statuses.paid', 'Paid'))) : ((Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) > 0 ? (t('receptionBilling.statuses.partial', t('billingPage.statuses.partiallyPaid', 'Partial'))) : (t('receptionBilling.statuses.pending', t('billingPage.statuses.pending', 'Pending'))))}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.collectPaymentRs', 'Collect Payment (₹)')}</label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      placeholder="0"
-                      value={genPaidAmount}
-                      onKeyDown={blockInvalidNumberKeys}
-                      onChange={(e) => setGenPaidAmount(e.target.value.replace(/[^0-9.]/g, ''))}
-                      className="w-full bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-xs font-mono text-emerald-700 dark:text-emerald-400 font-bold focus:outline-none focus:border-indigo-600"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.paymentMode', 'Payment Mode')}</label>
-                    <select
-                      value={genPaymentMode}
-                      onChange={(e) => setGenPaymentMode(e.target.value)}
-                      className="w-full bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 font-medium cursor-pointer"
-                    >
-                      <option value="Cash">{t('receptionBilling.modals.cash', 'Cash')}</option>
-                      <option value="UPI">{t('receptionBilling.modals.upi', 'UPI')}</option>
-                      <option value="Debit Card">{t('receptionBilling.modals.debitCard', 'Debit Card')}</option>
-                      <option value="Credit Card">{t('receptionBilling.modals.creditCard', 'Credit Card')}</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
             </div>
 
             <div className="flex gap-3 pt-3.5 border-t border-neutral-100 dark:border-white/10 mt-3.5 shrink-0">
@@ -3461,337 +3398,308 @@ export function ReceptionBillingPage() {
         </>
       )}
 
-      {editModalOpen && editingBill && (
-        <>
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-40 transition-opacity" onClick={() => setEditModalOpen(false)} />
-          <div className="fixed inset-y-0 right-0 z-50 w-full sm:w-[500px] h-full bg-white dark:bg-[#0b0f19] shadow-2xl border-l border-neutral-200 dark:border-white/10 p-5 sm:p-6 text-neutral-800 dark:text-neutral-200 flex flex-col overflow-hidden slide-in-right">
-            <div className="flex items-center justify-between pb-3.5 border-b border-neutral-100 dark:border-white/10 shrink-0 mb-3.5">
-              <div>
-                <h3 className="text-sm font-bold text-neutral-900 dark:text-white uppercase tracking-wider">{t('receptionBilling.modals.editTitle', 'Edit Billing Information')}</h3>
-                <p className="text-[11px] text-neutral-500 dark:text-neutral-400 font-mono mt-0.5">Bill #{editingBill.billNumber || editingBill.billId}</p>
+      <Sheet
+        open={editModalOpen && Boolean(editingBill)}
+        onOpenChange={(open) => {
+          if (!open) {
+            editOpenSeqRef.current++;
+            setEditModalOpen(false);
+            setEditingBill(null);
+          }
+        }}
+      >
+        <SheetContent className="sm:max-w-xl md:max-w-2xl bg-white/95 dark:bg-neutral-900/95 backdrop-blur-2xl border-l border-white/40 shadow-2xl">
+          <SheetHeader>
+            <SheetTitle>{t('billingPage.modals.modifyInvoice', 'Modify Invoice')}</SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            {loadingEditDetail && editItems.length === 0 ? (
+              <div className="py-12 flex flex-col items-center justify-center gap-3 text-neutral-400 dark:text-neutral-500">
+                <Loader2 size={24} className="animate-spin text-indigo-600" />
+                <span className="text-xs font-medium">{t('common.loading', 'Fetching invoice details...')}</span>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs px-2.5 py-1 rounded-full font-semibold bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-500/20">
-                  {editingBill.patientName}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setEditModalOpen(false)}
-                  className="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 transition-colors cursor-pointer p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-white/5"
-                >
-                  <XCircle size={18} />
-                </button>
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto pr-1 space-y-3.5 text-xs text-neutral-700 dark:text-neutral-300 custom-scrollbar">
-              <div>
-                <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 flex items-center gap-1 mb-1">
-                  <span>{t('receptionBilling.modals.consultationFeeLabel', 'Consultation Fee (₹) *')}</span>
-                  <Lock size={11} className="text-neutral-400" />
-                </label>
-                <input
-                  type="text"
-                  readOnly
-                  disabled
-                  placeholder="0"
-                  value={editFee}
-                  className="w-full bg-neutral-100/80 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs font-bold text-neutral-500 dark:text-neutral-400 shadow-2xs font-mono cursor-not-allowed select-none opacity-85"
-                />
-                <p className="text-[10px] text-neutral-400 mt-1 font-medium flex items-center gap-1">
-                  <Lock size={10} className="text-neutral-400 shrink-0" />
-                  <span>{t('receptionBilling.modals.feeLockedHint', 'Consultation fee is locked and cannot be edited.')}</span>
-                </p>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.gstRate', 'GST Rate (%)')}</label>
+            ) : (
+              <form onSubmit={handleSaveEdit} className="space-y-4">
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">
+                    {t('billingPage.modals.discount', 'Discount Rate (%)')}
+                  </label>
                   <input
-                    type="text"
-                    inputMode="decimal"
-                    placeholder="0"
-                    value={editTax}
-                    onKeyDown={blockInvalidNumberKeys}
-                    onChange={(e) => handleEditTaxChange(e.target.value)}
-                    className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900 font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.discountPercent', 'Discount (%)')}</label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    placeholder="0"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
                     value={editDiscountPercent}
-                    onKeyDown={blockInvalidNumberKeys}
-                    onChange={(e) => handleEditDiscountPercentChange(e.target.value)}
-                    className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900 font-mono"
+                    onChange={(e) => {
+                      editDirtyFieldsRef.current.add('discount');
+                      const rawVal = e.target.value;
+                      if (rawVal === '') {
+                        setEditDiscountPercent('');
+                        return;
+                      }
+                      const clamped = Math.max(0, Math.min(100, Number(rawVal) || 0));
+                      setEditDiscountPercent(String(clamped));
+                    }}
+                    className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
-                <div>
-                  <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.discountRs', 'Discount (₹)')}</label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    placeholder="0"
-                    value={editDiscount}
-                    onKeyDown={blockInvalidNumberKeys}
-                    onChange={(e) => handleEditDiscountChange(e.target.value)}
-                    className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900 font-mono"
-                  />
-                </div>
-              </div>
 
-              <div>
-                <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.dueDate', 'Due Date *')}</label>
-                <input
-                  type="date"
-                  min={minEditDueDate}
-                  value={editDueDate}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    const nextDate = minEditDueDate && val && val < minEditDueDate ? minEditDueDate : val;
-                    setEditDueDate(nextDate);
-                    recalculateEditPaymentStatus(editFee, editTax, editDiscount, editPaidAmount, editRefundAmount, nextDate);
-                  }}
-                  className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900 shadow-2xs cursor-pointer"
-                />
-              </div>
-
-              {/* Payment Collection & Refund Options for Edit Billing */}
-              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 space-y-2.5">
-                <div className="text-[10px] font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider">{t('receptionBilling.modals.paymentCollectionRefund', 'Payment Collection & Refund')}</div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.collectPaymentRs', 'Collect Payment (₹)')}</label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      placeholder="0"
-                      value={editPaidAmount}
-                      onKeyDown={blockInvalidNumberKeys}
-                      onChange={(e) => {
-                        const val = e.target.value.replace(/[^0-9.]/g, '');
-                        setEditPaidAmount(val);
-                        recalculateEditPaymentStatus(editFee, editTax, editDiscount, val, editRefundAmount, editDueDate);
-                      }}
-                      className="w-full bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-xs font-mono text-emerald-700 dark:text-emerald-400 font-bold focus:outline-none focus:border-indigo-600"
-                    />
-                    {editingBill && (() => {
-                      const feeVal = Number(editFee) || 0;
-                      const discVal = Number(editDiscount) || 0;
-                      const taxVal = Number(editTax) || 0;
-                      const totVal = Math.max(0, feeVal - discVal) + ((feeVal * taxVal) / 100);
-                      const prevPaidVal = Number((editingBill.paidAmount !== undefined && editingBill.paidAmount !== null && editingBill.paidAmount > 0)
-                        ? editingBill.paidAmount
-                        : (editingBill.paymentStatus === 'Paid' ? (editingBill.totalAmount || totVal) : 0));
-                      const refundVal = Number(editRefundAmount) || 0;
-                      const netPrevPaid = Math.max(0, prevPaidVal - refundVal);
-                      const remBalance = Math.max(0, Math.round((totVal - netPrevPaid) * 100) / 100);
-                      const newCollectionVal = Number(editPaidAmount) || 0;
-                      const newBalanceVal = Math.max(0, Math.round((remBalance - newCollectionVal) * 100) / 100);
-
-                      return (
-                        <div className="space-y-1 mt-1 font-mono text-[10px]">
-                          {prevPaidVal > 0 && (
-                            <p className="text-neutral-500 dark:text-neutral-400">
-                              {t('receptionBilling.modals.previouslyPaid', 'Previously Paid:')}{' '}
-                              <span className="font-bold text-neutral-700 dark:text-neutral-300">Rs. {prevPaidVal}</span>
-                            </p>
-                          )}
-                          {remBalance > 0 && (
-                            <div className="flex items-center justify-between gap-1 pt-0.5">
-                              <span className="text-amber-600 dark:text-amber-400 font-medium">
-                                {t('receptionBilling.modals.balanceDue', 'Balance Due:')} <span className="font-bold">Rs. {remBalance}</span>
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditPaidAmount(String(remBalance));
-                                  setEditPaymentStatus('Paid');
-                                }}
-                                className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 dark:bg-emerald-500/20 dark:hover:bg-emerald-500/30 text-emerald-800 dark:text-emerald-300 font-bold cursor-pointer transition-colors"
-                              >
-                                {t('receptionBilling.modals.collectAll', 'Collect Full')} (₹{remBalance})
-                              </button>
-                            </div>
-                          )}
-                          {newCollectionVal > 0 && (
-                            <p className={`text-[10px] font-semibold ${newCollectionVal > remBalance && remBalance > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                              {newCollectionVal > remBalance && remBalance > 0
-                                ? `Exceeds balance by ₹${Math.round((newCollectionVal - remBalance) * 100) / 100}`
-                                : `New Balance: Rs. ${newBalanceVal} ${newBalanceVal === 0 ? '(Fully Paid)' : ''}`}
-                            </p>
-                          )}
-                        </div>
-                      );
-                    })()}
-                  </div>
-                  <div>
-                    <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.paymentMode', 'Payment Mode')}</label>
-                    <select
-                      value={editPaymentMode}
-                      onChange={(e) => setEditPaymentMode(e.target.value)}
-                      className="w-full bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 font-medium cursor-pointer"
-                    >
-                      <option value="Cash">{t('receptionBilling.modals.cash', 'Cash')}</option>
-                      <option value="UPI">{t('receptionBilling.modals.upi', 'UPI')}</option>
-                      <option value="Debit Card">{t('receptionBilling.modals.debitCard', 'Debit Card')}</option>
-                      <option value="Credit Card">{t('receptionBilling.modals.creditCard', 'Credit Card')}</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="pt-2 border-t border-neutral-200 dark:border-white/10 space-y-2">
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.refundAmountRs', 'Refund Amount (₹)')}</label>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        placeholder="0"
-                        value={editRefundAmount}
-                        onKeyDown={blockInvalidNumberKeys}
-                        onChange={(e) => {
-                          const val = e.target.value.replace(/[^0-9.]/g, '');
-                          setEditRefundAmount(val);
-                          recalculateEditPaymentStatus(editFee, editTax, editDiscount, editPaidAmount, val, editDueDate);
-                        }}
-                        className="w-full bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-xs font-mono text-rose-700 dark:text-rose-400 font-bold focus:outline-none focus:border-rose-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.refundMode', 'Refund Mode')}</label>
-                      <select
-                        value={editRefundMode}
-                        onChange={(e) => setEditRefundMode(e.target.value)}
-                        className="w-full bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 font-medium cursor-pointer"
-                      >
-                        <option value="Cash">{t('receptionBilling.modals.cash', 'Cash')}</option>
-                        <option value="UPI">{t('receptionBilling.modals.upi', 'UPI')}</option>
-                        <option value="Debit Card">{t('receptionBilling.modals.debitCard', 'Debit Card')}</option>
-                        <option value="Credit Card">{t('receptionBilling.modals.creditCard', 'Credit Card')}</option>
-                      </select>
-                    </div>
-                  </div>
-                  {Number(editRefundAmount) > 0 && (
-                    <input
-                      type="text"
-                      placeholder={t('receptionBilling.modals.refundReason', 'Reason for refund...')}
-                      value={editRefundReason}
-                      onChange={(e) => setEditRefundReason(e.target.value)}
-                      className="w-full bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-600"
-                    />
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 flex items-center gap-1 mb-1">
-                  <span>{t('receptionBilling.modals.paymentStatus', 'Payment Status')}</span>
-                  <Lock size={11} className="text-neutral-400" />
-                </label>
-                <div className="cursor-not-allowed">
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">
+                    {t('billingPage.modals.invoiceStatus', 'Invoice Status')}
+                  </label>
                   <select
-                    disabled
-                    tabIndex={-1}
                     value={editPaymentStatus}
-                    className="w-full bg-neutral-100/80 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-500 dark:text-neutral-400 shadow-2xs cursor-not-allowed select-none pointer-events-none opacity-85"
+                    onChange={(e) => {
+                      editDirtyFieldsRef.current.add('status');
+                      setEditPaymentStatus(e.target.value as ReceptionPaymentStatus);
+                    }}
+                    className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
                   >
-                    <option value="Pending">{t('receptionBilling.statuses.pending', t('billingPage.statuses.pending', 'Pending'))}</option>
-                    <option value="Paid">{t('receptionBilling.statuses.paid', t('billingPage.statuses.paid', 'Paid'))}</option>
-                    <option value="Partial">{t('receptionBilling.statuses.partial', t('billingPage.statuses.partiallyPaid', 'Partial'))}</option>
-                    <option value="Cancelled">{t('receptionBilling.statuses.cancelled', t('billingPage.statuses.cancelled', 'Cancelled'))}</option>
-                    <option value="Overdue">{t('receptionBilling.statuses.overdue', t('billingPage.statuses.overdue', 'Overdue'))}</option>
-                    <option value="Refunded">{t('receptionBilling.statuses.refunded', t('billingPage.statuses.refunded', 'Refunded'))}</option>
+                    <option value="Pending">{t('billingPage.statuses.pending', 'Pending')}</option>
+                    <option value="Partial">{t('billingPage.statuses.partiallyPaid', 'Partially Paid')}</option>
+                    <option value="Paid">{t('billingPage.statuses.paid', 'Paid')}</option>
+                    <option value="Overdue">{t('billingPage.statuses.overdue', 'Overdue')}</option>
+                    <option value="Cancelled">{t('billingPage.statuses.cancelled', 'Cancelled')}</option>
+                    <option value="Refunded">{t('billingPage.statuses.refunded', 'Refunded')}</option>
                   </select>
                 </div>
-              </div>
 
-              <div>
-                <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.notes', 'Notes')}</label>
-                <input
-                  type="text"
-                  placeholder={t('receptionBilling.modals.notesPlaceholder', 'Optional billing notes...')}
-                  value={editNotes}
-                  onChange={(e) => {
-                    editDirtyFieldsRef.current.add('notes');
-                    setEditNotes(e.target.value);
-                  }}
-                  className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900"
-                />
-              </div>
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">
+                    {t('billingPage.modals.dueDate', 'Due Date')}
+                  </label>
+                  <input
+                    type="date"
+                    min={minEditDueDate}
+                    value={editDueDate}
+                    onChange={(e) => {
+                      editDirtyFieldsRef.current.add('dueDate');
+                      const val = e.target.value;
+                      const nextDate = minEditDueDate && val && val < minEditDueDate ? minEditDueDate : val;
+                      setEditDueDate(nextDate);
+                    }}
+                    className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
 
-              <div className="rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/90 dark:bg-slate-900/60 p-3 space-y-1.5 text-xs text-neutral-800 dark:text-neutral-200">
-                <div className="text-[10px] font-bold text-neutral-800 dark:text-white uppercase tracking-wider mb-1 border-b border-neutral-200 dark:border-white/10 pb-1">
-                  {t('receptionBilling.modals.billDetails', 'Bill Details')}
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">
+                    {t('billingPage.modals.gstRate', 'GST / Tax Rate (%)')}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    value={editTax}
+                    onChange={(e) => {
+                      editDirtyFieldsRef.current.add('tax');
+                      const rate = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                      setEditTax(e.target.value === '' ? '' : String(rate));
+                      setEditItems((prev) => prev.map((it) => ({ ...it, gst_rate: rate })));
+                    }}
+                    className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                  />
                 </div>
-                <div className="flex justify-between items-center text-neutral-700 dark:text-neutral-300">
-                  <span>{t('receptionBilling.table.consultationFee', 'Consultation Fee')}:</span>
-                  <span className="font-mono font-semibold text-neutral-900 dark:text-white">
-                    Rs. {(Number(editFee) || 0).toLocaleString()}
-                  </span>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">
+                    {t('billingPage.modals.notes', 'Notes / Remarks')}
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={editNotes}
+                    onChange={(e) => {
+                      editDirtyFieldsRef.current.add('notes');
+                      setEditNotes(e.target.value);
+                    }}
+                    className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                  />
                 </div>
-                {Number(editDiscount) > 0 && (
-                  <div className="flex justify-between items-center text-neutral-700 dark:text-neutral-300 font-medium">
-                    <span>{t('billingPage.details.discount', 'Discount')} ({editDiscountPercent}%):</span>
-                    <span className="font-mono font-bold text-neutral-900 dark:text-white">
-                      -Rs. {(Number(editDiscount) || 0).toLocaleString()}
-                    </span>
+
+                {/* Edit Items Section */}
+                <div className="pt-2 border-t border-neutral-100 dark:border-neutral-800/50">
+                  <div className="flex items-center justify-between mb-3">
+                    <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">
+                      {t('billingPage.modals.billingItems', 'Billing Items')}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleEditAddItem}
+                      className="flex items-center gap-1 text-[10px] font-bold text-indigo-600 hover:text-indigo-700 cursor-pointer"
+                    >
+                      <Plus size={12} /> {t('billingPage.modals.addItem', 'Add Item')}
+                    </button>
+                  </div>
+
+                  <div className="space-y-2 max-h-[260px] overflow-y-auto overflow-x-auto pr-1 min-w-0">
+                    {editItems.length > 0 && (
+                      <div className="px-3 pb-1 hidden sm:grid grid-cols-[1.75rem_minmax(6.5rem,1fr)_6rem_4.75rem_5.5rem_4rem] gap-2 text-[9px] font-bold uppercase text-neutral-400 dark:text-neutral-500 tracking-wider items-end min-w-[34rem]">
+                        <div className="w-7 shrink-0"></div>
+                        <div className="min-w-0">{t('billingPage.modals.itemDescription', 'Description')}</div>
+                        <div className="min-w-0 leading-tight">{t('billingPage.modals.itemType', 'Item Type')}</div>
+                        <div className="min-w-0 leading-tight">{t('billingPage.modals.quantity', 'Quantity')}</div>
+                        <div className="min-w-0 leading-tight">{t('billingPage.modals.unitPrice', 'Rate (₹)')}</div>
+                        <div className="min-w-0 leading-tight">{t('billingPage.modals.tax', 'Tax (%)')}</div>
+                      </div>
+                    )}
+                    {editItems.map((item, idx) => (
+                      <div
+                        key={idx}
+                        className="p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 flex flex-wrap sm:grid sm:grid-cols-[1.75rem_minmax(6.5rem,1fr)_6rem_4.75rem_5.5rem_4rem] gap-2 items-center min-w-0 sm:min-w-[34rem]"
+                      >
+                        <div className="w-7 shrink-0 flex justify-center">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleEditRemoveItem(idx);
+                            }}
+                            disabled={editItems.length === 1}
+                            className="p-1.5 rounded hover:bg-rose-50 text-rose-600 hover:text-rose-700 disabled:opacity-20 cursor-pointer"
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+                        <div className="flex-1 min-w-[100px] sm:min-w-0">
+                          <input
+                            type="text"
+                            required
+                            placeholder="Description..."
+                            value={item.description}
+                            onChange={(e) => handleEditItemChange(idx, 'description', e.target.value)}
+                            className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2.5 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none"
+                          />
+                        </div>
+                        <div className="w-24 sm:w-auto shrink-0 min-w-0 flex flex-col gap-1">
+                          <select
+                            value={['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) ? item.item_type : 'Other'}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              handleEditItemChange(idx, 'item_type', val);
+                            }}
+                            className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none"
+                          >
+                            <option value="Consultation">{t('billingPage.billTypes.consultation', 'Consultation')}</option>
+                            <option value="Laboratory">{t('billingPage.billTypes.laboratory', 'Laboratory')}</option>
+                            <option value="Pharmacy">{t('billingPage.billTypes.pharmacy', 'Pharmacy')}</option>
+                            <option value="Room Rent">{t('billingPage.billTypes.roomRent', 'Room Rent')}</option>
+                            <option value="Surgery">{t('billingPage.billTypes.surgery', 'Surgery')}</option>
+                            <option value="Other">{t('billingPage.billTypes.other', 'Other')}</option>
+                          </select>
+                          {!['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) && (
+                            <input
+                              type="text"
+                              required
+                              placeholder="Specify type..."
+                              value={item.item_type === 'Other' ? '' : item.item_type}
+                              onChange={(e) => handleEditItemChange(idx, 'item_type', e.target.value || 'Other')}
+                              className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2 py-1 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none mt-1"
+                            />
+                          )}
+                        </div>
+                        <div className="w-14 sm:w-auto shrink-0 min-w-0">
+                          <input
+                            type="number"
+                            required
+                            min="1"
+                            placeholder="Qty"
+                            value={item.quantity}
+                            onChange={(e) => handleEditItemChange(idx, 'quantity', Math.max(1, Number(e.target.value)))}
+                            className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none font-mono"
+                          />
+                        </div>
+                        <div className="w-20 sm:w-auto shrink-0 min-w-0">
+                          <input
+                            type="number"
+                            required
+                            min="0"
+                            step="0.01"
+                            placeholder="Price"
+                            value={item.unit_price}
+                            onChange={(e) => handleEditItemChange(idx, 'unit_price', e.target.value)}
+                            className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none font-mono"
+                          />
+                        </div>
+                        <div className="w-16 sm:w-auto shrink-0 min-w-0">
+                          <input
+                            type="number"
+                            required
+                            min="0"
+                            max="100"
+                            step="0.01"
+                            placeholder="Tax %"
+                            value={item.gst_rate}
+                            onChange={(e) => handleEditItemChange(idx, 'gst_rate', Math.max(0, Math.min(100, Number(e.target.value))))}
+                            className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none font-mono"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Financial Summary Preview */}
+                {editBillCalculations && (
+                  <div className="p-4 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 space-y-2 text-xs font-semibold text-neutral-600 dark:text-neutral-400">
+                    <h4 className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-2">
+                      {t('billingPage.details.financialSummary', 'Financial Summary')}
+                    </h4>
+                    <div className="flex justify-between">
+                      <span>{t('billingPage.details.subtotal', 'Subtotal')}</span>
+                      <span className="text-neutral-900 dark:text-neutral-100 font-mono">₹{editBillCalculations.subtotal.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between text-rose-600">
+                      <span>{t('billingPage.modals.discountAmount', 'Discount Amount')}</span>
+                      <span className="font-mono">-₹{editBillCalculations.discountAmount.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>{t('billingPage.modals.taxAmount', 'Tax Amount')}</span>
+                      <span className="text-neutral-900 dark:text-neutral-100 font-mono">+₹{editBillCalculations.gstAmount.toFixed(2)}</span>
+                    </div>
+                    <div className="border-t border-neutral-200 dark:border-neutral-800 pt-2 flex justify-between text-neutral-900 dark:text-neutral-100 font-bold text-sm">
+                      <span>{t('billingPage.details.grandTotal', 'Grand Total')}</span>
+                      <span className="font-mono text-indigo-600">₹{editBillCalculations.grandTotal.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between text-emerald-600 font-bold">
+                      <span>{t('billingPage.details.paidAmount', 'Paid Amount')}</span>
+                      <span className="font-mono">₹{editBillCalculations.paidAmount.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between text-amber-600 font-bold">
+                      <span>{t('billingPage.details.balanceAmount', 'Balance Amount')}</span>
+                      <span className="font-mono">₹{editBillCalculations.balanceAmount.toFixed(2)}</span>
+                    </div>
                   </div>
                 )}
-                {Number(editTax) > 0 && (
-                  <div className="flex justify-between items-center text-neutral-700 dark:text-neutral-300">
-                    <span>{t('billingPage.details.gst', 'GST')} ({editTax}%):</span>
-                    <span className="font-mono font-semibold text-neutral-900 dark:text-white">
-                      +Rs. {(Math.round((((Number(editFee) || 0) * (Number(editTax) || 0)) / 100) * 100) / 100).toLocaleString()}
-                    </span>
-                  </div>
-                )}
-                <div className="flex justify-between items-center text-neutral-900 dark:text-white pt-1.5 border-t border-neutral-200 dark:border-white/10 font-bold">
-                  <span className="text-xs uppercase tracking-wide text-neutral-900 dark:text-white">{t('receptionBilling.modals.totalPayable', 'Total Payable')}:</span>
-                  <span className="font-mono text-sm text-neutral-900 dark:text-white font-bold">
-                    Rs. {(
-                      Math.max(0, (Number(editFee) || 0) - (Number(editDiscount) || 0)) +
-                      (((Number(editFee) || 0) * (Number(editTax) || 0)) / 100)
-                    ).toLocaleString()}
-                  </span>
-                </div>
-              </div>
-            </div>
 
-            <div className="flex gap-3 pt-3.5 border-t border-neutral-100 dark:border-white/10 mt-3.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  editOpenSeqRef.current++;
-                  setEditModalOpen(false);
-                  setEditingBill(null);
-                }}
-                className="flex-1 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-slate-800 hover:bg-neutral-100 dark:hover:bg-slate-700 text-neutral-700 dark:text-neutral-200 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer shadow-xs"
-              >
-                {t('receptionBilling.modals.cancel', 'Cancel')}
-              </button>
-              <button
-                type="button"
-                disabled={actionLoading}
-                onClick={handleSaveEdit}
-                className="flex-1 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-700 to-indigo-800 hover:from-indigo-500 hover:to-indigo-700 text-white font-bold text-xs py-2.5 px-4 shadow-[0_4px_14px_0_rgba(99,102,241,0.39)] hover:shadow-[0_6px_20px_rgba(99,102,241,0.55)] border border-indigo-500/30 active:scale-95 transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {actionLoading ? (
-                  <span className="flex items-center justify-center gap-1.5">
-                    <Loader2 size={13} className="animate-spin text-white" /> {t('receptionBilling.modals.saving', 'Saving...')}
-                  </span>
-                ) : (
-                  t('receptionBilling.modals.saveChanges', 'Save Changes')
-                )}
-              </button>
-            </div>
-          </div>
-        </>
-      )}
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      editOpenSeqRef.current++;
+                      setEditModalOpen(false);
+                      setEditingBill(null);
+                    }}
+                    className="flex-1 py-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-300 font-bold text-xs transition-all cursor-pointer"
+                  >
+                    {t('billingPage.modals.cancel', 'Cancel')}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={actionLoading}
+                    className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-55"
+                  >
+                    {actionLoading ? <Loader2 size={12} className="animate-spin m-auto" /> : t('billingPage.modals.saveModifications', 'Save Modifications')}
+                  </button>
+                </div>
+              </form>
+            )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       {deleteModalOpen && billToDelete && (
         <>

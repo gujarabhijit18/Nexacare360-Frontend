@@ -118,6 +118,7 @@ export interface ReceptionBillItem {
   unitPrice: number;
   lineTotal: number;
   itemType?: string;
+  gstRate?: number;
 }
 
 export interface BillSummaryDetail extends ReceptionBill {

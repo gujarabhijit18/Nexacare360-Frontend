@@ -2252,6 +2252,62 @@ export function NurseShiftsPage() {
         </div>
       )}
 
+      {/* Metrics Row matching Patient Management BentoGrid */}
+      <BentoGrid className="!grid !grid-cols-[repeat(auto-fit,minmax(190px,1fr))] !gap-3 min-w-0">
+        <BentoCell>
+          <StatCard
+            title="Shift Timing"
+            value={loading ? '...' : shiftTiming}
+            hint={loading ? nt.common.loading : shiftTitle}
+            icon={Clock}
+            color="blue"
+            className={`cursor-pointer transition-all duration-200 h-full hover:scale-[1.02] ${
+              activeTab === 'attendance' ? 'ring-2 ring-blue-500 shadow-md shadow-blue-500/10' : ''
+            }`}
+            role="button"
+            tabIndex={0}
+            onClick={() => setActiveTab('attendance')}
+          />
+        </BentoCell>
+
+        <BentoCell>
+          <StatCard
+            title={nt.shifts.handoverNotes}
+            value={loading ? '...' : totalHandoverCount}
+            hint={nt.shifts.handoverNotesHint}
+            icon={FileText}
+            color="purple"
+            className={`cursor-pointer transition-all duration-200 h-full hover:scale-[1.02] ${
+              activeTab === 'handover' ? 'ring-2 ring-purple-500 shadow-md shadow-purple-500/10' : ''
+            }`}
+            role="button"
+            tabIndex={0}
+            onClick={() => setActiveTab('handover')}
+          />
+        </BentoCell>
+
+        <BentoCell>
+          <StatCard
+            title={nt.shifts.currentStatus}
+            value={loading ? 'Loading...' : isCheckedIn ? 'On Duty' : isCompletedToday ? 'Completed' : 'Off Duty'}
+            hint={nt.shifts.currentStatusHint}
+            icon={UserCheck}
+            color={loading ? 'blue' : isCheckedIn || isCompletedToday ? 'emerald' : 'amber'}
+            showAlertDot={!loading && !isCheckedIn && !isCompletedToday}
+            className={`transition-all duration-200 h-full ${
+              loading || isMarkingAttendance
+                ? 'opacity-70 cursor-wait'
+                : isCompletedToday
+                ? 'cursor-default'
+                : 'cursor-pointer hover:scale-[1.02]'
+            }`}
+            role={isCompletedToday ? undefined : 'button'}
+            tabIndex={isCompletedToday ? undefined : 0}
+            onClick={isCompletedToday ? undefined : handleToggleAttendance}
+          />
+        </BentoCell>
+      </BentoGrid>
+
       {/* Today's Attendance & Work Hours Card (Check-In/Out, Times, Total Hours, Timing Flags) */}
       <div className="bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 rounded-2xl shadow-xs overflow-hidden">
         {/* Header Strip: Title, Timing Badges, Check In/Out Actions Only */}
@@ -2394,62 +2450,6 @@ export function NurseShiftsPage() {
           />
         </div>
       </div>
-
-      {/* Metrics Row matching Patient Management BentoGrid */}
-      <BentoGrid className="!grid !grid-cols-[repeat(auto-fit,minmax(190px,1fr))] !gap-3 min-w-0">
-        <BentoCell>
-          <StatCard
-            title="Shift Timing"
-            value={loading ? '...' : shiftTiming}
-            hint={loading ? nt.common.loading : shiftTitle}
-            icon={Clock}
-            color="blue"
-            className={`cursor-pointer transition-all duration-200 h-full hover:scale-[1.02] ${
-              activeTab === 'attendance' ? 'ring-2 ring-blue-500 shadow-md shadow-blue-500/10' : ''
-            }`}
-            role="button"
-            tabIndex={0}
-            onClick={() => setActiveTab('attendance')}
-          />
-        </BentoCell>
-
-        <BentoCell>
-          <StatCard
-            title={nt.shifts.handoverNotes}
-            value={loading ? '...' : totalHandoverCount}
-            hint={nt.shifts.handoverNotesHint}
-            icon={FileText}
-            color="purple"
-            className={`cursor-pointer transition-all duration-200 h-full hover:scale-[1.02] ${
-              activeTab === 'handover' ? 'ring-2 ring-purple-500 shadow-md shadow-purple-500/10' : ''
-            }`}
-            role="button"
-            tabIndex={0}
-            onClick={() => setActiveTab('handover')}
-          />
-        </BentoCell>
-
-        <BentoCell>
-          <StatCard
-            title={nt.shifts.currentStatus}
-            value={loading ? 'Loading...' : isCheckedIn ? 'On Duty' : isCompletedToday ? 'Completed' : 'Off Duty'}
-            hint={nt.shifts.currentStatusHint}
-            icon={UserCheck}
-            color={loading ? 'blue' : isCheckedIn || isCompletedToday ? 'emerald' : 'amber'}
-            showAlertDot={!loading && !isCheckedIn && !isCompletedToday}
-            className={`transition-all duration-200 h-full ${
-              loading || isMarkingAttendance
-                ? 'opacity-70 cursor-wait'
-                : isCompletedToday
-                ? 'cursor-default'
-                : 'cursor-pointer hover:scale-[1.02]'
-            }`}
-            role={isCompletedToday ? undefined : 'button'}
-            tabIndex={isCompletedToday ? undefined : 0}
-            onClick={isCompletedToday ? undefined : handleToggleAttendance}
-          />
-        </BentoCell>
-      </BentoGrid>
 
       {/* Tab Navigation for Tables */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 dark:border-neutral-800 pb-3">
@@ -2671,11 +2671,9 @@ export function NurseShiftsPage() {
               {
                 key: 'date',
                 header: nt.shifts.thDate,
+                className: 'whitespace-nowrap',
                 render: (r: AttendanceRecordItem) => (
-                  <div className="flex flex-col">
-                    <span className="font-semibold text-neutral-900 dark:text-white">{r.date}</span>
-                    <span className="text-[10px] text-neutral-500 dark:text-neutral-400">Record #{r.id}</span>
-                  </div>
+                  <span className="font-semibold text-neutral-900 dark:text-white whitespace-nowrap">{r.date}</span>
                 ),
               },
               {
@@ -2718,13 +2716,9 @@ export function NurseShiftsPage() {
                     );
                   }
                   if (dateClass === 'past') {
-                    return (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-700">
-                        Missed Check-Out
-                      </span>
-                    );
+                    return <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">-</span>;
                   }
-                  return <span className="text-xs text-neutral-400">—</span>;
+                  return <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">-</span>;
                 },
               },
               {
@@ -2740,20 +2734,13 @@ export function NurseShiftsPage() {
                     nowMinutes: nowD ? nowD.getHours() * 60 + nowD.getMinutes() : null,
                   });
                   if (summary.minutes === null && !r.totalWorkHours) {
-                    return <span className="text-xs text-neutral-400">—</span>;
+                    return <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">-</span>;
                   }
                   return (
-                    <div className="flex flex-col items-start gap-0.5">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-mono font-semibold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                        <Clock size={11} />
-                        {summary.formatted !== '—' ? summary.formatted : r.totalWorkHours || '—'}
-                      </span>
-                      {r.totalWorkHours && (
-                        <span className="text-[10px] font-mono text-neutral-500 dark:text-neutral-400">
-                          API: {r.totalWorkHours}
-                        </span>
-                      )}
-                    </div>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-mono font-semibold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                      <Clock size={11} />
+                      {summary.formatted !== '—' ? summary.formatted : r.totalWorkHours || '-'}
+                    </span>
                   );
                 },
               },
@@ -2767,11 +2754,15 @@ export function NurseShiftsPage() {
               {
                 key: 'notes',
                 header: nt.shifts.thNotes,
+                className: 'min-w-[200px]',
                 render: (r: AttendanceRecordItem) => {
                   const cleaned = cleanAttendanceNotes(r.notes);
                   return (
-                    <span className="text-xs text-neutral-700 dark:text-neutral-300 truncate max-w-[240px] block" title={cleaned}>
-                      {cleaned || '—'}
+                    <span
+                      className="text-xs text-neutral-700 dark:text-neutral-300 whitespace-normal break-words max-w-[320px] block"
+                      title={cleaned || '-'}
+                    >
+                      {cleaned || '-'}
                     </span>
                   );
                 },

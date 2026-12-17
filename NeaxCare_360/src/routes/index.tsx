@@ -4,7 +4,6 @@ import { ProtectedRoute } from './ProtectedRoute';
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { DashboardLayout } from '@/layouts/DashboardLayout';
 import { LoginPage } from '@/pages/LoginPage';
-import { RegisterPage } from '@/pages/RegisterPage';
 import { HospitalAdminDashboard } from '@/components/dashboards/HospitalAdminDashboard';
 import { DoctorDashboard } from '@/components/dashboards/DoctorDashboard';
 import { NurseDashboard } from '@/components/dashboards/NurseDashboard';
@@ -32,6 +31,7 @@ import { PrescriptionManagementPage } from '@/pages/PrescriptionManagementPage';
 import { MedicalRecordsPage } from '@/pages/MedicalRecordsPage';
 import { LabReportsPage } from '@/pages/LabReportsPage';
 import { DoctorNurseManagementPage } from '@/pages/DoctorNurseManagementPage';
+import { NurseManagementPage } from '@/pages/NurseManagementPage';
 import { PatientAIAssistantPage } from '@/pages/PatientAIAssistantPage';
 import { AIVoiceReminderPage } from '@/pages/ai/AIVoiceReminderPage';
 import { AIMessageReminderPage } from '@/pages/ai/AIMessageReminderPage';
@@ -111,6 +111,12 @@ import { RadiologyModulePage } from '@/pages/RadiologyModulePage';
 import { PharmacyDispensePage } from '@/pages/PharmacyDispensePage';
 import { BoraHospitalPage } from '../../Hospitals Apppoitment Pages/Bora Hospital';
 
+function NurseManagementRoute() {
+  const { activeRole } = useApp();
+  if (activeRole === 'admin') return <NurseManagementPage />;
+  return <DoctorNurseManagementPage />;
+}
+
 function RoleDashboard() {
   const { activeRole } = useApp();
   switch (activeRole) {
@@ -140,7 +146,6 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<AuthLayout><LoginPage /></AuthLayout>} />
-      <Route path="/register" element={<AuthLayout><RegisterPage /></AuthLayout>} />
       <Route path="/patients" element={<PatientAIAssistantPage />} />
       <Route path="/hospital/bora-9f4c2a8e1d7b" element={<Navigate to="/hospital/bora-9f4c2a8e1d7b/book-appointment" replace />} />
       <Route path="/hospital/bora-9f4c2a8e1d7b/*" element={<BoraHospitalPage />} />
@@ -254,7 +259,12 @@ export function AppRoutes() {
         <Route path="prescription-management" element={<PrescriptionManagementPage />} />
         <Route path="medical-records" element={<MedicalRecordsPage />} />
         <Route path="lab-reports" element={<LabReportsPage />} />
-        <Route path="nurse-management" element={<DoctorNurseManagementPage />} />
+        <Route
+          path="nurse-management"
+          element={
+            <NurseManagementRoute />
+          }
+        />
         <Route path="lab-patient-test-management" element={<LabPatientTestManagementPage />} />
         <Route path="lab-test-orders" element={<LabTestOrderManagementPage />} />
         <Route path="lab-samples" element={<LabSampleCollectionPage />} />

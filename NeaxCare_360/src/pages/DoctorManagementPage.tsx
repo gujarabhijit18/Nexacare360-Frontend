@@ -386,7 +386,7 @@ function getGenderError(value: string, t?: any): string | undefined {
 }
 
 function getDateOfBirthError(value: string, t?: any): string | undefined {
-  if (!value) return t ? t('doctorManagementPage.validation.dobRequired', 'Date of birth is required.') : 'Date of birth is required.';
+  if (!value) return undefined;
   const dob = new Date(value);
   if (Number.isNaN(dob.getTime())) return t ? t('doctorManagementPage.validation.dobInvalid', 'Please select a valid date of birth.') : 'Please select a valid date of birth.';
   const today = new Date();
@@ -414,7 +414,7 @@ function getSpecializationError(value: string, t?: any): string | undefined {
 
 function getQualificationError(value: string, t?: any): string | undefined {
   const v = value.trim();
-  if (!v) return t ? t('doctorManagementPage.validation.qualificationRequired', 'Qualification is required.') : 'Qualification is required.';
+  if (!v) return undefined;
   if (v.length > 150) return t ? t('doctorManagementPage.validation.qualificationRequired', 'Qualification is required.') : 'Qualification is required.';
   return undefined;
 }
@@ -2698,7 +2698,6 @@ export function DoctorManagementPage() {
                       setFieldError('dateOfBirth', getDateOfBirthError(staffDateOfBirth, t))
                     }
                     className={`bg-neutral-50 dark:bg-neutral-800 ${staffFormErrors.dateOfBirth ? 'border-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
-                    required
                   />
                   {staffFormErrors.dateOfBirth && (
                     <p className="text-[10px] text-rose-600 dark:text-rose-400">{staffFormErrors.dateOfBirth}</p>
@@ -2770,7 +2769,6 @@ export function DoctorManagementPage() {
                     }
                     maxLength={150}
                     className={`bg-neutral-50 dark:bg-neutral-800 ${staffFormErrors.qualification ? 'border-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
-                    required={staffModalMode === 'add'}
                   />
                   {staffFormErrors.qualification && (
                     <p className="text-[10px] text-rose-600 dark:text-rose-400">{staffFormErrors.qualification}</p>

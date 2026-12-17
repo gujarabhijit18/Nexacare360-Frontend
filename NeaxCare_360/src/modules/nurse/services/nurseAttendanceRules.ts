@@ -87,7 +87,6 @@ export function parseWorkHoursDurationToMinutes(
 
   return null;
 }
-
 export function computeWorkHoursSummary(params: {
   checkIn?: string | null;
   checkOut?: string | null;
@@ -226,7 +225,6 @@ export function computeDailyTotalWorkHours(
     hasBackendSync,
   };
 }
-
 export interface TimingFlag {
   kind: 'early' | 'late' | 'on_time' | 'in_progress' | 'none';
   label: string;
@@ -591,7 +589,11 @@ export function cleanAttendanceNotes(raw?: string | null): string {
     ''
   );
   text = text.replace(/\s*\(Scheduled(?:\s+duty\s+end)?:\s*[^)]*\)/gi, '');
-  return text.trim();
+  const trimmed = text.trim();
+  if (!trimmed || /^(?:string|null|undefined|n\/a|none)$/i.test(trimmed)) {
+    return '';
+  }
+  return trimmed;
 }
 
 /**

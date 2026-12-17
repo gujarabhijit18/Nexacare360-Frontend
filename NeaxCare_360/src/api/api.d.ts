@@ -146,6 +146,12 @@ export interface Patient {
   is_deleted?: boolean;
   name?: string;
   full_name?: string;
+  barcode_number?: string;
+  patient_id?: number;
+  mobile_number?: string;
+  age?: number | null;
+  hospital_id?: number | null;
+  hospital_name?: string;
 }
 
 export interface PaginatedPatients {
@@ -242,6 +248,8 @@ export declare const getApiErrorMessage: (error: unknown) => string;
 
 export interface PublicDoctor {
   id: number;
+  hospital_id?: number;
+  hospital_name?: string;
   name: string;
   specialty: string;
   department: string;
@@ -251,6 +259,7 @@ export interface PublicDoctor {
 }
 
 export declare const listPublicDoctorsApi: (params?: {
+  hospital_id?: number | string;
   department_id?: number;
   department?: string;
   specialty?: string;
@@ -278,6 +287,7 @@ export declare const listDoctorsApi: (params?: {
   page?: number;
   size?: number;
   department_id?: number;
+  hospital_id?: number | string;
 }) => Promise<ApiResponse<PaginatedDoctors>>;
 
 export declare const searchDoctorsApi: (params?: {
@@ -377,6 +387,7 @@ export interface CreateDepartmentPayload {
 export declare const listDepartmentsApi: (params?: {
   page?: number;
   size?: number;
+  hospital_id?: number | string;
 }) => Promise<ApiResponse<PaginatedDepartments>>;
 
 export declare const getDepartmentByIdApi: (
@@ -425,8 +436,15 @@ export declare const filterPatientsApi: (params?: {
 
 export declare const extractPatientRecord: (res: unknown) => Patient | null;
 
+export declare const mapBarcodeScanPatient: (res: unknown) => Patient | null;
+
 export declare const getPatientByIdApi: (
   id: number | string
+) => Promise<ApiResponse<Patient>>;
+
+export declare const getPatientByBarcodeApi: (
+  barcodeNumber: string,
+  hospitalId?: number | string | null
 ) => Promise<ApiResponse<Patient>>;
 
 export declare const createPatientApi: (
@@ -449,6 +467,19 @@ export declare const getPatientHistoryApi: (
 export declare const getPatientAppointmentsApi: (
   id: number | string
 ) => Promise<ApiResponse<PatientAppointment[]>>;
+
+export declare const listPatientClinicalRecordsApi: (
+  id: number | string,
+  params?: { page?: number; size?: number }
+) => Promise<ApiResponse<PaginatedResult<unknown>>>;
+
+export declare const listClinicalRecordsApi: (params?: {
+  page?: number;
+  size?: number;
+  patient_id?: number | string;
+  doctor_id?: number | string;
+  appointment_id?: number | string;
+}) => Promise<ApiResponse<PaginatedResult<unknown>>>;
 
 export declare const listPatientDocumentsApi: (
   id: number | string,
@@ -788,6 +819,19 @@ export declare const createAppointmentApi: (payload: {
   doctor_id: number;
   appointment_date: string;
   appointment_time: string;
+}) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: any;
+}>;
+
+export declare const publicBookAppointmentApi: (payload: {
+  patient_name: string;
+  patient_phone: string;
+  doctor_id: number;
+  date: string;
+  time_slot: string;
+  symptoms?: string | null;
 }) => Promise<{
   success?: boolean;
   message?: string;
@@ -1980,6 +2024,7 @@ export interface Department {
 export declare const listDepartmentsApi: (params?: {
   page?: number;
   size?: number;
+  hospital_id?: number | string;
 }) => Promise<ApiResponse<{
   items: Department[];
   total: number;
@@ -2459,6 +2504,8 @@ export interface LabDashboardData {
   total_reports?: number;
   reports_pending_approval: number;
   approved_reports: number;
+  technician_verified_reports?: number;
+  doctor_approved_reports?: number;
   critical_reports: number;
   reports_delivered: number;
   recent_test_orders: LabDashboardRecentOrder[];
@@ -3794,6 +3841,14 @@ export interface AdminDashboardData {
 
 export declare const getAdminDashboardApi: () => Promise<ApiResponse<AdminDashboardData>>;
 
+export interface PatientDashboardData {
+  upcoming_appointments?: PatientAppointment[];
+  appointment_history?: PatientAppointment[];
+  [key: string]: unknown;
+}
+
+export declare const getPatientDashboardApi: () => Promise<ApiResponse<PatientDashboardData>>;
+
 // Nurse Dashboard
 export interface UpcomingMedicationResponse {
   patient_id: number;
@@ -4041,6 +4096,46 @@ export declare const listPatientVitalsApi: (
 export declare const downloadVendorsBulkTemplateApi: () => Promise<{ blob: Blob; filename: string }>;
 export declare const uploadVendorsBulkApi: (file: File | Blob) => Promise<any>;
 export declare const exportVendorsApi: (params?: Record<string, any>) => Promise<{ blob: Blob; filename: string }>;
+
+export interface RegisteredHospitalRecord {
+  id: number;
+  name: string;
+  email?: string;
+  phone?: string | null;
+  address?: string | null;
+  website?: string | null;
+  logo_path?: string | null;
+  is_active?: boolean;
+}
+
+export interface SystemConfigRecord {
+  facility_name?: string | null;
+  network_node?: string | null;
+  platform_version?: string | null;
+  hipaa_enforced?: boolean | null;
+}
+
+export interface HospitalSettingsRecord {
+  id?: number;
+  hospital_id?: number;
+  timezone?: string;
+  currency?: string;
+  gst_number?: string | null;
+  working_hours?: string | null;
+  contact_email?: string | null;
+  contact_phone?: string | null;
+}
+
+export declare const listHospitalsApi: () => Promise<ApiResponse<RegisteredHospitalRecord[]>>;
+export declare const getHospitalByIdApi: (
+  hospitalId: number | string
+) => Promise<ApiResponse<RegisteredHospitalRecord>>;
+export declare const getHospitalSettingsApi: (
+  hospitalId: number | string
+) => Promise<HospitalSettingsRecord | ApiResponse<HospitalSettingsRecord>>;
+export declare const getSystemConfigApi: (
+  hospitalId?: number | string | null
+) => Promise<SystemConfigRecord | ApiResponse<SystemConfigRecord>>;
 
 declare const api: import('axios').AxiosInstance;
 export default api;

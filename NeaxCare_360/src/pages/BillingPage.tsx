@@ -32,6 +32,7 @@ import {
   Layers,
   Upload,
   FileSpreadsheet,
+  Printer,
 } from 'lucide-react';
 import { normalizeAppLanguage } from '@/i18n';
 import { StatCard, StatColor } from '@/components/cards/StatCard';
@@ -120,6 +121,14 @@ import {
   readOfflinePageSnapshot,
 } from '@/offline';
 import { useToast } from '@/hooks/useToast';
+import {
+  BillPreviewDialog,
+  type BillPreviewSource,
+  type BillPrintModel,
+  blobLooksLikePdf,
+  extractCreatedBill,
+  mergeSavedBill,
+} from '@/modules/billing/print';
 import { showApiError } from '@/utils/showApiError';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
@@ -884,6 +893,7 @@ export const BillingPage: React.FC = () => {
     { description: '', quantity: 1, unit_price: 0, gst_rate: 0, item_type: 'Consultation' },
   ]);
   const [submittingBill, setSubmittingBill] = useState(false);
+  const [billPreview, setBillPreview] = useState<BillPreviewSource | null>(null);
   const [newBillAppointmentId, setNewBillAppointmentId] = useState<string>('');
   const [appointmentsList, setAppointmentsList] = useState<any[]>([]);
   const [loadingAppointments, setLoadingAppointments] = useState(false);
@@ -2201,6 +2211,7 @@ export const BillingPage: React.FC = () => {
   // Create Bill Submit
   const handleCreateBill = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingBill) return;
     if (!newBillPatientId) {
       triggerToast('Patient selection is mandatory.', 'error');
       return;
@@ -2351,7 +2362,7 @@ export const BillingPage: React.FC = () => {
           id: localId,
           _localId: localId,
           bill_number: localId,
-          patient_name: selectedPatientObj?.name || '',
+          patient_name: selectedPatientObj?.name || selectedPatientObj?.full_name || selectedPatientObj?.patient_name || [selectedPatientObj?.first_name, selectedPatientObj?.last_name].filter(Boolean).join(' ') || '',
           total_amount: totalAmt,
           paid_amount: 0,
           balance_amount: totalAmt,
@@ -2369,6 +2380,49 @@ export const BillingPage: React.FC = () => {
         triggerToast('Bill saved offline — will sync automatically when online', 'success');
         setShowCreateModal(false);
         resetAndRefresh();
+        setBillPreview({
+          bill: optimisticBill,
+          patient: selectedPatientObj,
+          appointment: selectedApptObj,
+        });
+      };
+
+      const openCreatedBillPreview = async (apiResponse: unknown, usedPayload: any) => {
+        let saved = extractCreatedBill(apiResponse);
+        const savedId = saved?.id ?? saved?.billing_id ?? saved?.bill_id ?? saved?.billId;
+        if (savedId != null && !isTempBillId(savedId)) {
+          try {
+            const detail = await getBillByIdApi(savedId);
+            const fetched = extractCreatedBill(detail);
+            if (fetched && typeof fetched === 'object') {
+              saved = { ...(saved || {}), ...fetched };
+            }
+          } catch {
+            /* The create response and form payload are enough to preview. */
+          }
+        }
+        const gstAmt = newBillItems.reduce(
+          (sum, item) => sum + Number(item.quantity) * Number(item.unit_price) * (Number(item.gst_rate ?? 0) / 100),
+          0,
+        );
+        const merged = mergeSavedBill(usedPayload, saved, {
+          patient: selectedPatientObj,
+          appointment: selectedApptObj,
+          totals: {
+            subtotal,
+            discountAmount,
+            taxAmount: gstAmt,
+            payableAmount: Math.max(0, subtotal - discountAmount + gstAmt),
+          },
+        });
+        triggerToast('Bill generated successfully!', 'success');
+        setShowCreateModal(false);
+        resetAndRefresh();
+        setBillPreview({
+          bill: merged,
+          patient: selectedPatientObj,
+          appointment: selectedApptObj,
+        });
       };
 
       if (shouldUseOfflineBilling()) {
@@ -2377,10 +2431,8 @@ export const BillingPage: React.FC = () => {
       }
 
       try {
-        await createBillApi(payload);
-        triggerToast('Bill generated successfully!', 'success');
-        setShowCreateModal(false);
-        resetAndRefresh();
+        const created = await createBillApi(payload);
+        await openCreatedBillPreview(created, payload);
       } catch (firstErr: any) {
         if (isOfflineOrNetworkFailure(firstErr) && isOfflineScopeAuthenticated()) {
           await queueOfflineBillCreate();
@@ -2396,10 +2448,8 @@ export const BillingPage: React.FC = () => {
           fallbackPayload.appointment_id = null;
           fallbackPayload.appointmentId = null;
 
-          await createBillApi(fallbackPayload);
-          triggerToast('Bill generated successfully!', 'success');
-          setShowCreateModal(false);
-          resetAndRefresh();
+          const created = await createBillApi(fallbackPayload);
+          await openCreatedBillPreview(created, fallbackPayload);
         } else {
           throw firstErr;
         }
@@ -2846,6 +2896,74 @@ export const BillingPage: React.FC = () => {
     } finally {
       setDownloadingInvoiceId(null);
     }
+  };
+
+  const findPatientForBill = (bill: any) => {
+    if (!bill) return undefined;
+    const keys = [bill.patient_id, bill.patientId, bill.patient_code, bill.patientCode]
+      .map((value) => String(value ?? '').trim())
+      .filter(Boolean);
+    if (keys.length === 0) return bill.patient;
+    const match = (patient: any) => {
+      const ids = [patient?.id, patient?.patient_id, patient?.patient_code, patient?.patientCode]
+        .map((value) => String(value ?? '').trim())
+        .filter(Boolean);
+      return ids.some((id) => keys.includes(id));
+    };
+    return allPatientsList.find(match) || patientsList.find(match) || bill.patient;
+  };
+
+  const openSavedBillPreview = async (billId: string) => {
+    const localBill =
+      findBillBySelectionKey(bills, billId) ||
+      findBillBySelectionKey(pendingPayments, billId) ||
+      (selectedBillDetail && String(selectedBillId) === String(billId) ? selectedBillDetail : null);
+    let bill = localBill;
+    const internalId = localBill ? (localBill.id ?? localBill.billing_id ?? billId) : billId;
+
+    if (!shouldUseOfflineBilling() && !isTempBillId(internalId) && !isTempBillId(billId)) {
+      try {
+        let res: any = null;
+        if (String(billId).startsWith('PHR-') || String(billId).startsWith('REC-')) {
+          const { getInvoiceByIdApi } = await import('@/api/api');
+          res = await getInvoiceByIdApi(internalId).catch(() => getBillByIdApi(internalId).catch(() => null));
+        } else {
+          res = await getBillByIdApi(internalId);
+        }
+        const fetched = res?.data?.data ?? res?.data ?? res;
+        const usable = isUsableBillPayload(fetched);
+        const different = Boolean(localBill && usable && billNumbersConflict(localBill, fetched));
+        if (usable && !different) {
+          bill = { ...localBill, ...fetched };
+        }
+      } catch {
+        /* Reprint the copy already loaded on this page. */
+      }
+    }
+
+    if (!bill) {
+      triggerToast('This invoice could not be opened for preview.', 'error');
+      return;
+    }
+
+    setBillPreview({
+      bill,
+      patient: findPatientForBill(bill),
+      appointment: bill.appointment,
+    });
+  };
+
+  const resolvePreviewServerPdf = async (model: BillPrintModel) => {
+    if (model.billingId == null || shouldUseOfflineBilling() || isTempBillId(model.billingId)) return null;
+    let raw: any = null;
+    if (String(model.invoiceNumber).startsWith('PHR-')) {
+      const { downloadPharmacyInvoiceApi } = await import('@/api/api');
+      raw = await downloadPharmacyInvoiceApi(model.billingId);
+    } else {
+      raw = await getInvoicePdfApi(model.billingId);
+    }
+    const blob = raw?.data instanceof Blob ? raw.data : raw instanceof Blob ? raw : null;
+    return (await blobLooksLikePdf(blob)) ? blob : null;
   };
 
   const handleDownloadBillingBulkTemplate = useCallback(async () => {
@@ -3920,6 +4038,14 @@ export const BillingPage: React.FC = () => {
                                       <Edit2 size={13} />
                                     </button>
                                     <button
+                                      type="button"
+                                      onClick={() => openSavedBillPreview(billNum)}
+                                      className="p-1.5 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 border border-indigo-500/10 transition-all cursor-pointer"
+                                      title="Preview and print bill"
+                                    >
+                                      <Printer size={13} />
+                                    </button>
+                                    <button
                                       onClick={() => handleDownloadInvoice(billNum)}
                                       disabled={downloadingInvoiceId === billNum}
                                       className="p-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 border border-emerald-500/10 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
@@ -4590,20 +4716,6 @@ export const BillingPage: React.FC = () => {
                         <h3 className="font-extrabold text-lg text-neutral-900 dark:text-neutral-100 font-mono">
                           {billNumDisplay}
                         </h3>
-                        {selectedBillDetail && (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {getBillItemTypeLabels(selectedBillDetail).map((typeLabel) => (
-                              <span
-                                key={typeLabel}
-                                className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border ${getItemTypeBadgeClass(typeLabel)}`}
-                              >
-                                {typeLabel === 'Consultation'
-                                  ? t('billingPage.billTypes.consultation', 'Consultation')
-                                  : getTranslatedBillType(typeLabel)}
-                              </span>
-                            ))}
-                          </div>
-                        )}
                       </div>
                     </div>
                   );
@@ -4939,6 +5051,13 @@ export const BillingPage: React.FC = () => {
                       <Edit2 size={14} /> {t('billingPage.actions.modifyInvoice', 'Modify Invoice')}
                     </button>
                     <button
+                      type="button"
+                      onClick={() => openSavedBillPreview(selectedBillId!)}
+                      className="py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <Printer size={14} /> Print Bill
+                    </button>
+                    <button
                       onClick={() => handleDownloadInvoice(selectedBillId!)}
                       disabled={downloadingInvoiceId === selectedBillId}
                       className="py-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-700 dark:bg-neutral-800/80 text-neutral-700 dark:text-neutral-300 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
@@ -5098,17 +5217,17 @@ export const BillingPage: React.FC = () => {
 
                   <div className="space-y-2 max-h-[260px] overflow-y-auto overflow-x-auto pr-1 min-w-0">
                     {newBillItems.length > 0 && (
-                      <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-neutral-400 dark:text-neutral-500 tracking-wider hidden sm:flex items-center">
+                      <div className="px-3 pb-1 hidden sm:grid grid-cols-[1.75rem_minmax(6.5rem,1fr)_6rem_4.75rem_5.5rem_4rem] gap-2 text-[9px] font-bold uppercase text-neutral-400 dark:text-neutral-500 tracking-wider items-end min-w-[34rem]">
                         <div className="w-7 shrink-0"></div>
-                        <div className="flex-1 min-w-[100px]">{t('billingPage.modals.itemDescription', 'Description')}</div>
-                        <div className="w-24 shrink-0">{t('billingPage.modals.itemType', 'Item Type')}</div>
-                        <div className="w-14 shrink-0">{t('billingPage.modals.quantity', 'Quantity')}</div>
-                        <div className="w-20 shrink-0">{t('billingPage.modals.unitPrice', 'Rate (₹)')}</div>
-                        <div className="w-16 shrink-0">{t('billingPage.modals.tax', 'Tax (%)')}</div>
+                        <div className="min-w-0">{t('billingPage.modals.itemDescription', 'Description')}</div>
+                        <div className="min-w-0 leading-tight">{t('billingPage.modals.itemType', 'Item Type')}</div>
+                        <div className="min-w-0 leading-tight">{t('billingPage.modals.quantity', 'Qty')}</div>
+                        <div className="min-w-0 leading-tight">{t('billingPage.modals.unitPrice', 'Rate (₹)')}</div>
+                        <div className="min-w-0 leading-tight">{t('billingPage.modals.tax', 'Tax (%)')}</div>
                       </div>
                     )}
                     {newBillItems.map((item, idx) => (
-                      <div key={idx} className="p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 flex flex-wrap sm:flex-nowrap gap-2 items-center min-w-0">
+                      <div key={idx} className="p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 flex flex-wrap sm:grid sm:grid-cols-[1.75rem_minmax(6.5rem,1fr)_6rem_4.75rem_5.5rem_4rem] gap-2 items-center min-w-0 sm:min-w-[34rem]">
 
                         {/* Remove */}
                         <div className="w-7 shrink-0 flex justify-center">
@@ -5127,7 +5246,7 @@ export const BillingPage: React.FC = () => {
                         </div>
 
                         {/* Description */}
-                        <div className="flex-1 min-w-[100px]">
+                        <div className="flex-1 min-w-[100px] sm:min-w-0">
                           <input
                             type="text"
                             required
@@ -5139,7 +5258,7 @@ export const BillingPage: React.FC = () => {
                         </div>
 
                         {/* Item Type */}
-                        <div className="w-24 shrink-0 flex flex-col gap-1">
+                        <div className="w-24 sm:w-auto shrink-0 min-w-0 flex flex-col gap-1">
                           <select
                             value={['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) ? item.item_type : 'Other'}
                             onChange={(e) => {
@@ -5172,7 +5291,7 @@ export const BillingPage: React.FC = () => {
                         </div>
 
                         {/* Qty */}
-                        <div className="w-14 shrink-0">
+                        <div className="w-14 sm:w-auto shrink-0 min-w-0">
                           <input
                             type="number"
                             required
@@ -5185,7 +5304,7 @@ export const BillingPage: React.FC = () => {
                         </div>
 
                         {/* Price */}
-                        <div className="w-20 shrink-0">
+                        <div className="w-20 sm:w-auto shrink-0 min-w-0">
                           <input
                             type="number"
                             required
@@ -5199,7 +5318,7 @@ export const BillingPage: React.FC = () => {
                         </div>
 
                         {/* GST (%) */}
-                        <div className="w-16 shrink-0">
+                        <div className="w-16 sm:w-auto shrink-0 min-w-0">
                           <input
                             type="number"
                             required
@@ -5362,17 +5481,17 @@ export const BillingPage: React.FC = () => {
 
                     <div className="space-y-2 max-h-[260px] overflow-y-auto overflow-x-auto pr-1 min-w-0">
                       {editItems.length > 0 && (
-                        <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-neutral-400 dark:text-neutral-500 tracking-wider hidden sm:flex items-center">
+                        <div className="px-3 pb-1 hidden sm:grid grid-cols-[1.75rem_minmax(6.5rem,1fr)_6rem_4.75rem_5.5rem_4rem] gap-2 text-[9px] font-bold uppercase text-neutral-400 dark:text-neutral-500 tracking-wider items-end min-w-[34rem]">
                           <div className="w-7 shrink-0"></div>
-                          <div className="flex-1 min-w-[100px]">{t('billingPage.modals.itemDescription', 'Description')}</div>
-                          <div className="w-24 shrink-0">{t('billingPage.modals.itemType', 'Item Type')}</div>
-                          <div className="w-14 shrink-0">{t('billingPage.modals.quantity', 'Quantity')}</div>
-                          <div className="w-20 shrink-0">{t('billingPage.modals.unitPrice', 'Rate (₹)')}</div>
-                          <div className="w-16 shrink-0">{t('billingPage.modals.tax', 'Tax (%)')}</div>
+                          <div className="min-w-0">{t('billingPage.modals.itemDescription', 'Description')}</div>
+                          <div className="min-w-0 leading-tight">{t('billingPage.modals.itemType', 'Item Type')}</div>
+                          <div className="min-w-0 leading-tight">{t('billingPage.modals.quantity', 'Qty')}</div>
+                          <div className="min-w-0 leading-tight">{t('billingPage.modals.unitPrice', 'Rate (₹)')}</div>
+                          <div className="min-w-0 leading-tight">{t('billingPage.modals.tax', 'Tax (%)')}</div>
                         </div>
                       )}
                       {editItems.map((item, idx) => (
-                        <div key={idx} className="p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 flex flex-wrap sm:flex-nowrap gap-2 items-center min-w-0">
+                        <div key={idx} className="p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 flex flex-wrap sm:grid sm:grid-cols-[1.75rem_minmax(6.5rem,1fr)_6rem_4.75rem_5.5rem_4rem] gap-2 items-center min-w-0 sm:min-w-[34rem]">
                           <div className="w-7 shrink-0 flex justify-center">
                             <button
                               type="button"
@@ -5387,7 +5506,7 @@ export const BillingPage: React.FC = () => {
                               <X size={14} />
                             </button>
                           </div>
-                          <div className="flex-1 min-w-[100px]">
+                          <div className="flex-1 min-w-[100px] sm:min-w-0">
                             <input
                               type="text"
                               required
@@ -5397,7 +5516,7 @@ export const BillingPage: React.FC = () => {
                               className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2.5 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none"
                             />
                           </div>
-                          <div className="w-24 shrink-0 flex flex-col gap-1">
+                          <div className="w-24 sm:w-auto shrink-0 min-w-0 flex flex-col gap-1">
                             <select
                               value={['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) ? item.item_type : 'Other'}
                               onChange={(e) => {
@@ -5428,7 +5547,7 @@ export const BillingPage: React.FC = () => {
                               />
                             )}
                           </div>
-                          <div className="w-14 shrink-0">
+                          <div className="w-14 sm:w-auto shrink-0 min-w-0">
                             <input
                               type="number"
                               required
@@ -5439,7 +5558,7 @@ export const BillingPage: React.FC = () => {
                               className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none font-mono"
                             />
                           </div>
-                          <div className="w-20 shrink-0">
+                          <div className="w-20 sm:w-auto shrink-0 min-w-0">
                             <input
                               type="number"
                               required
@@ -5451,7 +5570,7 @@ export const BillingPage: React.FC = () => {
                               className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none font-mono"
                             />
                           </div>
-                          <div className="w-16 shrink-0">
+                          <div className="w-16 sm:w-auto shrink-0 min-w-0">
                             <input
                               type="number"
                               required
@@ -5696,6 +5815,13 @@ export const BillingPage: React.FC = () => {
             </div>
           </DialogContent>
         </Dialog>
+
+        <BillPreviewDialog
+          source={billPreview}
+          onClose={() => setBillPreview(null)}
+          onNotify={triggerToast}
+          resolveServerPdf={resolvePreviewServerPdf}
+        />
 
       </ResponsiveLayout>
   );

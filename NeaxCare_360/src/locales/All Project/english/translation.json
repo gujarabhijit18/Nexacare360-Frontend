@@ -1815,7 +1815,7 @@
       "addItem": "Add Item",
       "itemDescription": "Description",
       "itemType": "Item Type",
-      "quantity": "Quantity",
+      "quantity": "Qty",
       "unitPrice": "Rate (₹)",
       "price": "Price",
       "tax": "Tax (%)",
@@ -2806,6 +2806,7 @@
       "status": "Status",
       "orderDate": "Order Date",
       "actions": "Actions",
+      "labTestId": "Lab Test ID: #{{id}}",
       "noOrdersFound": "No test orders found",
       "loading": "Loading test orders..."
     },
@@ -2871,6 +2872,8 @@
       "createdAt": "Created At",
       "appointment": "Appointment",
       "testDetails": "Lab Test Details",
+      "labTestId": "Lab Test ID",
+      "labTestIdValue": "Lab Test ID: #{{id}}",
       "code": "Code",
       "category": "Category",
       "sampleType": "Sample Type",
@@ -2892,7 +2895,12 @@
       "priorityLabel": "Priority Level",
       "notesLabel": "Prescription / Clinical Notes",
       "notesPlaceholder": "Update clinical notes...",
+      "labTestIdLabel": "Lab Test ID",
+      "labTestIdPlaceholder": "Select lab test (ID)...",
+      "labTestIdSearch": "Search by test ID, name or code...",
+      "labTestRequired": "Please select a valid Lab Test ID.",
       "cancel": "Cancel",
+      "saving": "Saving...",
       "save": "Save Changes"
     },
     "priorities": {

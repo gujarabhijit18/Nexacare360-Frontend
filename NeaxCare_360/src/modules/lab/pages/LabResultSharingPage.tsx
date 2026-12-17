@@ -18,7 +18,6 @@ import {
   hasApiAccessToken,
   listLabReportsApi,
   listLabOrdersApi,
-  sendLabReportEmailApi,
   getLabReportShareHistoryApi,
   type LabReportShareHistoryItem,
 } from '@/api/api';
@@ -357,25 +356,15 @@ export function LabResultSharingPage() {
 
     setSendingShare(true);
     try {
-      const reportDbId = Number(selectedReport.dbId ?? selectedReport.id);
-      if (shareMethod === 'Email' && hasApiAccessToken() && Number.isFinite(reportDbId) && reportDbId > 0) {
-        await sendLabReportEmailApi(reportDbId, {
-          email: emailAddress.trim(),
-          subject: emailSubject.trim(),
-          message: emailMessage.trim(),
-        });
-        await fetchShareHistoryForReport(reportDbId, selectedReport);
-      } else {
-        shareReport({
-          reportId: selectedReport.id,
-          recipientName,
-          email: shareMethod === 'Email' ? emailAddress : undefined,
-          subject: shareMethod === 'Email' ? emailSubject.trim() : undefined,
-          message: shareMethod === 'Email' ? emailMessage.trim() : undefined,
-          mobileNumber: shareMethod === 'SMS' ? mobileNumber : undefined,
-          method: shareMethod,
-        });
-      }
+      shareReport({
+        reportId: selectedReport.id,
+        recipientName,
+        email: shareMethod === 'Email' ? emailAddress : undefined,
+        subject: shareMethod === 'Email' ? emailSubject.trim() : undefined,
+        message: shareMethod === 'Email' ? emailMessage.trim() : undefined,
+        mobileNumber: shareMethod === 'SMS' ? mobileNumber : undefined,
+        method: shareMethod,
+      });
 
       toast.success(
         t('labResultSharingPage.toasts.shareSuccess', 'Results shared successfully via {{method}}!', {

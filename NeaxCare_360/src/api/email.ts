@@ -92,17 +92,76 @@ export interface BroadcastEmailResponse {
 
 export interface SendTemplateEmailPayload {
   patient_ids: number[];
-  template_name: string;
+  template_id?: number | null;
+  template_name?: string | null;
   language?: string;
   variables?: Record<string, string>;
 }
 
+export interface EmailTemplate {
+  id: number;
+  hospital_id?: number | null;
+  name: string;
+  subject: string;
+  body_html: string;
+  body_text?: string | null;
+  language: string;
+  variables?: string[] | null;
+  category?: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EmailTemplateCounts {
+  total: number;
+  active: number;
+  inactive: number;
+  system_wide: number;
+  hospital_custom: number;
+  by_language?: Record<string, number>;
+  by_category?: Record<string, number>;
+}
+
+export interface EmailPaginatedTemplates {
+  items: EmailTemplate[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+  counts?: EmailTemplateCounts;
+}
+
+export interface ListEmailTemplatesParams {
+  page?: number;
+  size?: number;
+  language?: string;
+  category?: string;
+  is_active?: boolean;
+  scope?: "hospital" | "system";
+  search?: string;
+  start_date?: string;
+  end_date?: string;
+}
+
 export interface SendMediaEmailPayload {
   patient_ids: number[];
-  media_url: string;
+  file: File;
   message_type?: EmailMediaType;
   caption?: string | null;
 }
+
+const postMultipart = (url: string, formData: FormData) =>
+  api.post(url, formData, {
+    transformRequest: [
+      (data, headers) => {
+        if (data instanceof FormData) {
+          delete (headers as Record<string, unknown>)["Content-Type"];
+        }
+        return data;
+      },
+    ],
+  });
 
 export interface SendEmailReminderPayload {
   patient_ids: number[];
@@ -151,7 +210,14 @@ export const sendTemplateEmailApi = (
 export const sendMediaEmailApi = (
   payload: SendMediaEmailPayload
 ): Promise<{ success: boolean; message?: string; data?: EmailBatchResponse }> =>
-  handleRequest(() => api.post("/email/send-media", payload));
+  handleRequest(() => {
+    const formData = new FormData();
+    payload.patient_ids.forEach((id) => formData.append("patient_ids", String(id)));
+    formData.append("file", payload.file);
+    if (payload.message_type) formData.append("message_type", payload.message_type);
+    if (payload.caption) formData.append("caption", payload.caption);
+    return postMultipart("/email/send-media", formData);
+  });
 
 export const sendEmailReminderApi = (
   payload: SendEmailReminderPayload
@@ -167,6 +233,13 @@ export const sendDirectEmailApi = (
   payload: SendDirectEmailPayload
 ): Promise<{ success: boolean; message?: string; data?: EmailMessage }> =>
   handleRequest(() => api.post("/email/send-message", payload));
+
+export const listEmailTemplatesApi = (
+  params: ListEmailTemplatesParams = {}
+): Promise<{
+  success: boolean;
+  data: EmailPaginatedTemplates | EmailTemplate[];
+}> => handleRequest(() => api.get("/email/templates", { params }));
 
 export const listEmailMessagesApi = (
   params: ListEmailMessagesParams

@@ -7,6 +7,7 @@ import {
   resolveLabOrderEffectiveStatus,
   formatLabStatusLabel,
   selectBestSampleForOrder,
+  selectBestLabReportForOrder,
   buildLabOrdersQueryParams,
   matchesLabOrderPriority,
   matchesLabOrderStatus,
@@ -260,4 +261,24 @@ test('mergeLabOrderItems deduplicates across lists and prefers fresher entries',
   ]);
   assert.equal(mergedMapped.length, 2);
   assert.equal(mergedMapped[0].status, 'ordered');
+});
+
+test('selectBestLabReportForOrder resolves matching report by test_order_id, order_id, or report_number preferring approved and newest', () => {
+  const reports = [
+    { id: 10, test_order_id: 24, report_number: 'REP-24-OLD', status: 'pending', report_path: null },
+    { id: 12, test_order_id: 24, report_number: 'REP-24-APP', status: 'approved', report_path: '/files/rep-24.pdf' },
+    { id: 15, order_id: 30, report_number: 'REP-30-ORD', status: 'completed', report_path: null },
+    { id: 18, test_order_id: 99, report_number: 'ORD-40', status: 'approved', report_path: '/files/rep-40.pdf' },
+  ];
+
+  const byOrder = selectBestLabReportForOrder(reports, { testOrderId: 24 });
+  assert.equal(byOrder?.id, 12);
+
+  const byOrderIdAlt = selectBestLabReportForOrder(reports, { testOrderId: 30 });
+  assert.equal(byOrderIdAlt?.id, 15);
+
+  const byNumber = selectBestLabReportForOrder(reports, { testOrderId: 40, reportNumber: 'ORD-40' });
+  assert.equal(byNumber?.id, 18);
+
+  assert.equal(selectBestLabReportForOrder(reports, { testOrderId: 999, reportNumber: 'NONE' }), undefined);
 });

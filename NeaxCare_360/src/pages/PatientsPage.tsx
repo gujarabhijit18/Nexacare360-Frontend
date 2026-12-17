@@ -22,7 +22,6 @@ import {
   SheetBody,
   SheetCloseButton,
 } from '@/components/ui/sheet';
-import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { StatCard } from '@/components/cards/StatCard';
@@ -102,14 +101,18 @@ import {
   QueryErrorState,
   EmptyDataState
 } from '@/shared/performance';
-import { PatientBarcodeCard } from '@/components/patients/PatientBarcodeCard';
 import { PatientDetailsView } from '@/components/patients/PatientDetailsView';
 import { PatientBarcodeCardDialog } from '@/components/patients/PatientBarcodeCardDialog';
 import { PatientBarcodeScanDialog } from '@/components/patients/PatientBarcodeScanDialog';
+import { useSearchParams } from 'react-router-dom';
 import {
   DEFAULT_HOSPITAL_NAME,
   encodePatientBarcodeValue,
+  extractHardwarePatientBarcode,
   isTempOrUnsavedPatientId,
+  lookupPatientByScannedValue,
+  PatientBarcodeLookupError,
+  patientBarcodeLookupMessage,
   resolveInternalPatientId,
 } from '@/utils/patientBarcode';
 
@@ -138,7 +141,11 @@ function PatientGenderAvatar({ gender, className }: { gender: string; className?
 }
 
 function displayName(p: PatientApi) {
-  const rawName = `${p.first_name || ''} ${p.last_name || ''}`.trim();
+  const rawName =
+    `${p.first_name || ''} ${p.last_name || ''}`.trim() ||
+    p.full_name ||
+    p.name ||
+    '';
   if (!rawName) return '';
   return rawName
     .toLowerCase()
@@ -182,6 +189,16 @@ function ageFromDob(dob?: string): number {
   const m = today.getMonth() - birth.getMonth();
   if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
   return Math.max(0, age);
+}
+
+function displayAge(patient: Pick<PatientApi, 'dob' | 'age'> | null | undefined): string | number {
+  if (!patient) return '—';
+  if (patient.dob) {
+    const fromDob = ageFromDob(patient.dob);
+    if (fromDob > 0) return fromDob;
+  }
+  if (patient.age != null && Number.isFinite(Number(patient.age))) return Number(patient.age);
+  return '—';
 }
 
 function formatDate(iso?: string) {
@@ -589,9 +606,14 @@ function normalizePatientStatusValue(rawStatus: unknown): string {
 }
 
 function normalizePatientRecord(raw: any): PatientApi | null {
-  const patient = extractPatientRecord(raw) ?? (raw && typeof raw === 'object' && (raw.id != null || raw.patient_id != null || raw.first_name) ? raw : null);
+  const patient = extractPatientRecord(raw) ?? (raw && typeof raw === 'object' && (raw.id != null || raw.patient_id != null || raw.first_name || raw.patient_name || raw.barcode_number) ? raw : null);
   if (!patient) return null;
   const resolvedId = patient.id ?? patient.patient_id ?? raw?.id ?? raw?.patient_id;
+  const display =
+    String(patient.patient_name || patient.full_name || patient.name || '').trim();
+  const nameParts = display.split(/\s+/).filter(Boolean);
+  const firstName = patient.first_name || nameParts[0] || '';
+  const lastName = patient.last_name || (nameParts.length > 1 ? nameParts.slice(1).join(' ') : '');
   const bedHistory = Array.isArray(patient.bed_history)
     ? patient.bed_history
     : Array.isArray(raw?.bed_history)
@@ -600,6 +622,16 @@ function normalizePatientRecord(raw: any): PatientApi | null {
   return {
     ...patient,
     id: resolvedId,
+    first_name: firstName,
+    last_name: lastName,
+    name: display || `${firstName} ${lastName}`.trim() || patient.name,
+    full_name: display || `${firstName} ${lastName}`.trim() || patient.full_name,
+    phone: patient.phone || patient.mobile_number || '',
+    barcode_number: patient.barcode_number,
+    age: patient.age,
+    hospital_id: patient.hospital_id,
+    hospital_name: patient.hospital_name,
+    created_at: patient.created_at || patient.registration_date,
     status: normalizePatientStatusValue(patient.status ?? patient.assignment_status ?? 'active'),
     condition_status: patient.condition_status ?? patient.patient_status ?? undefined,
     patient_status: patient.patient_status ?? undefined,
@@ -1626,8 +1658,13 @@ export function PatientsPage() {
   const [barcodeCardPatient, setBarcodeCardPatient] = useState<PatientApi | null>(null);
   const [barcodeCardFromCreate, setBarcodeCardFromCreate] = useState(false);
   const [scanPatientOpen, setScanPatientOpen] = useState(false);
+  const [scanLookupPending, setScanLookupPending] = useState(false);
+  const handledScanRef = useRef({ barcode: '', at: 0 });
+  const [searchParams, setSearchParams] = useSearchParams();
   const ignoreSheetCloseUntilRef = useRef(0);
   const openDrawerFromScanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const patientsForScanRef = useRef<PatientApi[]>([]);
+  patientsForScanRef.current = [...patients, ...allPatients];
 
   const documentInputRef = useRef<HTMLInputElement>(null);
 
@@ -3370,7 +3407,17 @@ export function PatientsPage() {
 
       if (detailRes) {
         const detail = normalizePatientRecord(detailRes.data ?? detailRes);
-        if (detail) setPatientDetail(detail);
+        if (detail) {
+          setPatientDetail({
+            ...seeded,
+            ...detail,
+            barcode_number: detail.barcode_number || seeded?.barcode_number,
+            hospital_name: detail.hospital_name || seeded?.hospital_name,
+            hospital_id: detail.hospital_id ?? seeded?.hospital_id,
+            age: detail.age ?? seeded?.age,
+            phone: detail.phone || seeded?.phone || '',
+          });
+        }
       } else if (!seeded) {
         showToast('Unable to load this patient\'s details.', 'error');
       }
@@ -3393,6 +3440,72 @@ export function PatientsPage() {
       setDrawerLoading(false);
     }
   };
+
+  const openPatientDrawerRef = useRef(openPatientDrawer);
+  openPatientDrawerRef.current = openPatientDrawer;
+
+  const handleScannedPatient = useCallback((patient: PatientApi) => {
+    const internalId = resolveInternalPatientId(patient as PatientApi & Record<string, unknown>);
+    if (internalId == null) {
+      showToast('Patient found, but the record has no internal ID so details cannot be opened.', 'error');
+      return;
+    }
+    setScanPatientOpen(false);
+    if (openDrawerFromScanTimerRef.current != null) {
+      window.clearTimeout(openDrawerFromScanTimerRef.current);
+      openDrawerFromScanTimerRef.current = null;
+    }
+    ignoreSheetCloseUntilRef.current = Date.now() + 1500;
+    showToast('Patient Found', 'success');
+    void openPatientDrawerRef.current(internalId, patient);
+  }, [showToast]);
+
+  useEffect(() => {
+    const extracted = extractHardwarePatientBarcode(searchQuery);
+    if (!extracted) return;
+    const timer = window.setTimeout(() => {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        if (next.get('barcode')?.toUpperCase() === extracted) return prev;
+        next.set('barcode', extracted);
+        next.set('t', String(Date.now()));
+        return next;
+      }, { replace: true });
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery, setSearchParams]);
+
+  useEffect(() => {
+    const barcode = String(searchParams.get('barcode') || '').trim();
+    if (!barcode) return;
+
+    const now = Date.now();
+    const sameScan = handledScanRef.current.barcode.toUpperCase() === barcode.toUpperCase()
+      && now - handledScanRef.current.at < 2500;
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('barcode');
+      next.delete('t');
+      return next;
+    }, { replace: true });
+    setSearchQuery((current) => (extractHardwarePatientBarcode(current) ? '' : current));
+    if (sameScan) return;
+
+    handledScanRef.current = { barcode, at: now };
+    setScanLookupPending(true);
+    void (async () => {
+      try {
+        const patient = await lookupPatientByScannedValue(barcode, patientsForScanRef.current);
+        handleScannedPatient(patient);
+      } catch (error) {
+        const message = patientBarcodeLookupMessage(error)
+          || (error instanceof PatientBarcodeLookupError ? error.message : 'Unable to Fetch Patient Details');
+        if (message) showToast(message, 'error');
+      } finally {
+        setScanLookupPending(false);
+      }
+    })();
+  }, [handleScannedPatient, searchParams, setSearchParams, showToast]);
 
   const refreshDrawerData = async (id: number) => {
     const [detailRes, docsRes, familyRes, historyRes] = await Promise.all([
@@ -3662,6 +3775,12 @@ export function PatientsPage() {
 
   return (
     <ResponsiveLayout className="w-full min-w-0 space-y-4 sm:space-y-5 lg:space-y-6 text-neutral-800 px-3 sm:px-4 lg:px-6" fullWidth padding="none" noOverflow>
+      {scanLookupPending && selectedPatientId == null && (
+        <div className="flex items-center gap-2 rounded-xl border border-cyan-200 bg-cyan-50 px-3 py-2 text-sm font-medium text-cyan-800 dark:border-cyan-800 dark:bg-cyan-950/40 dark:text-cyan-200">
+          <Loader2 size={16} className="animate-spin shrink-0" />
+          Looking up patient…
+        </div>
+      )}
       {selectedPatientId == null ? (
         <>
       <div className="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:flex-wrap sm:justify-between sm:items-start md:items-center border-b border-white/15 pb-3 sm:pb-4 min-w-0">
@@ -4491,22 +4610,104 @@ export function PatientsPage() {
         open={scanPatientOpen}
         localPatients={[...patients, ...allPatients]}
         onOpenChange={setScanPatientOpen}
-        onPatientFound={(patient) => {
-          const internalId = resolveInternalPatientId(patient as PatientApi & Record<string, unknown>);
-          if (internalId == null) {
-            showToast('Patient found, but the record has no internal ID so details cannot be opened.', 'error');
-            return;
-          }
-          if (openDrawerFromScanTimerRef.current != null) {
-            window.clearTimeout(openDrawerFromScanTimerRef.current);
-          }
-          ignoreSheetCloseUntilRef.current = Date.now() + 500;
-          openDrawerFromScanTimerRef.current = setTimeout(() => {
-            ignoreSheetCloseUntilRef.current = Date.now() + 400;
-            void openPatientDrawer(internalId, patient);
-          }, 220);
-        }}
+        onPatientFound={(patient) => handleScannedPatient(patient)}
       />
+
+      {showVisitHistoryPopup && createPortal(
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center p-4 pointer-events-auto"
+          onWheel={(e) => e.stopPropagation()}
+          onTouchMove={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            className="absolute inset-0 bg-neutral-900/60 backdrop-blur-sm"
+            aria-label="Close visit history"
+            onClick={() => setShowVisitHistoryPopup(false)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="visit-history-title"
+            data-overlay-scrollable
+            className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900 shadow-2xl flex flex-col min-h-0 pointer-events-auto"
+            style={{ maxHeight: 'min(90dvh, calc(100vh - 2rem))' }}
+          >
+            <div className="flex items-start justify-between gap-3 px-4 sm:px-5 py-4 border-b border-neutral-100 dark:border-white/10 shrink-0">
+              <div className="min-w-0">
+                <h3 id="visit-history-title" className="text-base font-bold text-neutral-900 dark:text-white flex items-center gap-2">
+                  <Clock size={16} className="text-indigo-600 shrink-0" />
+                  <span className="break-words">
+                    {t('patientsPage.visitHistory.popupTitle')}
+                    {selectedPatient ? ` — ${displayName(selectedPatient)}` : ''}
+                  </span>
+                </h3>
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  {history.length > 0
+                    ? t('patientsPage.visitHistory.recordCount', { count: history.length })
+                    : t('patientsPage.visitHistory.noHistoryHint')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowVisitHistoryPopup(false)}
+                className="shrink-0 rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-white/10 hover:text-neutral-700"
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div
+              data-overlay-scrollable
+              className="min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-4 sm:px-5 py-4 space-y-2"
+              style={{ maxHeight: 'calc(min(90dvh, 100vh - 2rem) - 6.5rem)' }}
+            >
+              {loadingHistory ? (
+                <div className="flex justify-center py-10 gap-2 text-neutral-400">
+                  <Loader2 className="animate-spin" size={18} />
+                  <span className="text-sm">{t('patientsPage.visitHistory.loading')}</span>
+                </div>
+              ) : history.length === 0 ? (
+                <div className="text-center py-10 text-neutral-400">
+                  <Clock size={32} className="mx-auto mb-2 opacity-40" />
+                  <p className="text-sm font-medium">{t('patientsPage.visitHistory.noHistory')}</p>
+                  <p className="text-xs mt-1">{t('patientsPage.visitHistory.noHistoryHint')}</p>
+                </div>
+              ) : (
+                history.map((h, i) => (
+                  <div
+                    key={h.id ?? i}
+                    className="bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-white/10 rounded-xl p-3"
+                  >
+                    <p className="text-[11px] font-mono text-neutral-500">
+                      {formatDate(h.visit_date ?? h.date)}
+                    </p>
+                    <p className="text-sm font-semibold text-neutral-900 dark:text-white mt-0.5">
+                      {h.diagnosis || 'Visit'}
+                    </p>
+                    {(h.doctor_name || h.doctor) && (
+                      <p className="text-xs text-neutral-600 dark:text-neutral-300 mt-1">
+                        {t('patientsPage.visitHistory.doctor')} {h.doctor_name ?? h.doctor}
+                      </p>
+                    )}
+                    {h.prescription && (
+                      <p className="text-xs text-neutral-600 mt-0.5">
+                        {t('patientsPage.visitHistory.prescription')} {h.prescription}
+                      </p>
+                    )}
+                    {h.notes && (
+                      <p className="text-xs text-neutral-500 mt-1">
+                        <ExpandableText text={h.notes} maxLength={160} />
+                      </p>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
 
       {showVisitHistoryPopup && createPortal(
         <div

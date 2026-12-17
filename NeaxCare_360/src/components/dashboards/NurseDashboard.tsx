@@ -160,7 +160,6 @@ export function NurseDashboard() {
   const [liveMedsLoaded, setLiveMedsLoaded] = useState(false);
   const [liveTasksLoaded, setLiveTasksLoaded] = useState(false);
   const [liveAlertsLoaded, setLiveAlertsLoaded] = useState(false);
-  const [lastRefreshedAt, setLastRefreshedAt] = useState<Date>(new Date());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedId, setSelectedId] = useState('');
@@ -177,7 +176,7 @@ export function NurseDashboard() {
   const [codeBlueAppointmentId, setCodeBlueAppointmentId] = useState<string>('');
   const [codeBluePatientAppointments, setCodeBluePatientAppointments] = useState<any[]>([]);
   const [loadingCodeBlueAppointments, setLoadingCodeBlueAppointments] = useState<boolean>(false);
-  const [codeBlueEmergencyType, setCodeBlueEmergencyType] = useState<string>(CODE_BLUE_EMERGENCY_TYPES[0]);
+  const [codeBlueEmergencyType, setCodeBlueEmergencyType] = useState<string>('');
   const [codeBlueNotes, setCodeBlueNotes] = useState<string>('');
   const [isSendingEmergencyAlert, setIsSendingEmergencyAlert] = useState<boolean>(false);
 
@@ -473,7 +472,6 @@ export function NurseDashboard() {
         setLiveAppointments(apptItems);
       }
 
-      setLastRefreshedAt(new Date());
       const prevSnap = readOfflinePageSnapshot<any>(OFFLINE_PAGE_IDS.nurseDashboard)?.data || {};
       saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.nurseDashboard, {
         dashboardData: dashPayload && typeof dashPayload === 'object' ? dashPayload : (prevSnap.dashboardData ?? null),
@@ -1155,13 +1153,6 @@ export function NurseDashboard() {
     return shiftLabel || 'Not scheduled';
   }, [loading, activeShiftItem, todayStaffSlot, liveNurseProfile, currentUser?.shift, formatDashboardTime]);
 
-  const activeWard =
-    activeShiftItem?.ward ||
-    liveShiftDetail?.ward ||
-    liveNurseProfile?.department?.department_name ||
-    liveNurseProfile?.department?.name ||
-    (loading ? 'Loading...' : '—');
-
   // 5. Alerts Logic (combining live pending emergency alerts + dashboard critical alerts)
   const alerts = useMemo(() => {
     const apiAlerts = (dashboardData?.critical_alerts && dashboardData.critical_alerts.length > 0)
@@ -1312,7 +1303,7 @@ export function NurseDashboard() {
     setCodeBlueAppointmentId('');
     setCodeBluePatientAppointments([]);
     setLoadingCodeBlueAppointments(false);
-    setCodeBlueEmergencyType(CODE_BLUE_EMERGENCY_TYPES[0]);
+    setCodeBlueEmergencyType('');
     setCodeBlueNotes('');
     setShowCodeBlueModal(true);
   };
@@ -1324,6 +1315,11 @@ export function NurseDashboard() {
 
     if (!codeBluePatientId || !selectedCodeBluePatient) {
       toast.error('Please select a patient first before triggering Emergency Code Blue.');
+      return;
+    }
+
+    if (!codeBlueEmergencyType.trim()) {
+      toast.error('Please select an emergency type first.');
       return;
     }
 
@@ -1375,6 +1371,7 @@ export function NurseDashboard() {
       setCodeBluePatientId('');
       setCodeBlueAppointmentId('');
       setCodeBluePatientAppointments([]);
+      setCodeBlueEmergencyType('');
       setCodeBlueNotes('');
 
       // 3. Refresh dashboard live alerts & stats cleanly
@@ -1406,9 +1403,6 @@ export function NurseDashboard() {
                 </span>
               )}
             </div>
-            <p className="text-xs text-neutral-500 dark:text-neutral-300 mt-0.5 break-words leading-relaxed">
-              {nt.dashboard.activeShift}: <span className="font-semibold text-neutral-800 dark:text-neutral-100">{shiftText}</span> · {nt.dashboard.wardTitle}: <span className="font-semibold text-neutral-800 dark:text-neutral-100">{activeWard}</span> · <span className="text-[11px] text-neutral-400 whitespace-nowrap">{nt.dashboard.synced}: {lastRefreshedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
-            </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0 self-start lg:self-auto">
@@ -2335,16 +2329,10 @@ export function NurseDashboard() {
                     </span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5 min-w-0">
-                    <div className="min-w-0">
+                    <div className="sm:col-span-2 min-w-0">
                       <span className="text-[10px] text-neutral-500 dark:text-slate-400 block">Patient Name</span>
                       <strong className="text-neutral-900 dark:text-white text-xs sm:text-sm break-words block">
                         {selectedCodeBluePatient.name}
-                      </strong>
-                    </div>
-                    <div className="min-w-0">
-                      <span className="text-[10px] text-neutral-500 dark:text-slate-400 block">Ward / Bed Location</span>
-                      <strong className="text-neutral-900 dark:text-white break-words block">
-                        {selectedCodeBluePatient.room}
                       </strong>
                     </div>
                     {selectedCodeBlueAppointment && (
@@ -2393,10 +2381,12 @@ export function NurseDashboard() {
                     3. Emergency Condition Type <span className="text-rose-600">*</span>
                   </label>
                   <select
+                    required
                     value={codeBlueEmergencyType}
                     onChange={e => setCodeBlueEmergencyType(e.target.value)}
                     className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-300 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500 font-medium cursor-pointer"
                   >
+                    <option value="">Select Emergency Type</option>
                     {CODE_BLUE_EMERGENCY_TYPES.map(type => (
                       <option key={type} value={type}>
                         {type}
@@ -2433,7 +2423,7 @@ export function NurseDashboard() {
                 <Button
                   type="submit"
                   variant="destructive"
-                  disabled={!selectedCodeBluePatient || isSendingEmergencyAlert}
+                  disabled={!selectedCodeBluePatient || !codeBlueEmergencyType || isSendingEmergencyAlert}
                   className="h-9 px-4 text-xs font-bold rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   {isSendingEmergencyAlert ? (

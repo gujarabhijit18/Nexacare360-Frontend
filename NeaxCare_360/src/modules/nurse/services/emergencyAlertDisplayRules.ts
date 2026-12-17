@@ -309,3 +309,87 @@ export function filterRecordsByAssignedPatients<
     return Number.isFinite(pid) && pid > 0 && assignedPatientIds.has(pid);
   });
 }
+
+const INACTIVE_PATIENT_STATUSES = new Set([
+  'discharged',
+  'inactive',
+  'deceased',
+  'expired',
+  'cancelled',
+  'canceled',
+  'closed',
+  'archived',
+  'deleted',
+]);
+
+const INACTIVE_ASSIGNMENT_STATUSES = new Set([
+  'inactive',
+  'unassigned',
+  'removed',
+  'cancelled',
+  'canceled',
+  'discharged',
+  'completed',
+]);
+
+/**
+ * Returns true if the patient/assignment record represents an active inpatient
+ * (not discharged, deceased, inactive, or unassigned).
+ */
+export function isPatientActiveForAlert(patient: any): boolean {
+  if (!patient || typeof patient !== 'object') return false;
+
+  if (
+    patient.is_active === false ||
+    patient.isActive === false ||
+    patient.is_discharged === true ||
+    patient.isDischarged === true
+  ) {
+    return false;
+  }
+
+  const statusCandidates = [
+    patient.status,
+    patient.patient_status,
+    patient.patientStatus,
+    patient.patient?.status,
+  ];
+  for (const raw of statusCandidates) {
+    const token = String(raw ?? '').trim().toLowerCase();
+    if (!token) continue;
+    if (INACTIVE_PATIENT_STATUSES.has(token) || token.includes('discharg')) {
+      return false;
+    }
+  }
+
+  const admCandidates = [
+    patient.admission_status,
+    patient.admissionStatus,
+    patient.patient?.admission_status,
+  ];
+  for (const raw of admCandidates) {
+    const token = String(raw ?? '').trim().toLowerCase();
+    if (token && token.includes('discharg')) {
+      return false;
+    }
+  }
+
+  const assignCandidates = [patient.assignment_status, patient.assignmentStatus];
+  for (const raw of assignCandidates) {
+    const token = String(raw ?? '').trim().toLowerCase();
+    if (token && (INACTIVE_ASSIGNMENT_STATUSES.has(token) || token.includes('discharg'))) {
+      return false;
+    }
+  }
+
+  const dischargeDate =
+    patient.discharge_date ??
+    patient.discharged_date ??
+    patient.discharged_at ??
+    patient.patient?.discharge_date;
+  if (dischargeDate !== undefined && dischargeDate !== null && String(dischargeDate).trim() !== '') {
+    return false;
+  }
+
+  return true;
+}

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Mail,
   Send,
@@ -15,6 +15,7 @@ import {
   FileText,
   Plus,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
@@ -22,7 +23,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
 import { ViewActionButton } from '@/components/ui/view-action-button';
-import { listPatientsApi, listAppointmentsApi, getUpcomingAppointmentsApi } from '@/api/api';
+import { listPatientsApi, listAppointmentsApi, getUpcomingAppointmentsApi, getPatientByIdApi, extractPatientRecord } from '@/api/api';
 import {
   sendTemplateEmailApi,
   sendMediaEmailApi,
@@ -30,7 +31,9 @@ import {
   broadcastEmailApi,
   sendDirectEmailApi,
   listEmailRemindersApi,
+  listEmailTemplatesApi,
   type EmailMessage,
+  type EmailTemplate,
   type EmailMessageCounts,
   type EmailPaginatedMessages,
   type ListEmailMessagesParams,
@@ -57,125 +60,174 @@ type EmailReminder = {
   appointment_label?: string;
 };
 
-type TemplateLang = 'en' | 'hi' | 'mr';
-
 const SETTINGS_KEY = 'nexa.emailReminderSettings';
 
-const EMAIL_TEMPLATES: Record<
-  TemplateLang,
-  Array<{ id: string; name: string; type: string; subject: string; preview: string }>
-> = {
-  en: [
-    {
-      id: 'EMLT-1',
-      name: 'Standard Appointment Reminder',
-      type: 'Appointment',
-      subject: 'Appointment reminder — {date} at {time}',
-      preview:
-        'Dear {name}, this is a reminder that your appointment with Dr. {doctor} is scheduled for {date} at {time}. Please arrive 15 minutes early.',
-    },
-    {
-      id: 'EMLT-2',
-      name: 'Follow-up Check-in',
-      type: 'Follow-up',
-      subject: 'How are you feeling after your visit?',
-      preview:
-        'Hi {name}, we hope you are recovering well after your recent visit. Reply to this email if you would like to book a follow-up.',
-    },
-    {
-      id: 'EMLT-3',
-      name: 'Pre-appointment Preparation',
-      type: 'Lab',
-      subject: 'Lab test preparation for {date}',
-      preview:
-        'Dear {name}, for your lab test on {date} at {time}, please fast for 8 hours prior. Contact us if you have questions.',
-    },
-    {
-      id: 'EMLT-4',
-      name: 'Broadcast / Health Camp',
-      type: 'Broadcast',
-      subject: 'Health camp invitation from {clinic}',
-      preview:
-        'Dear {name}, you are invited to our upcoming health camp. Reply to this email to confirm your attendance.',
-    },
-  ],
-  hi: [
-    {
-      id: 'EMLT-1',
-      name: 'अपॉइंटमेंट रिमाइंडर',
-      type: 'Appointment',
-      subject: 'अपॉइंटमेंट रिमाइंडर — {date} {time}',
-      preview:
-        'प्रिय {name}, डॉ. {doctor} के साथ आपका अपॉइंटमेंट {date} को {time} बजे निर्धारित है। कृपया 15 मिनट पहले पहुँचें।',
-    },
-    {
-      id: 'EMLT-2',
-      name: 'फॉलो-अप चेक-इन',
-      type: 'Follow-up',
-      subject: 'आपकी विज़िट के बाद कैसा महसूस हो रहा है?',
-      preview:
-        'नमस्ते {name}, हमें आशा है आप ठीक महसूस कर रहे हैं। फॉलो-अप बुक करना हो तो इस ईमेल का उत्तर दें।',
-    },
-    {
-      id: 'EMLT-3',
-      name: 'लैब तैयारी',
-      type: 'Lab',
-      subject: '{date} की लैब टेस्ट तैयारी',
-      preview:
-        'प्रिय {name}, {date} को {time} बजे की लैब टेस्ट से 8 घंटे पहले उपवास रखें। प्रश्न हों तो संपर्क करें।',
-    },
-    {
-      id: 'EMLT-4',
-      name: 'ब्रॉडकास्ट / हेल्थ कैंप',
-      type: 'Broadcast',
-      subject: '{clinic} से हेल्थ कैंप आमंत्रण',
-      preview:
-        'प्रिय {name}, आप हमारे आगामी हेल्थ कैंप में आमंत्रित हैं। उपस्थिति की पुष्टि के लिए इस ईमेल का उत्तर दें।',
-    },
-  ],
-  mr: [
-    {
-      id: 'EMLT-1',
-      name: 'अपॉइंटमेंट रिमाइंडर',
-      type: 'Appointment',
-      subject: 'अपॉइंटमेंट रिमाइंडर — {date} {time}',
-      preview:
-        'प्रिय {name}, डॉ. {doctor} यांच्यासोबत तुमची भेट {date} रोजी {time} वाजता आहे. कृपया १५ मिनिटे आधी यावे.',
-    },
-    {
-      id: 'EMLT-2',
-      name: 'फॉलो-अप चेक-इन',
-      type: 'Follow-up',
-      subject: 'भेटीनंतर तुम्हाला कसे वाटते?',
-      preview:
-        'नमस्कार {name}, आशा आहे तुम्ही बरे आहात. फॉलो-अप बुक करायचे असल्यास या ईमेलला उत्तर द्या.',
-    },
-    {
-      id: 'EMLT-3',
-      name: 'लॅब तयारी',
-      type: 'Lab',
-      subject: '{date} च्या लॅब टेस्टची तयारी',
-      preview:
-        'प्रिय {name}, {date} रोजी {time} वाजताच्या लॅब टेस्टपूर्वी ८ तास उपवास करा. प्रश्न असल्यास संपर्क करा.',
-    },
-    {
-      id: 'EMLT-4',
-      name: 'ब्रॉडकास्ट / हेल्थ कॅम्प',
-      type: 'Broadcast',
-      subject: '{clinic} कडून हेल्थ कॅम्प आमंत्रण',
-      preview:
-        'प्रिय {name}, तुम्हाला आमच्या आगामी हेल्थ कॅम्पसाठी आमंत्रित आहोत. उपस्थिती निश्चित करण्यासाठी या ईमेलला उत्तर द्या.',
-    },
-  ],
+const LANGUAGE_LABELS: Record<string, string> = {
+  en: 'English',
+  hi: 'Hindi',
+  mr: 'Marathi',
 };
+
+function languageLabel(code: string) {
+  const normalized = code.trim().toLowerCase();
+  return LANGUAGE_LABELS[normalized] || code.trim() || 'English';
+}
+
+function templateVariableKeys(template: EmailTemplate): string[] {
+  const declared = (template.variables || []).map((key) => key.trim()).filter(Boolean);
+  if (declared.length > 0) return declared;
+
+  const found = new Set<string>();
+  const source = `${template.subject}\n${template.body_html}\n${template.body_text || ''}`;
+  for (const match of source.matchAll(/\{([a-zA-Z0-9_]+)\}/g)) {
+    found.add(match[1]);
+  }
+  return Array.from(found);
+}
+
+function templatePreview(template: EmailTemplate) {
+  const plain = (template.body_text || template.body_html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  return plain.length > 180 ? `${plain.slice(0, 177)}...` : plain;
+}
 
 function isValidEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
 
+function unwrapListItems(res: any): any[] {
+  const raw = res?.data ?? res;
+  if (Array.isArray(raw?.items)) return raw.items;
+  if (Array.isArray(raw)) return raw;
+  if (Array.isArray(raw?.data?.items)) return raw.data.items;
+  if (Array.isArray(raw?.data)) return raw.data;
+  return [];
+}
+
+function firstNonEmptyEmail(...values: unknown[]): string {
+  for (const value of values) {
+    if (typeof value !== 'string') continue;
+    const trimmed = value.trim();
+    if (trimmed && trimmed.includes('@')) return trimmed;
+  }
+  return '';
+}
+
+function extractPatientEmail(...sources: any[]): string {
+  for (const src of sources) {
+    if (!src || typeof src !== 'object') continue;
+    const found = firstNonEmptyEmail(
+      src.email,
+      src.Email,
+      src.email_address,
+      src.patient_email,
+      src.contact_email,
+      src.user_email,
+      src.mail,
+      src.user?.email,
+      src.contact?.email,
+      src.patient?.email,
+      src.patient?.email_address,
+      src.patient?.patient_email,
+      src.patient?.user?.email
+    );
+    if (found) return found;
+  }
+  return '';
+}
+
 function patientName(patient?: any) {
   if (!patient) return 'Patient';
-  return `${patient.first_name || ''} ${patient.last_name || ''}`.trim() || 'Patient';
+  return (
+    `${patient.first_name || ''} ${patient.last_name || ''}`.trim() ||
+    patient.full_name ||
+    patient.name ||
+    patient.patient_name ||
+    'Patient'
+  );
+}
+
+function appointmentPatientId(appt?: any): string {
+  return String(
+    appt?.patient_id ??
+      appt?.patientId ??
+      appt?.patient?.id ??
+      appt?.patient?.patient_id ??
+      ''
+  ).trim();
+}
+
+function appointmentPatientName(appt?: any): string {
+  return (
+    appt?.patient_name ||
+    appt?.patient?.full_name ||
+    appt?.patient?.name ||
+    `${appt?.patient?.first_name || ''} ${appt?.patient?.last_name || ''}`.trim() ||
+    ''
+  );
+}
+
+function normalizePersonName(value?: string) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function patientLookupKeys(patient?: any): string[] {
+  if (!patient || typeof patient !== 'object') return [];
+  return [
+    patient.id,
+    patient.patient_id,
+    patient.patient_code,
+    patient.uuid,
+    patient.user_id,
+  ]
+    .map((key) => String(key ?? '').trim())
+    .filter(Boolean);
+}
+
+function buildPatientIndex(patients: any[]) {
+  const byId = new Map<string, any>();
+  const byName = new Map<string, any[]>();
+
+  for (const patient of patients) {
+    for (const key of patientLookupKeys(patient)) {
+      const existing = byId.get(key);
+      if (!existing || (!extractPatientEmail(existing) && extractPatientEmail(patient))) {
+        byId.set(key, patient);
+      }
+    }
+    const nameKey = normalizePersonName(patientName(patient));
+    if (!nameKey || nameKey === 'patient') continue;
+    const list = byName.get(nameKey) || [];
+    list.push(patient);
+    byName.set(nameKey, list);
+  }
+
+  return { byId, byName };
+}
+
+function findPatientForAppointment(appt: any, index: ReturnType<typeof buildPatientIndex>) {
+  const directKeys = [
+    appointmentPatientId(appt),
+    appt?.patient?.patient_code,
+    appt?.patient_code,
+  ]
+    .map((key) => String(key ?? '').trim())
+    .filter(Boolean);
+
+  for (const key of directKeys) {
+    const match = index.byId.get(key);
+    if (match) return match;
+  }
+
+  const nameKey = normalizePersonName(appointmentPatientName(appt));
+  const named = nameKey ? index.byName.get(nameKey) : undefined;
+  if (named?.length === 1) return named[0];
+  if (named && named.length > 1) {
+    return named.find((p) => extractPatientEmail(p)) || named[0];
+  }
+  return undefined;
 }
 
 function appointmentDoctor(appt?: any) {
@@ -188,6 +240,37 @@ function appointmentDate(appt?: any) {
 
 function appointmentTime(appt?: any) {
   return appt?.appointment_time || appt?.time || 'the scheduled time';
+}
+
+function templateVariableInputType(key: string): 'text' | 'date' | 'time' {
+  const k = key.trim().toLowerCase();
+  if (k === 'date' || k.endsWith('_date')) return 'date';
+  if (k === 'time' || k.endsWith('_time')) return 'time';
+  return 'text';
+}
+
+function formatTemplateDateValue(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!match) return value;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function formatTemplateTimeValue(value: string) {
+  const match = /^(\d{1,2}):(\d{2})/.exec(value.trim());
+  if (!match) return value;
+  const date = new Date();
+  date.setHours(Number(match[1]), Number(match[2]), 0, 0);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+}
+
+function formatTemplateVariableValue(key: string, value: string) {
+  const type = templateVariableInputType(key);
+  if (type === 'date') return formatTemplateDateValue(value);
+  if (type === 'time') return formatTemplateTimeValue(value);
+  return value;
 }
 
 function stripHtml(html?: string | null) {
@@ -265,6 +348,22 @@ function mapMediaType(uiType: string): 'PDF' | 'IMAGE' | 'ATTACHMENT' {
   return 'PDF';
 }
 
+const MAX_MEDIA_FILE_BYTES = 10 * 1024 * 1024;
+
+function mediaFileAccept(mediaType: string) {
+  if (mediaType === 'Image') return 'image/*';
+  if (mediaType === 'Document') return '.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv';
+  return 'application/pdf,.pdf';
+}
+
+function inferMediaTypeFromFile(file: File): 'PDF' | 'Image' | 'Document' {
+  const name = file.name.toLowerCase();
+  const type = file.type.toLowerCase();
+  if (type.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp)$/.test(name)) return 'Image';
+  if (type === 'application/pdf' || name.endsWith('.pdf')) return 'PDF';
+  return 'Document';
+}
+
 function mapApiMessage(msg: EmailMessage): EmailReminder {
   return {
     id: msg.id,
@@ -292,12 +391,15 @@ export function AIEmailReminderPage() {
   const { toast } = useToast();
 
   const [fromName] = useState('Ruby Hospital');
-  const [templateLang, setTemplateLang] = useState<TemplateLang>('en');
+  const [templateLang, setTemplateLang] = useState('en');
+  const [createdTemplates, setCreatedTemplates] = useState<EmailTemplate[]>([]);
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
 
   const [patients, setPatients] = useState<any[]>([]);
   const [loadingPatients, setLoadingPatients] = useState(false);
   const [upcomingAppointments, setUpcomingAppointments] = useState<any[]>([]);
   const [loadingUpcomingAppointments, setLoadingUpcomingAppointments] = useState(false);
+  const emailLookupAttempted = useRef<Set<string>>(new Set());
   const [emails, setEmails] = useState<EmailReminder[]>([]);
   const [loadingEmails, setLoadingEmails] = useState(false);
   const [emailCounts, setEmailCounts] = useState<EmailMessageCounts | null>(null);
@@ -317,8 +419,9 @@ export function AIEmailReminderPage() {
   // Form State: 1. Send Template
   const [tplPatientIds, setTplPatientIds] = useState<string[]>([]);
   const [tplEmail, setTplEmail] = useState('');
-  const [tplName, setTplName] = useState('EMLT-1');
-  const [tplLanguage, setTplLanguage] = useState<TemplateLang>('en');
+  const [tplId, setTplId] = useState<number | null>(null);
+  const [tplName, setTplName] = useState('');
+  const [tplLanguage, setTplLanguage] = useState('en');
   const [tplVariables, setTplVariables] = useState<Array<{ key: string; value: string }>>([
     { key: 'name', value: '' },
     { key: 'date', value: '' },
@@ -330,9 +433,10 @@ export function AIEmailReminderPage() {
   const [mediaPatientIds, setMediaPatientIds] = useState<string[]>([]);
   const [mediaEmail, setMediaEmail] = useState('');
   const [mediaType, setMediaType] = useState('PDF');
-  const [mediaUrl, setMediaUrl] = useState('');
+  const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [mediaCaption, setMediaCaption] = useState('');
   const [submittingMedia, setSubmittingMedia] = useState(false);
+  const mediaFileInputRef = useRef<HTMLInputElement>(null);
 
   // Form State: 3. Send Reminder
   const [remPatientIds, setRemPatientIds] = useState<string[]>([]);
@@ -369,69 +473,109 @@ export function AIEmailReminderPage() {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({ templateLang }));
   }, [templateLang]);
 
-  const templates = EMAIL_TEMPLATES[templateLang];
-  const tplLangTemplates = EMAIL_TEMPLATES[tplLanguage];
+  const templates = useMemo(
+    () => createdTemplates.filter((template) => (template.language || 'en').toLowerCase() === templateLang.toLowerCase()),
+    [createdTemplates, templateLang]
+  );
 
+  const languageOptions = useMemo(() => {
+    const codes = new Set<string>(['en', 'hi', 'mr']);
+    createdTemplates.forEach((template) => {
+      if (template.language?.trim()) codes.add(template.language.trim().toLowerCase());
+    });
+    return Array.from(codes);
+  }, [createdTemplates]);
+
+  const patientIndex = useMemo(() => buildPatientIndex(patients), [patients]);
   const patientSelectOptions = useMemo(
     () =>
       patients.map((p) => ({
         value: String(p.id),
         label: patientName(p),
-        details: p.email || 'No email',
+        details: extractPatientEmail(p) || 'No email',
       })),
     [patients]
   );
 
   const reminderPatientSelectOptions = useMemo(() => {
-    const patientsById = new Map(patients.map((p) => [String(p.id), p]));
     const options: Array<{ value: string; label: string; details: string }> = [];
     const seen = new Set<string>();
 
     for (const appt of upcomingAppointments) {
-      const pid = String(appt?.patient_id ?? appt?.patient?.id ?? '').trim();
+      const pid = appointmentPatientId(appt);
       if (!pid || seen.has(pid)) continue;
       seen.add(pid);
 
-      const patient = patientsById.get(pid);
-      if (patient) {
-        options.push({
-          value: pid,
-          label: patientName(patient),
-          details: patient.email || 'No email',
-        });
-        continue;
-      }
-
-      const fallbackName =
-        appt?.patient_name ||
-        appt?.patient?.full_name ||
-        appt?.patient?.name ||
-        `${appt?.patient?.first_name || ''} ${appt?.patient?.last_name || ''}`.trim() ||
-        `Patient ${pid}`;
+      const patient = findPatientForAppointment(appt, patientIndex);
+      const email = extractPatientEmail(patient, appt, appt?.patient);
       options.push({
         value: pid,
-        label: fallbackName,
-        details: appt?.patient?.email || appt?.email || 'No email',
+        label: patient ? patientName(patient) : appointmentPatientName(appt) || `Patient ${pid}`,
+        details: email || 'No email',
       });
     }
 
     return options;
-  }, [patients, upcomingAppointments]);
+  }, [patientIndex, upcomingAppointments]);
 
   const emailsForPatientIds = useCallback(
     (ids: string[]) =>
       ids
-        .map((id) => patients.find((p) => String(p.id) === id)?.email)
+        .map((id) => {
+          const fromList = patients.find((p) => patientLookupKeys(p).includes(id));
+          if (fromList) {
+            const email = extractPatientEmail(fromList);
+            if (email) return email;
+          }
+          const appt = upcomingAppointments.find((a) => appointmentPatientId(a) === id);
+          return extractPatientEmail(fromList, appt, appt?.patient);
+        })
         .filter((email): email is string => Boolean(email && String(email).trim()))
         .join(', '),
-    [patients]
+    [patients, upcomingAppointments]
   );
+
+  const fetchEmailTemplates = useCallback(async () => {
+    setLoadingTemplates(true);
+    try {
+      const collected: EmailTemplate[] = [];
+      let pageNum = 1;
+      let totalPages = 1;
+
+      do {
+        const res = await listEmailTemplatesApi({ page: pageNum, size: 100 });
+        const payload = res?.data;
+        const pageItems = Array.isArray(payload)
+          ? payload
+          : Array.isArray(payload?.items)
+            ? payload.items
+            : [];
+        collected.push(...pageItems);
+        totalPages = Array.isArray(payload) ? 1 : Math.max(1, payload?.pages || 1);
+        pageNum += 1;
+      } while (pageNum <= totalPages);
+
+      const unique = new Map<number, EmailTemplate>();
+      collected.forEach((template) => {
+        if (template?.id != null) unique.set(template.id, template);
+      });
+      setCreatedTemplates(
+        Array.from(unique.values()).sort((a, b) => a.name.localeCompare(b.name))
+      );
+    } catch (err) {
+      console.error('Failed to fetch email templates', err);
+      showApiError(err, 'Failed to load email templates.');
+      setCreatedTemplates([]);
+    } finally {
+      setLoadingTemplates(false);
+    }
+  }, []);
 
   const fetchPatients = useCallback(async () => {
     setLoadingPatients(true);
     try {
-      const res = await listPatientsApi({ page: 1, size: 200 });
-      setPatients(res?.data?.items || []);
+      const res = await listPatientsApi({ page: 1, size: 1000 });
+      setPatients(unwrapListItems(res));
     } catch (err) {
       console.error('Failed to fetch patients', err);
     } finally {
@@ -507,23 +651,101 @@ export function AIEmailReminderPage() {
   }, [fetchPatients]);
 
   useEffect(() => {
+    fetchEmailTemplates();
+  }, [fetchEmailTemplates]);
+
+  useEffect(() => {
     fetchUpcomingAppointments();
   }, [fetchUpcomingAppointments]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const enrichMissingPatientEmails = async () => {
+      if (!upcomingAppointments.length) return;
+
+      const missingIds = Array.from(
+        new Set(
+          upcomingAppointments
+            .map((appt) => appointmentPatientId(appt))
+            .filter((id) => {
+              if (!id || emailLookupAttempted.current.has(id)) return false;
+              const appt = upcomingAppointments.find((a) => appointmentPatientId(a) === id);
+              const patient = appt ? findPatientForAppointment(appt, patientIndex) : undefined;
+              return !extractPatientEmail(patient, appt, appt?.patient);
+            })
+        )
+      ).slice(0, 80);
+
+      if (missingIds.length === 0) return;
+      missingIds.forEach((id) => emailLookupAttempted.current.add(id));
+
+      const results = await Promise.allSettled(missingIds.map((id) => getPatientByIdApi(id)));
+      if (cancelled) return;
+
+      const extras = results
+        .map((result) => (result.status === 'fulfilled' ? extractPatientRecord(result.value) : null))
+        .filter((patient): patient is NonNullable<typeof patient> => Boolean(patient));
+
+      if (extras.length === 0) return;
+
+      setPatients((prev) => {
+        const next = [...prev];
+        for (const extra of extras) {
+          const extraKeys = new Set(patientLookupKeys(extra));
+          const idx = next.findIndex((p) => patientLookupKeys(p).some((key) => extraKeys.has(key)));
+          if (idx >= 0) {
+            next[idx] = { ...next[idx], ...extra };
+          } else {
+            next.push(extra);
+          }
+        }
+        return next;
+      });
+    };
+
+    void enrichMissingPatientEmails();
+    return () => {
+      cancelled = true;
+    };
+  }, [upcomingAppointments, patientIndex]);
+
+  useEffect(() => {
+    const fillIfEmpty = (ids: string[], current: string, setter: (value: string) => void) => {
+      if (ids.length === 0 || current.trim()) return;
+      const next = emailsForPatientIds(ids);
+      if (next) setter(next);
+    };
+    fillIfEmpty(tplPatientIds, tplEmail, setTplEmail);
+    fillIfEmpty(mediaPatientIds, mediaEmail, setMediaEmail);
+    fillIfEmpty(remPatientIds, remEmail, setRemEmail);
+  }, [
+    emailsForPatientIds,
+    tplPatientIds,
+    tplEmail,
+    mediaPatientIds,
+    mediaEmail,
+    remPatientIds,
+    remEmail,
+  ]);
 
   useEffect(() => {
     fetchEmails();
   }, [fetchEmails]);
 
-  const applyTemplate = (template: (typeof templates)[number]) => {
-    setTplLanguage(templateLang);
-    setTplName(template.id);
-    setTplVariables([
-      { key: 'name', value: '' },
-      { key: 'doctor', value: '' },
-      { key: 'date', value: '' },
-      { key: 'time', value: '' },
-    ]);
-    toast.success(`${template.name} applied to Send Template`);
+  const applyTemplate = (template: EmailTemplate, notify = false) => {
+    setTplId(template.id);
+    setTplName(template.name);
+    setTplLanguage((template.language || 'en').toLowerCase());
+    const keys = templateVariableKeys(template);
+    setTplVariables((prev) => {
+      if (keys.length === 0) return prev;
+      return keys.map((key) => ({
+        key,
+        value: prev.find((item) => item.key === key)?.value || '',
+      }));
+    });
+    if (notify) toast.success(`${template.name} selected`);
   };
 
   const handleTplPatientsChange = (ids: string[]) => {
@@ -549,7 +771,7 @@ export function AIEmailReminderPage() {
 
   const handleSendTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (tplPatientIds.length === 0 || !tplName.trim()) {
+    if (tplPatientIds.length === 0 || !tplId) {
       toast.error('Select at least one patient and a template.');
       return;
     }
@@ -562,11 +784,12 @@ export function AIEmailReminderPage() {
     try {
       const varsObj: Record<string, string> = { clinic: fromName };
       tplVariables.forEach((item) => {
-        if (item.key.trim()) varsObj[item.key.trim()] = item.value;
+        if (item.key.trim()) varsObj[item.key.trim()] = formatTemplateVariableValue(item.key, item.value);
       });
       const res = await sendTemplateEmailApi({
         patient_ids: tplPatientIds.map(Number),
-        template_name: tplName.trim(),
+        template_id: tplId,
+        template_name: tplName.trim() || undefined,
         language: tplLanguage,
         variables: varsObj,
       });
@@ -593,10 +816,25 @@ export function AIEmailReminderPage() {
     setMediaEmail(emailsForPatientIds(ids));
   };
 
+  const handleMediaFileChange = (file: File | null) => {
+    if (!file) {
+      setMediaFile(null);
+      if (mediaFileInputRef.current) mediaFileInputRef.current.value = '';
+      return;
+    }
+    if (file.size > MAX_MEDIA_FILE_BYTES) {
+      toast.error('File must be under 10MB.');
+      if (mediaFileInputRef.current) mediaFileInputRef.current.value = '';
+      return;
+    }
+    setMediaFile(file);
+    setMediaType(inferMediaTypeFromFile(file));
+  };
+
   const handleSendMedia = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (mediaPatientIds.length === 0 || !mediaUrl.trim()) {
-      toast.error('Select at least one patient and enter a media URL.');
+    if (mediaPatientIds.length === 0 || !mediaFile) {
+      toast.error('Select at least one patient and a media file.');
       return;
     }
     const mediaEmails = mediaEmail.split(',').map((e) => e.trim()).filter(Boolean);
@@ -609,7 +847,7 @@ export function AIEmailReminderPage() {
       const caption = mediaCaption.trim() || `Please find the attached ${mediaType.toLowerCase()}.`;
       const res = await sendMediaEmailApi({
         patient_ids: mediaPatientIds.map(Number),
-        media_url: mediaUrl.trim(),
+        file: mediaFile,
         message_type: mapMediaType(mediaType),
         caption,
       });
@@ -617,7 +855,8 @@ export function AIEmailReminderPage() {
         toast.success(res?.message || `Media email sent to ${mediaPatientIds.length} patient(s)!`);
         setMediaPatientIds([]);
         setMediaEmail('');
-        setMediaUrl('');
+        setMediaFile(null);
+        if (mediaFileInputRef.current) mediaFileInputRef.current.value = '';
         setMediaCaption('');
         fetchEmails();
       }
@@ -852,7 +1091,10 @@ export function AIEmailReminderPage() {
         subtitle="Automated email reminders for patients"
         icon={Mail}
         lastUpdated={new Date().toLocaleString()}
-        onRefresh={fetchEmails}
+        onRefresh={() => {
+          fetchEmails();
+          fetchEmailTemplates();
+        }}
         isRefreshing={loadingEmails}
         kpis={kpis}
         main={
@@ -876,7 +1118,7 @@ export function AIEmailReminderPage() {
                 </h3>
                 <form onSubmit={handleSendTemplate} className="flex flex-col flex-1 gap-3 text-xs min-w-0">
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Patients *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Patients <span className="text-rose-600">*</span></label>
                     <SearchableMultiSelect
                       options={patientSelectOptions}
                       values={tplPatientIds}
@@ -888,7 +1130,7 @@ export function AIEmailReminderPage() {
                     />
                   </div>
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Email Address *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Email Address <span className="text-rose-600">*</span></label>
                     <input
                       type="text"
                       className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
@@ -900,27 +1142,43 @@ export function AIEmailReminderPage() {
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
-                      <label className="font-semibold text-neutral-600 block mb-1">Template *</label>
+                      <label className="font-semibold text-neutral-600 block mb-1">Template <span className="text-rose-600">*</span></label>
                       <select
                         className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
-                        value={tplName}
-                        onChange={(e) => setTplName(e.target.value)}
+                        value={tplId ?? ''}
+                        onChange={(e) => {
+                          const nextId = Number(e.target.value);
+                          const selected = createdTemplates.find((template) => template.id === nextId);
+                          if (selected) applyTemplate(selected);
+                        }}
+                        disabled={loadingTemplates}
+                        required
                       >
-                        {tplLangTemplates.map((t) => (
-                          <option key={t.id} value={t.id}>{t.name}</option>
+                        <option value="">
+                          {loadingTemplates ? 'Loading templates...' : 'Select a template'}
+                        </option>
+                        {createdTemplates.map((template) => (
+                          <option key={template.id} value={template.id}>
+                            {template.name}
+                            {template.language ? ` (${languageLabel(template.language)})` : ''}
+                            {template.is_active === false ? ' — inactive' : ''}
+                          </option>
                         ))}
                       </select>
+                      {!loadingTemplates && createdTemplates.length === 0 && (
+                        <p className="mt-1 text-[11px] text-neutral-500">No email templates have been created yet.</p>
+                      )}
                     </div>
                     <div>
                       <label className="font-semibold text-neutral-600 block mb-1">Language</label>
                       <select
                         className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
                         value={tplLanguage}
-                        onChange={(e) => setTplLanguage(e.target.value as TemplateLang)}
+                        onChange={(e) => setTplLanguage(e.target.value)}
                       >
-                        <option value="en">English</option>
-                        <option value="hi">Hindi</option>
-                        <option value="mr">Marathi</option>
+                        {languageOptions.map((code) => (
+                          <option key={code} value={code}>{languageLabel(code)}</option>
+                        ))}
                       </select>
                     </div>
                   </div>
@@ -936,7 +1194,9 @@ export function AIEmailReminderPage() {
                       </button>
                     </div>
                     <div className="space-y-2">
-                      {tplVariables.map((v, idx) => (
+                      {tplVariables.map((v, idx) => {
+                        const valueType = templateVariableInputType(v.key);
+                        return (
                         <div key={idx} className="flex gap-2 items-center min-w-0">
                           <input
                             type="text"
@@ -946,9 +1206,15 @@ export function AIEmailReminderPage() {
                             onChange={(e) => updateVariable(idx, 'key', e.target.value)}
                           />
                           <input
-                            type="text"
+                            type={valueType}
                             className="flex-1 min-w-0 rounded-lg bg-neutral-50 border border-neutral-200 px-2 py-1.5 focus:ring-1 focus:ring-indigo-500"
-                            placeholder="Value"
+                            placeholder={
+                              valueType === 'date'
+                                ? 'DD MMM YYYY'
+                                : valueType === 'time'
+                                  ? 'HH:MM AM/PM'
+                                  : 'Value'
+                            }
                             value={v.value}
                             onChange={(e) => updateVariable(idx, 'value', e.target.value)}
                           />
@@ -961,7 +1227,8 @@ export function AIEmailReminderPage() {
                             <Trash2 size={12} />
                           </button>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                   <div className="flex justify-end mt-auto pt-4 border-t border-neutral-100">
@@ -989,7 +1256,7 @@ export function AIEmailReminderPage() {
                 </h3>
                 <form onSubmit={handleSendMedia} className="flex flex-col flex-1 gap-3 text-xs min-w-0">
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Patients *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Patients <span className="text-rose-600">*</span></label>
                     <SearchableMultiSelect
                       options={patientSelectOptions}
                       values={mediaPatientIds}
@@ -1001,7 +1268,7 @@ export function AIEmailReminderPage() {
                     />
                   </div>
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Email Address *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Email Address <span className="text-rose-600">*</span></label>
                     <input
                       type="text"
                       className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
@@ -1012,7 +1279,7 @@ export function AIEmailReminderPage() {
                     />
                   </div>
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Media Type *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Media Type <span className="text-rose-600">*</span></label>
                     <select
                       className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
                       value={mediaType}
@@ -1025,15 +1292,35 @@ export function AIEmailReminderPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Media URL *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Media File <span className="text-rose-600">*</span></label>
                     <input
-                      type="url"
-                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
-                      placeholder="https://example.com/reports/prescription.pdf"
-                      value={mediaUrl}
-                      onChange={(e) => setMediaUrl(e.target.value)}
-                      required
+                      ref={mediaFileInputRef}
+                      type="file"
+                      accept={mediaFileAccept(mediaType)}
+                      className="sr-only"
+                      onChange={(e) => handleMediaFileChange(e.target.files?.[0] || null)}
                     />
+                    <button
+                      type="button"
+                      onClick={() => mediaFileInputRef.current?.click()}
+                      className="w-full rounded-xl bg-neutral-50 border border-dashed border-neutral-300 px-3 py-2.5 text-left hover:border-indigo-400 hover:bg-indigo-50/40 focus:ring-1 focus:ring-indigo-500 focus:outline-none cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Upload size={14} className="text-indigo-600 shrink-0" />
+                        <span className="truncate text-neutral-700">
+                          {mediaFile ? mediaFile.name : 'Choose PDF, image, or document...'}
+                        </span>
+                      </span>
+                    </button>
+                    {mediaFile && (
+                      <button
+                        type="button"
+                        onClick={() => handleMediaFileChange(null)}
+                        className="mt-1 text-[10px] font-semibold text-rose-500 hover:text-rose-600 cursor-pointer"
+                      >
+                        Remove file
+                      </button>
+                    )}
                   </div>
                   <div>
                     <label className="font-semibold text-neutral-600 block mb-1">Caption</label>
@@ -1072,7 +1359,7 @@ export function AIEmailReminderPage() {
                 </h3>
                 <form onSubmit={handleSendReminder} className="flex flex-col flex-1 gap-3 text-xs min-w-0">
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Patients *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Patients <span className="text-rose-600">*</span></label>
                     <SearchableMultiSelect
                       options={reminderPatientSelectOptions}
                       values={remPatientIds}
@@ -1086,7 +1373,7 @@ export function AIEmailReminderPage() {
                   {remPatientIds.length <= 1 && (
                     <div>
                       <label className="font-semibold text-neutral-600 block mb-1">
-                        Patient Appointment * {loadingPatientAppts && <Loader2 className="animate-spin inline ml-1" size={10} />}
+                        Patient Appointment <span className="text-rose-600">*</span> {loadingPatientAppts && <Loader2 className="animate-spin inline ml-1" size={10} />}
                       </label>
                       <select
                         className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-neutral-800 disabled:opacity-50 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
@@ -1105,7 +1392,7 @@ export function AIEmailReminderPage() {
                     </div>
                   )}
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Email Address *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Email Address <span className="text-rose-600">*</span></label>
                     <input
                       type="text"
                       className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
@@ -1140,7 +1427,7 @@ export function AIEmailReminderPage() {
                 </h3>
                 <div className="flex flex-col flex-1 gap-3 text-xs min-w-0">
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Campaign Name *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Campaign Name <span className="text-rose-600">*</span></label>
                     <input
                       type="text"
                       className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
@@ -1179,7 +1466,7 @@ export function AIEmailReminderPage() {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="font-bold text-neutral-600 block">Recipient Emails *</label>
+                    <label className="font-bold text-neutral-600 block">Recipient Emails <span className="text-rose-600">*</span></label>
                     <div className="flex gap-2">
                       <input
                         type="email"
@@ -1412,27 +1699,33 @@ export function AIEmailReminderPage() {
                 <select
                   className="rounded-lg border border-neutral-200 px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500"
                   value={templateLang}
-                  onChange={(e) => setTemplateLang(e.target.value as TemplateLang)}
+                  onChange={(e) => setTemplateLang(e.target.value)}
                 >
-                  <option value="en">English</option>
-                  <option value="hi">Hindi</option>
-                  <option value="mr">Marathi</option>
+                  {languageOptions.map((code) => (
+                    <option key={code} value={code}>{languageLabel(code)}</option>
+                  ))}
                 </select>
               </div>
               <div className="space-y-3">
+                {loadingTemplates && (
+                  <p className="text-xs text-neutral-500">Loading email templates...</p>
+                )}
+                {!loadingTemplates && templates.length === 0 && (
+                  <p className="text-xs text-neutral-500">No email templates found for this language.</p>
+                )}
                 {templates.map((t) => (
-                  <div key={`${templateLang}-${t.id}`} className="p-3 rounded-xl border border-neutral-100 bg-neutral-50">
+                  <div key={t.id} className="p-3 rounded-xl border border-neutral-100 bg-neutral-50">
                     <div className="flex justify-between items-center mb-1 gap-2">
                       <span className="font-bold text-xs text-neutral-900">{t.name}</span>
                       <button
                         type="button"
-                        onClick={() => applyTemplate(t)}
+                        onClick={() => applyTemplate(t, true)}
                         className="text-[10px] font-bold uppercase tracking-wide px-2 py-1 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
                       >
                         Use template
                       </button>
                     </div>
-                    <p className="text-xs text-neutral-600 mt-1">{t.preview}</p>
+                    <p className="text-xs text-neutral-600 mt-1">{templatePreview(t) || t.subject}</p>
                   </div>
                 ))}
               </div>
