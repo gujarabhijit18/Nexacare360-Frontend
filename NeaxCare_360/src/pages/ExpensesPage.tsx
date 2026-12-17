@@ -3705,7 +3705,7 @@ return (
                                                 <tr className="border-b border-neutral-100 text-[10px] uppercase text-neutral-400 font-bold">
                                                     <th className="py-3 px-3">{t('expensesPage.table.srNo', 'SR. NO.')}</th>
                                                     <th className="py-3 px-3">{t('expensesPage.categories.name', 'Name')}</th>
-                                                    <th className="py-3 px-3">{t('expensesPage.categories.description', 'Description')}</th>
+                                                    <th className="py-3 px-3 w-[344px]">{t('expensesPage.categories.description', 'Description')}</th>
                                                     <th className="py-3 px-3">{t('expensesPage.table.status', 'Status')}</th>
                                                     <th className="py-3 px-3 text-right">{t('expensesPage.table.actions', 'Actions')}</th>
                                                 </tr>
@@ -3717,7 +3717,11 @@ return (
                                                         <tr key={cat.id} className="hover:bg-neutral-50/50">
                                                             <td className="py-3 px-3 font-mono font-semibold text-neutral-500">{srNo}</td>
                                                             <td className="py-3 px-3 font-bold text-neutral-900">{cat.name}</td>
-                                                            <td className="py-3 px-3 text-neutral-500 max-w-md break-words">{cat.description}</td>
+                                                            <td className="py-3 px-3 text-neutral-500 w-[344px] align-top">
+                                                                <div className="w-[320px] max-w-[320px] whitespace-normal break-words [overflow-wrap:anywhere]">
+                                                                    {cat.description}
+                                                                </div>
+                                                            </td>
                                                             <td className="py-3 px-3">
                                                                 <div className="flex flex-wrap items-center gap-1.5">
                                                                     <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${cat.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-neutral-50 text-neutral-500 border-neutral-200'}`}>
@@ -3995,7 +3999,6 @@ return (
                                                         <th className="py-3 px-3">{t('expensesPage.vendors.name', 'Name')}</th>
                                                         <th className="py-3 px-3">{t('expensesPage.vendors.contact', 'Contact')}</th>
                                                         <th className="py-3 px-3">{t('expensesPage.table.status', 'Status')}</th>
-                                                        <th className="py-3 px-3 text-right">{t('expensesPage.vendors.totalPaid', 'Total Paid')}</th>
                                                         <th className="py-3 px-3 text-right">{t('expensesPage.table.actions', 'Actions')}</th>
                                                     </tr>
                                                 </thead>
@@ -4027,9 +4030,6 @@ return (
                                                                         )}
                                                                     </div>
                                                                 </td>
-                                                                <td className="py-3 px-3 text-right font-mono font-bold text-neutral-900">
-                                                                    {formatCurrency(vendor.totalPaid)}
-                                                                </td>
                                                                 <td className="py-3 px-3 text-right">
                                                                     <div className="flex justify-end gap-1.5">
                                                                         <button onClick={() => handleViewVendor(vendor)} className="p-1.5 rounded-lg bg-indigo-50/50 hover:bg-indigo-100 text-indigo-600 transition-all cursor-pointer inline-flex" title="View Details">
@@ -4048,7 +4048,7 @@ return (
                                                     })}
                                                     {vendors.length === 0 && (
                                                         <tr>
-                                                            <td colSpan={6} className="py-8 text-center text-neutral-500 italic">{t('expensesPage.vendors.noVendors', 'No vendors found.')}</td>
+                                                            <td colSpan={5} className="py-8 text-center text-neutral-500 italic">{t('expensesPage.vendors.noVendors', 'No vendors found.')}</td>
                                                         </tr>
                                                     )}
                                                 </tbody>
@@ -4483,23 +4483,24 @@ return (
                                     variant="badge"
                                     badgeActive={!!selectedVendor.is_active}
                                 />
+                                <DetailViewField label="Vendor Type" value={selectedVendor.vendor_type} />
+                                <DetailViewField label="Contact Person" value={selectedVendor.contact_person} />
+                                <DetailViewField label="Phone" value={selectedVendor.phone} variant="mono" />
+                                <DetailViewField label="Email" value={selectedVendor.email} />
+                                <DetailViewField label="Address" value={<ExpandableText text={selectedVendor.address} maxLength={100} />} />
+                                <DetailViewField label="GST Number" value={selectedVendor.gst_number} variant="highlight" />
+                                <DetailViewField label="Service Type" value={selectedVendor.service_type} />
+                                <DetailViewField label="Created At" value={formatDetailDate(selectedVendor.created_at)} variant="mono" />
+                                <DetailViewField label="Updated At" value={formatDetailDate(selectedVendor.updated_at)} variant="mono" />
                                 {selectedVendor._offlineSyncStatus && (
                                     <DetailViewField
                                         label="Sync Status"
                                         value={selectedVendor._offlineSyncStatus === 'failed' ? 'Sync Failed' : 'Pending Sync'}
                                         variant="badge"
                                         badgeActive={false}
+                                        fullWidth
                                     />
                                 )}
-                                <DetailViewField label="Vendor Type" value={selectedVendor.vendor_type} />
-                                <DetailViewField label="Contact Person" value={selectedVendor.contact_person} />
-                                <DetailViewField label="Phone" value={selectedVendor.phone} variant="mono" />
-                                <DetailViewField label="Email" value={selectedVendor.email} fullWidth />
-                                <DetailViewField label="Address" value={<ExpandableText text={selectedVendor.address} maxLength={100} />} fullWidth />
-                                <DetailViewField label="GST Number" value={selectedVendor.gst_number} variant="highlight" />
-                                <DetailViewField label="Service Type" value={selectedVendor.service_type} />
-                                <DetailViewField label="Created At" value={formatDetailDate(selectedVendor.created_at)} variant="mono" />
-                                <DetailViewField label="Updated At" value={formatDetailDate(selectedVendor.updated_at)} variant="mono" />
                             </DetailViewGrid>
                         </DetailViewBody>
                     ) : null}
