@@ -1841,6 +1841,20 @@ export function NurseTasksPage() {
                 );
               },
             },
+            ...(activeTab === 'history'
+              ? [
+                  {
+                    key: 'notes',
+                    header: nt.tasks.thNotes,
+                    className: 'min-w-[160px] max-w-[260px]',
+                    render: (r: NurseTask) => (
+                      <span className="text-xs text-neutral-700 dark:text-neutral-300 line-clamp-2 break-words">
+                        {cleanTaskDescription(r.notes) || '—'}
+                      </span>
+                    ),
+                  },
+                ]
+              : []),
             {
               key: 'actions',
               header: nt.tasks.thActions,
@@ -1862,7 +1876,8 @@ export function NurseTasksPage() {
                         onClick={() => handleUpdateStatus(r.id, 'Completed')}
                         title="Complete Task"
                         aria-label="Complete Task"
-                        className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg border border-emerald-600 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer shrink-0 disabled:opacity-50 whitespace-nowrap"
+                        style={{ color: '#ffffff' }}
+                        className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg border border-emerald-600 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-[#ffffff] text-xs font-semibold shadow-sm transition-colors cursor-pointer shrink-0 disabled:opacity-50 whitespace-nowrap"
                       >
                         {isOperating ? (
                           <Loader2 size={13} className="animate-spin shrink-0" />
@@ -2103,7 +2118,7 @@ export function NurseTasksPage() {
                     <div className="pt-2 border-t border-neutral-100 dark:border-white/10 space-y-1.5">
                       <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400">
                         <FileText size={11} className="shrink-0" />
-                        <span>Description / Notes</span>
+                        <span>{nt.tasks.thNotes}</span>
                       </span>
                       <p className="text-xs text-neutral-700 dark:text-neutral-300 bg-neutral-50 dark:bg-slate-800/60 p-3 rounded-lg border border-neutral-200/70 dark:border-white/10 leading-relaxed whitespace-pre-wrap">
                         {cleanTaskDescription(resolvedViewingTask.notes) || '—'}

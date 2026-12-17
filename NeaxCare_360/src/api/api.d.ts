@@ -2795,6 +2795,9 @@ export interface NurseHandoverNoteResponse {
   patient_id?: number | null;
   patient_name?: string | null;
   pending_tasks?: string | null;
+  staff_id?: number | null;
+  staff_schedule_id?: number | null;
+  staff_schedule?: StaffScheduleSlot | null;
   shift_id?: number | null;
   handover_date: string;
   summary: string;
@@ -2808,7 +2811,8 @@ export interface NurseHandoverNoteResponse {
 }
 
 export interface NurseHandoverNoteCreate {
-  shift_id: number;
+  staff_schedule_id?: number | null;
+  shift_id?: number | null;
   upcoming_nurse_id?: number | null;
   handover_date: string;
   summary: string;
@@ -2822,6 +2826,7 @@ export interface NurseHandoverNoteCreate {
 }
 
 export interface NurseHandoverNoteUpdate {
+  staff_schedule_id?: number | null;
   shift_id?: number | null;
   upcoming_nurse_id?: number | null;
   handover_date?: string | null;
@@ -3906,6 +3911,11 @@ export interface NurseDashboardData {
   doctor_instructions?: number;
   occupied_beds?: number;
   available_beds?: number;
+  total_beds?: number;
+  maintenance_beds?: number;
+  under_maintenance_beds?: number;
+  maint_clean_beds?: number;
+  reserved_beds?: number;
   upcoming_medications?: UpcomingMedicationResponse[];
   critical_alerts?: CriticalAlertResponse[];
   recent_activities?: RecentActivityResponse[];

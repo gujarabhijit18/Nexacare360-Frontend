@@ -94,6 +94,8 @@ import {
   normalizeIsoDateString,
   parseWorkHoursDurationToMinutes,
   resolveAttendanceCheckStatus,
+  buildNurseAttendanceQueryParams,
+  filterAttendanceByDateRange,
 } from '../services/nurseAttendanceRules';
 
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
@@ -213,6 +215,18 @@ interface ApiShiftOption {
   start_time?: string;
   end_time?: string;
   ward?: string;
+  staff_schedule_id?: number | null;
+  day_of_week?: number | null;
+  source?: string;
+}
+
+interface StaffScheduleOption {
+  id: number;
+  label: string;
+  shift_date?: string;
+  day_of_week?: number | null;
+  start_time?: string;
+  end_time?: string;
 }
 
 interface DirectoryNurseOption {
@@ -236,8 +250,7 @@ interface PatientHandoverFormRow {
 }
 
 interface HandoverFormState {
-  shift_id: string;
-  upcoming_nurse_id: string;
+  staff_schedule_id: string;
   handover_date: string;
   status: string;
   summary: string;
@@ -254,6 +267,8 @@ interface HandoverRecord {
   patient_id?: number | null;
   patient_name?: string | null;
   pending_tasks?: string | null;
+  staff_schedule_id?: number | null;
+  staff_schedule?: StaffScheduleSlot | null;
   shift_id?: number | null;
   handover_date: string;
   summary: string;
@@ -307,6 +322,13 @@ function normalizeHandoverNote(n: any): HandoverRecord {
       : Array.isArray(n?.pending_tasks)
       ? n.pending_tasks.join(', ')
       : null,
+    staff_schedule_id:
+      n?.staff_schedule_id !== undefined && n?.staff_schedule_id !== null
+        ? Number(n.staff_schedule_id)
+        : n?.staff_schedule?.id !== undefined && n?.staff_schedule?.id !== null
+        ? Number(n.staff_schedule.id)
+        : null,
+    staff_schedule: n?.staff_schedule ?? null,
     shift_id: n?.shift_id !== undefined && n?.shift_id !== null ? Number(n.shift_id) : null,
     handover_date: n?.handover_date || (n?.created_at ? String(n.created_at).split('T')[0] : formatLocalIsoDate()),
     summary: String(n?.summary || ''),
@@ -641,9 +663,11 @@ export function NurseShiftsPage() {
   const [notes, setNotes] = useState<HandoverRecord[]>([]);
   const [totalHandoverCount, setTotalHandoverCount] = useState<number>(0);
 
-  // Filter & Search states
-  const [attendanceFilter, setAttendanceFilter] = useState<string>('All');
-  const [attendanceSearch, setAttendanceSearch] = useState<string>('');
+  // Attendance Date Range Filter states (GET /api/v1/nurses/{nurse_id}/attendance?start_date=&end_date=)
+  const [attendanceStartDate, setAttendanceStartDate] = useState<string>('');
+  const [attendanceEndDate, setAttendanceEndDate] = useState<string>('');
+  const [filteredAttendanceApiRows, setFilteredAttendanceApiRows] = useState<AttendanceRecordItem[] | null>(null);
+  const [attendanceRangeLoading, setAttendanceRangeLoading] = useState<boolean>(false);
 
   // Handover directory, filters & modal states
   const [availableNurses, setAvailableNurses] = useState<DirectoryNurseOption[]>([]);
@@ -662,8 +686,7 @@ export function NurseShiftsPage() {
   const [editingHandoverId, setEditingHandoverId] = useState<number | null>(null);
   const [loadingHandoverForEdit, setLoadingHandoverForEdit] = useState<boolean>(false);
   const [handoverForm, setHandoverForm] = useState<HandoverFormState>(() => ({
-    shift_id: '',
-    upcoming_nurse_id: '',
+    staff_schedule_id: '',
     handover_date: formatLocalIsoDate(),
     status: 'Pending',
     summary: '',
@@ -695,6 +718,15 @@ export function NurseShiftsPage() {
   // Monotonic sequence guard to prevent stale overwrites across refetches or account switches
   const fetchSeqRef = useRef<number>(0);
   const attendanceRefreshSeqRef = useRef<number>(0);
+  const attendanceRangeSeqRef = useRef<number>(0);
+  const attendanceRangeRef = useRef<{ startDate: string; endDate: string }>({
+    startDate: '',
+    endDate: '',
+  });
+  attendanceRangeRef.current = {
+    startDate: attendanceStartDate,
+    endDate: attendanceEndDate,
+  };
   const autoCheckOutTriggeredKeyRef = useRef<string | null>(null);
   const autoCheckOutInFlightRef = useRef<boolean>(false);
   const staffLookupAttemptedRef = useRef<boolean>(false);
@@ -1193,6 +1225,14 @@ export function NurseShiftsPage() {
                 start_time: s.start_time,
                 end_time: s.end_time,
                 ward: s.ward || s.department || resolvedDepartment || undefined,
+                staff_schedule_id:
+                  s.staff_schedule_id != null && Number(s.staff_schedule_id) > 0
+                    ? Number(s.staff_schedule_id)
+                    : s.source === 'staff_schedule' && Number(s.id) > 0
+                    ? Number(s.id)
+                    : null,
+                day_of_week: normalizeScheduleDayOfWeek(s.day_of_week),
+                source: s.source,
               }))
           );
         } else {
@@ -1279,6 +1319,18 @@ export function NurseShiftsPage() {
         }
       }
 
+      if (
+        isManualRefresh &&
+        validNurseId > 0 &&
+        (attendanceRangeRef.current.startDate || attendanceRangeRef.current.endDate)
+      ) {
+        void fetchAttendanceByDateRange(
+          attendanceRangeRef.current.startDate,
+          attendanceRangeRef.current.endDate,
+          validNurseId
+        );
+      }
+
       // 7. Handover Notes (GET /api/v1/nurses/{nurse_id}/handover-notes) — preserve prior rows on failure
       if (effectiveNotesResult.status === 'fulfilled') {
         if (effectiveNotesResult.value) {
@@ -1314,11 +1366,69 @@ export function NurseShiftsPage() {
     }
   }, [activeNurseId, currentNurseId, currentUser]);
 
+  // Fetch date-range filtered attendance from Swagger GET /api/v1/nurses/{nurse_id}/attendance
+  const fetchAttendanceByDateRange = useCallback(
+    async (startDate: string, endDate: string, explicitNurseId?: number) => {
+      const targetNurseId =
+        explicitNurseId ||
+        resolvedDbIdsRef.current?.nurseId ||
+        resolvedNurseId ||
+        resolveValidEntityId(activeNurseId);
+      if (!targetNurseId || targetNurseId <= 0) return;
+
+      if (!startDate && !endDate) {
+        attendanceRangeSeqRef.current++;
+        setFilteredAttendanceApiRows(null);
+        setAttendanceRangeLoading(false);
+        return;
+      }
+
+      if (startDate && endDate && startDate > endDate) {
+        attendanceRangeSeqRef.current++;
+        setFilteredAttendanceApiRows([]);
+        setAttendanceRangeLoading(false);
+        return;
+      }
+
+      const seq = ++attendanceRangeSeqRef.current;
+      setAttendanceRangeLoading(true);
+      try {
+        clearApiCache(`/nurses/${targetNurseId}/attendance`);
+        const rangeRes = await fetchAllPaginatedApi((p) =>
+          listNurseAttendanceApi(
+            targetNurseId,
+            buildNurseAttendanceQueryParams({
+              ...p,
+              start_date: startDate || undefined,
+              end_date: endDate || undefined,
+              sort_by: 'attendance_date',
+              sort_order: 'desc',
+            })
+          )
+        );
+        if (seq !== attendanceRangeSeqRef.current) return;
+        const rangeItems: any[] = Array.isArray(rangeRes)
+          ? rangeRes
+          : extractPaginatedListAndPages(rangeRes).items;
+        setFilteredAttendanceApiRows(mapAttendanceItemsToRecords(rangeItems, targetNurseId));
+      } catch (err: any) {
+        if (seq !== attendanceRangeSeqRef.current) return;
+        toastRef.current.error(extractApiErrorMessage(err, 'Failed to filter attendance by date range'));
+      } finally {
+        if (seq === attendanceRangeSeqRef.current) {
+          setAttendanceRangeLoading(false);
+        }
+      }
+    },
+    [resolvedNurseId, activeNurseId]
+  );
+
   // Trigger shift data fetch on mount and whenever user account changes (resetting stale state cleanly)
   useEffect(() => {
     const currentUserId = currentUser?.id ?? null;
     if (lastFetchedUserIdRef.current !== null && lastFetchedUserIdRef.current !== currentUserId) {
       attendanceRefreshSeqRef.current++;
+      attendanceRangeSeqRef.current++;
       autoCheckOutTriggeredKeyRef.current = null;
       resolvedDbIdsRef.current = null;
       staffLookupAttemptedRef.current = false;
@@ -1331,6 +1441,10 @@ export function NurseShiftsPage() {
       setDutySchedule([]);
       setApiShifts([]);
       setAttendance([]);
+      setAttendanceStartDate('');
+      setAttendanceEndDate('');
+      setFilteredAttendanceApiRows(null);
+      setAttendanceRangeLoading(false);
       setNotes([]);
       setTotalHandoverCount(0);
       setAvailablePatients([]);
@@ -1339,6 +1453,16 @@ export function NurseShiftsPage() {
     lastFetchedUserIdRef.current = currentUserId;
     void fetchShiftData();
   }, [currentUser?.id, fetchShiftData]);
+
+  useEffect(() => {
+    if (!attendanceStartDate && !attendanceEndDate) {
+      attendanceRangeSeqRef.current++;
+      setFilteredAttendanceApiRows(null);
+      setAttendanceRangeLoading(false);
+      return;
+    }
+    void fetchAttendanceByDateRange(attendanceStartDate, attendanceEndDate);
+  }, [attendanceStartDate, attendanceEndDate, resolvedNurseId, fetchAttendanceByDateRange]);
 
   // Lightweight background attendance sync to pull fresh backend total_work_hours while checked in
   const refreshAttendanceOnly = useCallback(async () => {
@@ -1361,10 +1485,18 @@ export function NurseShiftsPage() {
         ? attendanceRes
         : extractPaginatedListAndPages(attendanceRes).items;
       setAttendance(mapAttendanceItemsToRecords(attendanceItems, targetNurseId));
+
+      if (attendanceRangeRef.current.startDate || attendanceRangeRef.current.endDate) {
+        void fetchAttendanceByDateRange(
+          attendanceRangeRef.current.startDate,
+          attendanceRangeRef.current.endDate,
+          targetNurseId
+        );
+      }
     } catch {
       // Preserve prior attendance records if background poll fails
     }
-  }, [resolvedNurseId, activeNurseId]);
+  }, [resolvedNurseId, activeNurseId, fetchAttendanceByDateRange]);
 
   // Determine current attendance state (keep todayStr live across midnight)
   const [todayStr, setTodayStr] = useState<string>(() => formatLocalIsoDate());
@@ -1786,6 +1918,67 @@ export function NurseShiftsPage() {
     return map;
   }, [apiShifts]);
 
+  const scheduleOptions = useMemo<StaffScheduleOption[]>(() => {
+    const map = new Map<number, StaffScheduleOption>();
+
+    dutySchedule.forEach((slot) => {
+      const slotId = Number(slot?.id || 0);
+      if (slotId > 0 && slot?.is_active !== false) {
+        const dayIdx = normalizeScheduleDayOfWeek(slot.day_of_week);
+        const dayCode = dayIdx !== null ? DAYS[dayIdx] : undefined;
+        const dayName = dayCode ? DAY_FULL_NAMES[dayCode] : undefined;
+        map.set(slotId, {
+          id: slotId,
+          label: dayName ? `${dayName} Duty Schedule` : 'Duty Schedule',
+          day_of_week: dayIdx,
+          start_time: slot.start_time,
+          end_time: slot.end_time,
+        });
+      }
+    });
+
+    apiShifts.forEach((s) => {
+      const schedId = s.staff_schedule_id && s.staff_schedule_id > 0 ? s.staff_schedule_id : 0;
+      if (schedId > 0) {
+        const existing = map.get(schedId);
+        const shiftLabel = s.shift_name || existing?.label || 'Duty Schedule';
+        map.set(schedId, {
+          id: schedId,
+          label: shiftLabel,
+          shift_date: s.shift_date || existing?.shift_date,
+          day_of_week: s.day_of_week ?? existing?.day_of_week ?? null,
+          start_time: s.start_time || existing?.start_time,
+          end_time: s.end_time || existing?.end_time,
+        });
+      }
+    });
+
+    if (map.size === 0) {
+      apiShifts.forEach((s) => {
+        if (s.id > 0) {
+          map.set(s.id, {
+            id: s.id,
+            label: s.shift_name || 'Duty Schedule',
+            shift_date: s.shift_date,
+            day_of_week: s.day_of_week ?? null,
+            start_time: s.start_time,
+            end_time: s.end_time,
+          });
+        }
+      });
+    }
+
+    return Array.from(map.values());
+  }, [dutySchedule, apiShifts]);
+
+  const scheduleById = useMemo(() => {
+    const map = new Map<number, StaffScheduleOption>();
+    scheduleOptions.forEach((opt) => {
+      if (opt.id > 0) map.set(opt.id, opt);
+    });
+    return map;
+  }, [scheduleOptions]);
+
   const loadHandoverDirectory = useCallback(async (force = false) => {
     if (isLoadingDirectoryRef.current) return;
     if (!force && hasLoadedHandoverDirectoryRef.current) return;
@@ -1860,7 +2053,7 @@ export function NurseShiftsPage() {
         if (handoverStatusFilter) baseParams.status = handoverStatusFilter;
         if (handoverStartDate) baseParams.start_date = handoverStartDate;
         if (handoverEndDate) baseParams.end_date = handoverEndDate;
-        if (handoverShiftFilter) baseParams.shift_id = Number(handoverShiftFilter);
+        if (handoverShiftFilter) baseParams.staff_schedule_id = Number(handoverShiftFilter);
 
         const noteItems = await fetchAllPaginatedApi((p) =>
           listNurseHandoverNotesApi(nurseId, { ...baseParams, ...p })
@@ -1908,10 +2101,17 @@ export function NurseShiftsPage() {
     handoverFormDirtyRef.current = false;
     setEditingHandoverId(null);
     setLoadingHandoverForEdit(false);
+    const now = new Date();
+    const todayIso = formatLocalIsoDate(now);
+    const jsDay = now.getDay();
+    const todayApiDay = jsDay === 0 ? 6 : jsDay - 1;
+    const defaultSchedule =
+      scheduleOptions.find((opt) => opt.shift_date === todayIso) ||
+      scheduleOptions.find((opt) => opt.day_of_week === todayApiDay) ||
+      scheduleOptions[0];
     setHandoverForm({
-      shift_id: apiShifts[0]?.id ? String(apiShifts[0].id) : '',
-      upcoming_nurse_id: '',
-      handover_date: formatLocalIsoDate(),
+      staff_schedule_id: defaultSchedule?.id ? String(defaultSchedule.id) : '',
+      handover_date: todayIso,
       status: 'Pending',
       summary: '',
       notes: '',
@@ -1919,7 +2119,7 @@ export function NurseShiftsPage() {
     });
     setShowCreateHandoverModal(true);
     loadHandoverDirectory();
-  }, [apiShifts, loadHandoverDirectory]);
+  }, [scheduleOptions, loadHandoverDirectory]);
 
   const handleViewHandover = useCallback(
     async (note: HandoverRecord) => {
@@ -1950,9 +2150,9 @@ export function NurseShiftsPage() {
   );
 
   const populateFormFromRecord = useCallback((record: HandoverRecord) => {
+    const resolvedScheduleId = record.staff_schedule_id || record.staff_schedule?.id || record.shift_id;
     setHandoverForm({
-      shift_id: record.shift_id ? String(record.shift_id) : '',
-      upcoming_nurse_id: record.incoming_nurse_id ? String(record.incoming_nurse_id) : '',
+      staff_schedule_id: resolvedScheduleId ? String(resolvedScheduleId) : '',
       handover_date: record.handover_date || formatLocalIsoDate(),
       status: record.acceptance_status || 'Pending',
       summary: record.summary || '',
@@ -2004,7 +2204,7 @@ export function NurseShiftsPage() {
       ...prev,
       patient_handovers: [
         ...prev.patient_handovers,
-        createEmptyPatientHandoverRow(prev.upcoming_nurse_id),
+        createEmptyPatientHandoverRow(),
       ],
     }));
   }, []);
@@ -2034,9 +2234,9 @@ export function NurseShiftsPage() {
   const handleSubmitHandoverNote = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
 
-    const parsedShiftId = parseInt(handoverForm.shift_id, 10);
-    if (!parsedShiftId || parsedShiftId <= 0) {
-      toast.error('Please select or enter a valid Shift ID');
+    const parsedStaffScheduleId = parseInt(handoverForm.staff_schedule_id, 10);
+    if (!parsedStaffScheduleId || parsedStaffScheduleId <= 0) {
+      toast.error('Please select or enter a valid Shift / Staff Schedule ID');
       return;
     }
     if (!handoverForm.handover_date.trim()) {
@@ -2052,7 +2252,7 @@ export function NurseShiftsPage() {
     for (let i = 0; i < handoverForm.patient_handovers.length; i++) {
       const row = handoverForm.patient_handovers[i];
       const patientIdNum = parseInt(row.patient_id, 10);
-      const incomingNurseIdNum = parseInt(row.incoming_nurse_id || handoverForm.upcoming_nurse_id, 10);
+      const incomingNurseIdNum = parseInt(row.incoming_nurse_id, 10);
       if (!patientIdNum || patientIdNum <= 0) {
         toast.error(`Patient Handover #${i + 1}: Please select a patient`);
         return;
@@ -2074,18 +2274,13 @@ export function NurseShiftsPage() {
       });
     }
 
-    const parsedUpcomingNurseId = handoverForm.upcoming_nurse_id
-      ? parseInt(handoverForm.upcoming_nurse_id, 10)
-      : null;
-
     setIsSubmittingNote(true);
     const nurseId = resolveActiveNurseId();
 
     try {
       if (editingHandoverId !== null) {
         const updatePayload: NurseHandoverNoteUpdate = {
-          shift_id: parsedShiftId,
-          upcoming_nurse_id: parsedUpcomingNurseId && parsedUpcomingNurseId > 0 ? parsedUpcomingNurseId : null,
+          staff_schedule_id: parsedStaffScheduleId,
           handover_date: handoverForm.handover_date,
           summary: handoverForm.summary.trim(),
           status: handoverForm.status.trim() || undefined,
@@ -2100,10 +2295,7 @@ export function NurseShiftsPage() {
         toast.success(`Handover note #${editingHandoverId} updated successfully!`);
       } else {
         const createPayload: NurseHandoverNoteCreate = {
-          shift_id: parsedShiftId,
-          ...(parsedUpcomingNurseId && parsedUpcomingNurseId > 0
-            ? { upcoming_nurse_id: parsedUpcomingNurseId }
-            : {}),
+          staff_schedule_id: parsedStaffScheduleId,
           handover_date: handoverForm.handover_date,
           summary: handoverForm.summary.trim(),
           ...(handoverForm.notes.trim() ? { notes: handoverForm.notes.trim() } : {}),
@@ -2133,21 +2325,29 @@ export function NurseShiftsPage() {
     }
   };
 
-  // Filtered attendance from Swagger API
-  const filteredAttendance = attendance.filter(a => {
-    const checkStatus = resolveAttendanceCheckStatus(a);
-    const matchesFilter = attendanceFilter === 'All' || checkStatus === attendanceFilter;
-    const searchLower = attendanceSearch.toLowerCase().trim();
-    const matchesSearch =
-      !searchLower ||
-      a.date.toLowerCase().includes(searchLower) ||
-      checkStatus.toLowerCase().includes(searchLower) ||
-      a.status.toLowerCase().includes(searchLower) ||
-      (a.notes && a.notes.toLowerCase().includes(searchLower)) ||
-      (a.checkIn && a.checkIn.toLowerCase().includes(searchLower)) ||
-      (a.checkOut && a.checkOut.toLowerCase().includes(searchLower));
-    return matchesFilter && matchesSearch;
-  });
+  // Filtered attendance from Swagger GET /api/v1/nurses/{nurse_id}/attendance (date range)
+  const hasAttendanceDateRange = Boolean(attendanceStartDate || attendanceEndDate);
+  const isAttendanceDateRangeInvalid = Boolean(
+    attendanceStartDate && attendanceEndDate && attendanceStartDate > attendanceEndDate
+  );
+  const filteredAttendance = useMemo(() => {
+    if (isAttendanceDateRangeInvalid) return [];
+    const source =
+      hasAttendanceDateRange && filteredAttendanceApiRows !== null
+        ? filteredAttendanceApiRows
+        : attendance;
+    return filterAttendanceByDateRange(source, {
+      startDate: attendanceStartDate,
+      endDate: attendanceEndDate,
+    });
+  }, [
+    attendance,
+    filteredAttendanceApiRows,
+    hasAttendanceDateRange,
+    isAttendanceDateRangeInvalid,
+    attendanceStartDate,
+    attendanceEndDate,
+  ]);
 
   const filteredHandoverNotes = useMemo(() => {
     const searchLower = handoverSearch.toLowerCase().trim();
@@ -2631,36 +2831,80 @@ export function NurseShiftsPage() {
             </div>
           </div>
 
-          {/* Toolbar: Search input & Status Dropdown Filter */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-3 pb-4 border-t border-neutral-100 dark:border-slate-800/80">
-            <div className="relative flex-1 max-w-md">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
-              <input
-                value={attendanceSearch}
-                onChange={(e) => setAttendanceSearch(e.target.value)}
-                placeholder={nt.shifts.searchAttendancePlaceholder}
-                className="w-full pl-9 pr-3 py-2 rounded-xl bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 text-xs font-medium text-neutral-800 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-900 transition-all shadow-xs"
-              />
+          {/* Toolbar: Date Range Filter (GET /api/v1/nurses/{nurse_id}/attendance?start_date=&end_date=) */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 pb-4 border-t border-neutral-100 dark:border-slate-800/80">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex items-center gap-1.5 text-[11px] uppercase font-bold tracking-wider text-neutral-500 dark:text-neutral-400 shrink-0">
+                <CalendarRange size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span>Date Range</span>
+              </span>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5">
+                  <label
+                    htmlFor="nurse-attendance-start-date"
+                    className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400"
+                  >
+                    From
+                  </label>
+                  <input
+                    id="nurse-attendance-start-date"
+                    type="date"
+                    value={attendanceStartDate}
+                    max={attendanceEndDate || undefined}
+                    onChange={(e) => setAttendanceStartDate(e.target.value)}
+                    className="h-9 px-3 rounded-xl bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 text-xs font-medium text-neutral-800 dark:text-neutral-100 focus:outline-none focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-900 transition-all shadow-xs"
+                  />
+                </div>
+
+                <span className="text-xs text-neutral-400 dark:text-neutral-500 font-medium">to</span>
+
+                <div className="flex items-center gap-1.5">
+                  <label
+                    htmlFor="nurse-attendance-end-date"
+                    className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400"
+                  >
+                    To
+                  </label>
+                  <input
+                    id="nurse-attendance-end-date"
+                    type="date"
+                    value={attendanceEndDate}
+                    min={attendanceStartDate || undefined}
+                    onChange={(e) => setAttendanceEndDate(e.target.value)}
+                    className="h-9 px-3 rounded-xl bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 text-xs font-medium text-neutral-800 dark:text-neutral-100 focus:outline-none focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-900 transition-all shadow-xs"
+                  />
+                </div>
+              </div>
+
+              {attendanceRangeLoading && (
+                <RefreshCw size={14} className="animate-spin text-emerald-600 dark:text-emerald-400 shrink-0" />
+              )}
+
+              {hasAttendanceDateRange && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setAttendanceStartDate('');
+                    setAttendanceEndDate('');
+                  }}
+                  className="h-8 px-2.5 text-xs text-neutral-500 hover:text-neutral-900 dark:hover:text-white cursor-pointer"
+                >
+                  Clear
+                </Button>
+              )}
             </div>
 
-            <div className="flex items-center gap-2 self-start sm:self-auto">
-              <span className="text-[11px] uppercase font-bold text-neutral-500 dark:text-neutral-400 shrink-0">
-                {nt.common.status}
+            {isAttendanceDateRangeInvalid && (
+              <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                Start date cannot be after end date
               </span>
-              <select
-                value={attendanceFilter}
-                onChange={(e) => setAttendanceFilter(e.target.value)}
-                className="bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-emerald-500 cursor-pointer shadow-xs transition-all"
-              >
-                <option value="All">{nt.common.allStatus}</option>
-                <option value="Checked In">Checked In</option>
-                <option value="Checked Out">Checked Out</option>
-                <option value="Absent">{nt.common.absent}</option>
-              </select>
-            </div>
+            )}
           </div>
 
-          {loading && attendance.length === 0 ? (
+          {(loading && attendance.length === 0) || attendanceRangeLoading ? (
             <TableLoadingSkeleton rows={4} />
           ) : (
           <DataTable
@@ -2992,17 +3236,18 @@ export function NurseShiftsPage() {
                   <option value="Rejected">{nt.common.rejected}</option>
                 </select>
 
-                {apiShifts.length > 0 && (
+                {scheduleOptions.length > 0 && (
                   <select
                     value={handoverShiftFilter}
                     onChange={(e) => setHandoverShiftFilter(e.target.value)}
                     className="bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-purple-500 cursor-pointer shadow-xs max-w-[190px]"
-                    title="Filter by shift"
+                    title="Filter by nurse schedule"
                   >
                     <option value="">{nt.shifts.allShifts}</option>
-                    {apiShifts.map((s) => (
-                      <option key={s.id} value={String(s.id)}>
-                        #{s.id} {s.shift_name} ({s.shift_date})
+                    {scheduleOptions.map((opt) => (
+                      <option key={opt.id} value={String(opt.id)}>
+                        #{opt.id} {opt.label}
+                        {opt.shift_date ? ` (${opt.shift_date})` : ''}
                       </option>
                     ))}
                   </select>
@@ -3068,7 +3313,9 @@ export function NurseShiftsPage() {
                     n.incoming_nurse_name ||
                     (n.incoming_nurse_id ? nurseNameById.get(n.incoming_nurse_id) : undefined) ||
                     (n.incoming_nurse_id ? `Nurse #${n.incoming_nurse_id}` : 'Relieving Nurse');
-                  const matchedShift = n.shift_id ? shiftById.get(n.shift_id) : undefined;
+                  const refScheduleId = n.staff_schedule_id ?? n.staff_schedule?.id ?? n.shift_id;
+                  const matchedSchedule = refScheduleId ? scheduleById.get(refScheduleId) : undefined;
+                  const matchedShift = refScheduleId ? shiftById.get(refScheduleId) : undefined;
 
                   return (
                     <div
@@ -3082,11 +3329,13 @@ export function NurseShiftsPage() {
                           </span>
                           <span className="font-bold text-neutral-900 dark:text-white">{n.handover_date}</span>
                           <HandoverStatusBadge status={n.acceptance_status} />
-                          {n.shift_id && (
+                          {refScheduleId && (
                             <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/60">
-                              {matchedShift
-                                ? `Shift #${n.shift_id}: ${matchedShift.shift_name}`
-                                : `Shift #${n.shift_id}`}
+                              {matchedSchedule
+                                ? `Schedule #${refScheduleId}: ${matchedSchedule.label}`
+                                : matchedShift
+                                ? `Schedule #${refScheduleId}: ${matchedShift.shift_name}`
+                                : `Schedule #${refScheduleId}`}
                             </span>
                           )}
                         </div>
@@ -3197,7 +3446,7 @@ export function NurseShiftsPage() {
                     )}
                   </h4>
                   <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                    Shift handoff details, relieving nurse, and patient-specific handovers
+                    Shift schedule details and patient-specific handovers
                   </p>
                 </div>
               </div>
@@ -3217,27 +3466,34 @@ export function NurseShiftsPage() {
             {/* Scrollable Form Body */}
             <form onSubmit={handleSubmitHandoverNote} className="flex flex-col flex-1 overflow-hidden">
               <div className="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1">
-                {/* Shift, Handover Date & Upcoming Nurse */}
+                {/* Shift (Staff Schedule ID) & Handover Date */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
                     <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
                       Shift <span className="text-rose-500">*</span>
                     </label>
-                    {apiShifts.length > 0 ? (
+                    {scheduleOptions.length > 0 ? (
                       <select
-                        value={handoverForm.shift_id}
-                        onChange={(e) => setHandoverForm((f) => ({ ...f, shift_id: e.target.value }))}
+                        value={handoverForm.staff_schedule_id}
+                        onChange={(e) => setHandoverForm((f) => ({ ...f, staff_schedule_id: e.target.value }))}
                         className="w-full h-9 px-3 rounded-xl bg-neutral-50 dark:bg-neutral-900/80 border border-neutral-200 dark:border-white/10 text-xs font-medium text-neutral-900 dark:text-white focus:outline-none focus:border-purple-500"
                         required
                       >
                         <option value="">{nt.shifts.selectShift}</option>
-                        {handoverForm.shift_id && !apiShifts.some((s) => String(s.id) === handoverForm.shift_id) && (
-                          <option value={handoverForm.shift_id}>Shift #{handoverForm.shift_id}</option>
-                        )}
-                        {apiShifts.map((s) => (
-                          <option key={s.id} value={String(s.id)}>
-                            #{s.id} — {s.shift_name} ({s.shift_date}
-                            {s.start_time ? `, ${formatShiftTime(s.start_time)}` : ''})
+                        {handoverForm.staff_schedule_id &&
+                          !scheduleOptions.some((opt) => String(opt.id) === handoverForm.staff_schedule_id) && (
+                            <option value={handoverForm.staff_schedule_id}>
+                              Schedule #{handoverForm.staff_schedule_id}
+                            </option>
+                          )}
+                        {scheduleOptions.map((opt) => (
+                          <option key={opt.id} value={String(opt.id)}>
+                            #{opt.id} — {opt.label}
+                            {opt.shift_date || opt.start_time
+                              ? ` (${[opt.shift_date, opt.start_time ? formatShiftTime(opt.start_time) : '']
+                                  .filter(Boolean)
+                                  .join(', ')})`
+                              : ''}
                           </option>
                         ))}
                       </select>
@@ -3247,9 +3503,9 @@ export function NurseShiftsPage() {
                         min={1}
                         required
                         className="bg-neutral-50 dark:bg-neutral-900/80 border-neutral-200 dark:border-white/10 text-xs text-neutral-900 dark:text-white h-9"
-                        placeholder="Enter numeric Shift ID (e.g. 1)"
-                        value={handoverForm.shift_id}
-                        onChange={(e) => setHandoverForm((f) => ({ ...f, shift_id: e.target.value }))}
+                        placeholder="Enter Staff Schedule ID (e.g. 1)"
+                        value={handoverForm.staff_schedule_id}
+                        onChange={(e) => setHandoverForm((f) => ({ ...f, staff_schedule_id: e.target.value }))}
                       />
                     )}
                   </div>
@@ -3268,55 +3524,24 @@ export function NurseShiftsPage() {
                   </div>
                 </div>
 
-                <div className={`grid grid-cols-1 ${editingHandoverId !== null ? 'sm:grid-cols-2' : ''} gap-3.5`}>
+                {editingHandoverId !== null && (
                   <div>
                     <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
-                      Upcoming / Relieving Nurse
+                      Handover Status
                     </label>
-                    {availableNurses.length > 0 ? (
-                      <select
-                        value={handoverForm.upcoming_nurse_id}
-                        onChange={(e) => setHandoverForm((f) => ({ ...f, upcoming_nurse_id: e.target.value }))}
-                        className="w-full h-9 px-3 rounded-xl bg-neutral-50 dark:bg-neutral-900/80 border border-neutral-200 dark:border-white/10 text-xs font-medium text-neutral-900 dark:text-white focus:outline-none focus:border-purple-500"
-                      >
-                        <option value="">{nt.shifts.selectRelievingNurse}</option>
-                        {availableNurses.map((n) => (
-                          <option key={n.id} value={String(n.id)}>
-                            {n.name} (#{n.id}{n.code ? ` • ${n.code}` : ''})
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <Input
-                        type="number"
-                        min={1}
-                        className="bg-neutral-50 dark:bg-neutral-900/80 border-neutral-200 dark:border-white/10 text-xs text-neutral-900 dark:text-white h-9"
-                        placeholder="Relieving Nurse ID (optional)"
-                        value={handoverForm.upcoming_nurse_id}
-                        onChange={(e) => setHandoverForm((f) => ({ ...f, upcoming_nurse_id: e.target.value }))}
-                      />
-                    )}
+                    <select
+                      value={handoverForm.status}
+                      onChange={(e) => setHandoverForm((f) => ({ ...f, status: e.target.value }))}
+                      className="w-full h-9 px-3 rounded-xl bg-neutral-50 dark:bg-neutral-900/80 border border-neutral-200 dark:border-white/10 text-xs font-medium text-neutral-900 dark:text-white focus:outline-none focus:border-purple-500"
+                    >
+                      <option value="Pending">{nt.common.pending}</option>
+                      <option value="In Progress">{nt.common.inProgress}</option>
+                      <option value="Accepted">{nt.common.accepted}</option>
+                      <option value="Completed">{nt.common.completed}</option>
+                      <option value="Rejected">{nt.common.rejected}</option>
+                    </select>
                   </div>
-
-                  {editingHandoverId !== null && (
-                    <div>
-                      <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
-                        Handover Status
-                      </label>
-                      <select
-                        value={handoverForm.status}
-                        onChange={(e) => setHandoverForm((f) => ({ ...f, status: e.target.value }))}
-                        className="w-full h-9 px-3 rounded-xl bg-neutral-50 dark:bg-neutral-900/80 border border-neutral-200 dark:border-white/10 text-xs font-medium text-neutral-900 dark:text-white focus:outline-none focus:border-purple-500"
-                      >
-                        <option value="Pending">{nt.common.pending}</option>
-                        <option value="In Progress">{nt.common.inProgress}</option>
-                        <option value="Accepted">{nt.common.accepted}</option>
-                        <option value="Completed">{nt.common.completed}</option>
-                        <option value="Rejected">{nt.common.rejected}</option>
-                      </select>
-                    </div>
-                  )}
-                </div>
+                )}
 
                 {/* Shift Summary */}
                 <div>
@@ -3571,7 +3796,15 @@ export function NurseShiftsPage() {
                   </div>
                   <p className="text-xs text-neutral-500 dark:text-neutral-400">
                     Handover Date: {selectedHandoverDetail.handover_date}
-                    {selectedHandoverDetail.shift_id ? ` • Shift #${selectedHandoverDetail.shift_id}` : ''}
+                    {(() => {
+                      const refId =
+                        selectedHandoverDetail.staff_schedule_id ??
+                        selectedHandoverDetail.staff_schedule?.id ??
+                        selectedHandoverDetail.shift_id;
+                      if (!refId) return '';
+                      const matched = scheduleById.get(refId);
+                      return matched ? ` • Schedule #${refId}: ${matched.label}` : ` • Schedule #${refId}`;
+                    })()}
                   </p>
                 </div>
               </div>

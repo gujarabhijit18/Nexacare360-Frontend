@@ -343,7 +343,13 @@ export function isPatientActiveForAlert(patient: any): boolean {
     patient.is_active === false ||
     patient.isActive === false ||
     patient.is_discharged === true ||
-    patient.isDischarged === true
+    patient.isDischarged === true ||
+    patient.is_deleted === true ||
+    patient.isDeleted === true ||
+    patient.patient?.is_active === false ||
+    patient.patient?.isActive === false ||
+    patient.patient?.is_deleted === true ||
+    patient.patient?.is_discharged === true
   ) {
     return false;
   }
@@ -353,6 +359,7 @@ export function isPatientActiveForAlert(patient: any): boolean {
     patient.patient_status,
     patient.patientStatus,
     patient.patient?.status,
+    patient.patient?.patient_status,
   ];
   for (const raw of statusCandidates) {
     const token = String(raw ?? '').trim().toLowerCase();
@@ -365,6 +372,7 @@ export function isPatientActiveForAlert(patient: any): boolean {
   const admCandidates = [
     patient.admission_status,
     patient.admissionStatus,
+    patient.admit_status,
     patient.patient?.admission_status,
   ];
   for (const raw of admCandidates) {
@@ -386,8 +394,47 @@ export function isPatientActiveForAlert(patient: any): boolean {
     patient.discharge_date ??
     patient.discharged_date ??
     patient.discharged_at ??
-    patient.patient?.discharge_date;
+    patient.patient?.discharge_date ??
+    patient.patient?.discharged_date ??
+    patient.patient?.discharged_at;
   if (dischargeDate !== undefined && dischargeDate !== null && String(dischargeDate).trim() !== '') {
+    return false;
+  }
+
+  const bed = patient.bed_allocation;
+  if (bed && typeof bed === 'object') {
+    const bedStatusToken = String(bed.status ?? '').trim().toLowerCase();
+    if (bedStatusToken.includes('discharg')) {
+      return false;
+    }
+  }
+
+  let hasActiveBed = false;
+  if (typeof bed === 'string') {
+    const trimmedBed = bed.trim().toLowerCase();
+    hasActiveBed =
+      trimmedBed.length > 0 && !['—', '-', 'none', 'null'].includes(trimmedBed);
+  } else if (bed && typeof bed === 'object') {
+    const hasBedIdentity = Boolean(
+      bed.bed_id || bed.bed_name || bed.bed_number || bed.room_name || bed.room_number
+    );
+    const hasBedDischarge = Boolean(
+      bed.discharged_date || bed.discharge_date || bed.discharged_at
+    );
+    hasActiveBed = hasBedIdentity && !hasBedDischarge;
+  }
+
+  const histories = [
+    ...(Array.isArray(patient.bed_history) ? patient.bed_history : []),
+    ...(Array.isArray(patient.bedHistory) ? patient.bedHistory : []),
+  ];
+  if (
+    !hasActiveBed &&
+    histories.length > 0 &&
+    histories.every((entry: any) =>
+      Boolean(entry?.discharged_date || entry?.discharge_date || entry?.discharged_at)
+    )
+  ) {
     return false;
   }
 
