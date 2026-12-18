@@ -13,8 +13,6 @@ export interface RazorpayCheckoutResult {
 
 export interface RazorpayCheckoutOptions {
   key: string;
-  amount: string;
-  currency: string;
   order_id: string;
   name: string;
 }
@@ -57,20 +55,13 @@ export function buildPaymentOrderPayload(idempotencyKey: string): { idempotency_
  * Amount is not converted, multiplied, or replaced with the plan price.
  */
 export function buildCheckoutOptions(order: RazorpayOrderDetails, merchantName: string): RazorpayCheckoutOptions {
-  const amount = order.amount?.trim() ?? '';
-  const currency = order.currency?.trim() ?? '';
   const key = order.key_id?.trim() ?? '';
   const orderId = order.gateway_order_id?.trim() ?? '';
-  if (!key || !orderId || !amount || !currency) {
+  if (!key || !orderId) {
     throw new Error('Payment order is missing checkout details from the server.');
-  }
-  if (!/^\d+(\.\d+)?$/.test(amount)) {
-    throw new Error('Payment amount from the server is not a valid amount.');
   }
   return {
     key,
-    amount,
-    currency,
     order_id: orderId,
     name: merchantName.trim() || 'NexaCare',
   };

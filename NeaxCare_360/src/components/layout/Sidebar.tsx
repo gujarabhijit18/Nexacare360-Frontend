@@ -50,6 +50,7 @@ import {
   Flame,
   Radio,
   CheckSquare,
+  Lock,
 } from 'lucide-react';
 import { AI_HEALTHCARE_MODULES } from '@/config/aiModules';
 import { CLINICAL_MONITORING_MODULES } from '@/config/clinicalMonitoringModules';
@@ -560,21 +561,31 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
               <nav className="space-y-1">
                 {AI_HEALTHCARE_MODULES.filter((mod) => {
                   if (mod.roles && !mod.roles.includes(userRole as 'admin' | 'reception' | 'doctor')) return false;
-                  return evaluatePageAccess(mod.path, snapshot, true).allowed || evaluatePageAccess(mod.path, snapshot, true).pending;
+                  return true;
                 }).map((mod) => {
                   const isActive = location.pathname.endsWith(mod.path);
                   const ModIcon = mod.icon;
                   const modLabel = String(t(`sidebar.aiModules.${mod.path}`, mod.label));
+                  const access = evaluatePageAccess(mod.path, snapshot, true);
+                  const locked = !access.pending && !access.allowed;
+                  const lockTitle = access.reason === 'subscription'
+                    ? 'Not included in the current subscription plan'
+                    : access.reason === 'module'
+                      ? 'Disabled for this hospital'
+                      : access.reason === 'rbac'
+                        ? 'Not permitted for your role'
+                        : undefined;
                   return (
                     <button
                       key={mod.path}
                       type="button"
-                      title={isCollapsedState ? modLabel : undefined}
+                      title={isCollapsedState || lockTitle ? lockTitle || modLabel : undefined}
+                      disabled={locked}
                       onClick={() => {
                         navigate(`/${userRole}/${mod.path}`);
                         onNavigate?.();
                       }}
-                      className={`w-full relative flex items-center rounded-xl text-xs font-semibold transition-all cursor-pointer ${isCollapsedState ? 'justify-center p-2.5' : 'px-3 py-2 gap-2.5'
+                      className={`w-full relative flex items-center rounded-xl text-xs font-semibold transition-all ${locked ? 'cursor-not-allowed opacity-55' : 'cursor-pointer'} ${isCollapsedState ? 'justify-center p-2.5' : 'px-3 py-2 gap-2.5'
                         } ${isActive
                           ? isDark
                             ? 'bg-emerald-500/20 text-emerald-300 font-bold border-l-2 border-emerald-400'
@@ -587,6 +598,9 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
                       <span className="shrink-0"><ModIcon size={16} /></span>
                       {!isCollapsedState && (
                         <span className="truncate text-left leading-tight">{modLabel}</span>
+                      )}
+                      {!isCollapsedState && locked && (
+                        <Lock size={12} className="ml-auto shrink-0" />
                       )}
                     </button>
                   );

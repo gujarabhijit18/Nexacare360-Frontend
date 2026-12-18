@@ -21,8 +21,6 @@ interface RazorpayInstance {
 interface RazorpayConstructor {
   new (options: {
     key: string;
-    amount: string;
-    currency: string;
     order_id: string;
     name: string;
     handler: (response: RazorpayCheckoutResult) => void;
@@ -103,8 +101,6 @@ export async function openRazorpayCheckout(order: RazorpayOrderDetails): Promise
 
     const checkout = new Razorpay({
       key: options.key,
-      amount: options.amount,
-      currency: options.currency,
       order_id: options.order_id,
       name: options.name,
       handler: (response) => finish(() => resolve(response)),

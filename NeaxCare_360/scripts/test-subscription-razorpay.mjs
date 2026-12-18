@@ -53,18 +53,17 @@ test('order payload contains only the idempotency key', () => {
   assert.deepEqual(Object.keys(payload), ['idempotency_key']);
 });
 
-test('checkout uses the server amount, currency, key, and order id without conversion', () => {
+test('checkout uses the server key and order id and leaves amount/currency server-authoritative', () => {
   const options = buildCheckoutOptions({
     key_id: 'rzp_test_key',
     gateway_order_id: 'order_123',
     amount: '4999.00',
     currency: 'INR',
   }, 'NexaCare');
-  assert.equal(options.amount, '4999.00');
-  assert.equal(options.currency, 'INR');
   assert.equal(options.key, 'rzp_test_key');
   assert.equal(options.order_id, 'order_123');
-  assert.equal(options.amount === String(Number(options.amount) * 100), false);
+  assert.equal(Object.hasOwn(options, 'amount'), false);
+  assert.equal(Object.hasOwn(options, 'currency'), false);
 });
 
 test('verification payload is the Razorpay checkout response', () => {

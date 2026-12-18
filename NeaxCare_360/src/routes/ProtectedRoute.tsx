@@ -15,7 +15,7 @@ export function roleAllowsPage(role: string, page: string) {
   const allowedItems = ROLE_NAV_ITEMS[role as UserRole] || [];
   if (page === 'dashboard' && allowedItems.includes('dashboard')) return true;
 
-  const isAiModule = ['ai-whatsapp', 'ai-message-reminder', 'ai-email-reminder', 'ai-voice-reminder', 'ai-incoming-call', 'ai-faq', 'ai-insights', 'ai-revenue-forecast'].includes(page);
+  const isAiModule = ['voice-ai', 'ai-whatsapp', 'ai-message-reminder', 'ai-email-reminder', 'ai-voice-reminder', 'ai-incoming-call', 'ai-faq', 'ai-insights', 'ai-revenue-forecast'].includes(page);
   const isCmsModule = ['cms-icu-dashboard', 'cms-live-monitoring', 'cms-critical-alerts', 'cms-vital-history', 'cms-reports'].includes(page);
   const isPharmacyModule = page.startsWith('pharmacy-') || ['medicines', 'inventory', 'prescriptions', 'suppliers', 'purchases', 'pharmacy-dashboard', 'pharmacy-billing', 'pharmacy-reports'].includes(page);
 

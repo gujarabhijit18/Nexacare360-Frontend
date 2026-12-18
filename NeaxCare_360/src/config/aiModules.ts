@@ -6,6 +6,9 @@ import {
   PhoneIncoming,
   Mic,
   Mail,
+  Bot,
+  ChartNoAxesCombined,
+  TrendingUp,
 } from 'lucide-react';
 
 export type AIModulePath =
@@ -14,6 +17,9 @@ export type AIModulePath =
   | 'ai-email-reminder'
   | 'ai-voice-reminder'
   | 'ai-incoming-call'
+  | 'ai-faq'
+  | 'ai-insights'
+  | 'ai-revenue-forecast'
   | 'voice-ai';
 
 export interface AIModuleConfig {
@@ -27,6 +33,9 @@ export interface AIModuleConfig {
 
 export const AI_HEALTHCARE_MODULES: AIModuleConfig[] = [
   { path: 'voice-ai', label: 'Voice AI', icon: Mic, description: 'Hospital Voice AI control center', roles: ['admin'] },
+  { path: 'ai-faq', label: 'AI Assistant', icon: Bot, description: 'AI FAQ and clinical assistant' },
+  { path: 'ai-insights', label: 'AI Insights', icon: ChartNoAxesCombined, description: 'AI dashboard insights' },
+  { path: 'ai-revenue-forecast', label: 'Revenue Forecast', icon: TrendingUp, description: 'AI revenue forecasting' },
   { path: 'ai-whatsapp', label: 'WhatsApp Reminder', icon: MessageCircle, description: 'Automated appointment whatsapp reminders' },
   { path: 'ai-message-reminder', label: 'Message Reminder', icon: MessageSquare, description: 'Automated appointment sms/message reminders' },
   { path: 'ai-email-reminder', label: 'Email Reminder', icon: Mail, description: 'Automated appointment email reminders' },

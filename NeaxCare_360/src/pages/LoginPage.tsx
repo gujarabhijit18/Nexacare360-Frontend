@@ -123,6 +123,17 @@ function getLoginErrorMessage(err: unknown): string {
   return getApiErrorMessage(err);
 }
 
+function getLoginBackendDetail(err: unknown, fallback: string): string {
+  if (err && typeof err === 'object') {
+    const record = err as { response?: { data?: { detail?: unknown; message?: unknown } }; detail?: unknown; message?: unknown };
+    const data = record.response?.data;
+    for (const value of [data?.detail, data?.message, record.detail, record.message]) {
+      if (typeof value === 'string' && value.trim()) return value.trim();
+    }
+  }
+  return fallback;
+}
+
 function buildLoginPayload(
   email: string,
   password: string,
@@ -239,6 +250,7 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [subscriptionBlocked, setSubscriptionBlocked] = useState(false);
+  const [subscriptionBlockMessage, setSubscriptionBlockMessage] = useState(SUBSCRIPTION_RESTRICTION_MESSAGE);
   const [successMessage, setSuccessMessage] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -1355,8 +1367,9 @@ export function LoginPage() {
       await processLoginSuccess(response, trimmedEmail, trimmedPhone);
     } catch (err) {
       if (classifyAccessError(err).kind === 'subscription') {
+        setSubscriptionBlockMessage(getLoginBackendDetail(err, SUBSCRIPTION_RESTRICTION_MESSAGE));
         setSubscriptionBlocked(true);
-        setError(SUBSCRIPTION_RESTRICTION_MESSAGE);
+        setError(getLoginBackendDetail(err, SUBSCRIPTION_RESTRICTION_MESSAGE));
       } else {
         setError(getApiErrorMessage(err));
       }
@@ -1567,8 +1580,9 @@ export function LoginPage() {
       await processLoginSuccess(response, trimmedEmail, trimmedPhone);
     } catch (err) {
       if (classifyAccessError(err).kind === 'subscription') {
+        setSubscriptionBlockMessage(getLoginBackendDetail(err, SUBSCRIPTION_RESTRICTION_MESSAGE));
         setSubscriptionBlocked(true);
-        setError(SUBSCRIPTION_RESTRICTION_MESSAGE);
+        setError(getLoginBackendDetail(err, SUBSCRIPTION_RESTRICTION_MESSAGE));
       } else {
         setError(getApiErrorMessage(err));
       }
@@ -1584,7 +1598,7 @@ export function LoginPage() {
           <div className="w-full max-w-md rounded-2xl bg-white p-6 text-center shadow-xl dark:bg-[#0b0f19]">
             <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">Subscription</p>
             <h1 className="mt-2 text-2xl font-semibold text-neutral-900 dark:text-white">Subscription Expired</h1>
-            <p className="mt-2 text-sm leading-6 text-neutral-600 dark:text-neutral-300">{SUBSCRIPTION_RESTRICTION_MESSAGE}</p>
+            <p className="mt-2 text-sm leading-6 text-neutral-600 dark:text-neutral-300">{subscriptionBlockMessage}</p>
             <button type="button" onClick={() => setSubscriptionBlocked(false)} className="mt-5 rounded-lg bg-cyan-600 px-4 py-2 text-sm font-medium text-white">
               Back to sign in
             </button>
