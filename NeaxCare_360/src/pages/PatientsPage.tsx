@@ -112,6 +112,7 @@ import {
   isTempOrUnsavedPatientId,
   lookupPatientByScannedValue,
   PatientBarcodeLookupError,
+  patientBarcodeLookupMessage,
   resolveInternalPatientId,
 } from '@/utils/patientBarcode';
 
@@ -1657,6 +1658,8 @@ export function PatientsPage() {
   const [barcodeCardPatient, setBarcodeCardPatient] = useState<PatientApi | null>(null);
   const [barcodeCardFromCreate, setBarcodeCardFromCreate] = useState(false);
   const [scanPatientOpen, setScanPatientOpen] = useState(false);
+  const [scanLookupPending, setScanLookupPending] = useState(false);
+  const handledScanRef = useRef({ barcode: '', at: 0 });
   const [searchParams, setSearchParams] = useSearchParams();
   const ignoreSheetCloseUntilRef = useRef(0);
   const openDrawerFromScanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -3453,6 +3456,7 @@ export function PatientsPage() {
       openDrawerFromScanTimerRef.current = null;
     }
     ignoreSheetCloseUntilRef.current = Date.now() + 1500;
+    showToast('Patient Found', 'success');
     void openPatientDrawerRef.current(internalId, patient);
   }, [showToast]);
 
@@ -3474,7 +3478,10 @@ export function PatientsPage() {
   useEffect(() => {
     const barcode = String(searchParams.get('barcode') || '').trim();
     if (!barcode) return;
-    let cancelled = false;
+
+    const now = Date.now();
+    const sameScan = handledScanRef.current.barcode.toUpperCase() === barcode.toUpperCase()
+      && now - handledScanRef.current.at < 2500;
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.delete('barcode');
@@ -3482,24 +3489,22 @@ export function PatientsPage() {
       return next;
     }, { replace: true });
     setSearchQuery((current) => (extractHardwarePatientBarcode(current) ? '' : current));
+    if (sameScan) return;
 
+    handledScanRef.current = { barcode, at: now };
+    setScanLookupPending(true);
     void (async () => {
       try {
         const patient = await lookupPatientByScannedValue(barcode, patientsForScanRef.current);
-        if (cancelled) return;
         handleScannedPatient(patient);
       } catch (error) {
-        if (cancelled) return;
-        const message = error instanceof PatientBarcodeLookupError
-          ? error.message
-          : 'No patient was found for this barcode.';
-        showToast(message, 'error');
+        const message = patientBarcodeLookupMessage(error)
+          || (error instanceof PatientBarcodeLookupError ? error.message : 'Unable to Fetch Patient Details');
+        if (message) showToast(message, 'error');
+      } finally {
+        setScanLookupPending(false);
       }
     })();
-
-    return () => {
-      cancelled = true;
-    };
   }, [handleScannedPatient, searchParams, setSearchParams, showToast]);
 
   const refreshDrawerData = async (id: number) => {
@@ -3770,6 +3775,12 @@ export function PatientsPage() {
 
   return (
     <ResponsiveLayout className="w-full min-w-0 space-y-4 sm:space-y-5 lg:space-y-6 text-neutral-800 px-3 sm:px-4 lg:px-6" fullWidth padding="none" noOverflow>
+      {scanLookupPending && selectedPatientId == null && (
+        <div className="flex items-center gap-2 rounded-xl border border-cyan-200 bg-cyan-50 px-3 py-2 text-sm font-medium text-cyan-800 dark:border-cyan-800 dark:bg-cyan-950/40 dark:text-cyan-200">
+          <Loader2 size={16} className="animate-spin shrink-0" />
+          Looking up patient…
+        </div>
+      )}
       {selectedPatientId == null ? (
         <>
       <div className="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:flex-wrap sm:justify-between sm:items-start md:items-center border-b border-white/15 pb-3 sm:pb-4 min-w-0">
@@ -4601,6 +4612,102 @@ export function PatientsPage() {
         onOpenChange={setScanPatientOpen}
         onPatientFound={(patient) => handleScannedPatient(patient)}
       />
+
+      {showVisitHistoryPopup && createPortal(
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center p-4 pointer-events-auto"
+          onWheel={(e) => e.stopPropagation()}
+          onTouchMove={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            className="absolute inset-0 bg-neutral-900/60 backdrop-blur-sm"
+            aria-label="Close visit history"
+            onClick={() => setShowVisitHistoryPopup(false)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="visit-history-title"
+            data-overlay-scrollable
+            className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900 shadow-2xl flex flex-col min-h-0 pointer-events-auto"
+            style={{ maxHeight: 'min(90dvh, calc(100vh - 2rem))' }}
+          >
+            <div className="flex items-start justify-between gap-3 px-4 sm:px-5 py-4 border-b border-neutral-100 dark:border-white/10 shrink-0">
+              <div className="min-w-0">
+                <h3 id="visit-history-title" className="text-base font-bold text-neutral-900 dark:text-white flex items-center gap-2">
+                  <Clock size={16} className="text-indigo-600 shrink-0" />
+                  <span className="break-words">
+                    {t('patientsPage.visitHistory.popupTitle')}
+                    {selectedPatient ? ` — ${displayName(selectedPatient)}` : ''}
+                  </span>
+                </h3>
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  {history.length > 0
+                    ? t('patientsPage.visitHistory.recordCount', { count: history.length })
+                    : t('patientsPage.visitHistory.noHistoryHint')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowVisitHistoryPopup(false)}
+                className="shrink-0 rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-white/10 hover:text-neutral-700"
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div
+              data-overlay-scrollable
+              className="min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-4 sm:px-5 py-4 space-y-2"
+              style={{ maxHeight: 'calc(min(90dvh, 100vh - 2rem) - 6.5rem)' }}
+            >
+              {loadingHistory ? (
+                <div className="flex justify-center py-10 gap-2 text-neutral-400">
+                  <Loader2 className="animate-spin" size={18} />
+                  <span className="text-sm">{t('patientsPage.visitHistory.loading')}</span>
+                </div>
+              ) : history.length === 0 ? (
+                <div className="text-center py-10 text-neutral-400">
+                  <Clock size={32} className="mx-auto mb-2 opacity-40" />
+                  <p className="text-sm font-medium">{t('patientsPage.visitHistory.noHistory')}</p>
+                  <p className="text-xs mt-1">{t('patientsPage.visitHistory.noHistoryHint')}</p>
+                </div>
+              ) : (
+                history.map((h, i) => (
+                  <div
+                    key={h.id ?? i}
+                    className="bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-white/10 rounded-xl p-3"
+                  >
+                    <p className="text-[11px] font-mono text-neutral-500">
+                      {formatDate(h.visit_date ?? h.date)}
+                    </p>
+                    <p className="text-sm font-semibold text-neutral-900 dark:text-white mt-0.5">
+                      {h.diagnosis || 'Visit'}
+                    </p>
+                    {(h.doctor_name || h.doctor) && (
+                      <p className="text-xs text-neutral-600 dark:text-neutral-300 mt-1">
+                        {t('patientsPage.visitHistory.doctor')} {h.doctor_name ?? h.doctor}
+                      </p>
+                    )}
+                    {h.prescription && (
+                      <p className="text-xs text-neutral-600 mt-0.5">
+                        {t('patientsPage.visitHistory.prescription')} {h.prescription}
+                      </p>
+                    )}
+                    {h.notes && (
+                      <p className="text-xs text-neutral-500 mt-1">
+                        <ExpandableText text={h.notes} maxLength={160} />
+                      </p>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
 
       {showVisitHistoryPopup && createPortal(
         <div

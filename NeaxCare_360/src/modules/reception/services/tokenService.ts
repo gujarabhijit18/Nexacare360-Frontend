@@ -482,28 +482,34 @@ export function formatTokenStatus(
   hasTokenNumber: boolean = false,
   appointmentStatus?: string
 ): string {
+  const apptNorm = appointmentStatus
+    ? String(appointmentStatus).toUpperCase().trim().replace(/[-_\s]+/g, '_')
+    : '';
+
   if (rawStatus) {
     const s = String(rawStatus).toUpperCase().trim().replace(/[-_\s]+/g, '_');
     if (s === 'CALLED') return 'Called';
     if (s === 'IN_CONSULTATION' || s === 'IN_PROGRESS' || s === 'SERVING' || s === 'CONSULTING') return 'In Consultation';
-    if (s === 'COMPLETED' || s === 'DONE' || s === 'FINISHED') return 'Completed';
+    if (s === 'CHECKED_OUT') return 'Checked Out';
+    if (s === 'COMPLETED' || s === 'DONE' || s === 'FINISHED') {
+      return apptNorm === 'CHECKED_OUT' ? 'Checked Out' : 'Completed';
+    }
     if (s === 'SKIPPED') return 'Skipped';
     if (s === 'CANCELLED' || s === 'CANCELED') return 'Cancelled';
     if (s === 'WAITING' || s === 'QUEUED') return 'Waiting';
     if (s === 'ACTIVE') return 'Active';
     if (s === 'GENERATED') return 'Generated';
     if (s === 'CHECKED_IN') return 'Waiting';
-    if (s === 'CHECKED_OUT') return 'Completed';
     if (s === 'PENDING') return hasTokenNumber ? 'Waiting' : 'Pending';
   }
 
-  if (appointmentStatus) {
-    const a = String(appointmentStatus).toUpperCase().trim();
-    if (a === 'COMPLETED' || a === 'CHECKED_OUT' || a === 'CHECKED-OUT' || a === 'CHECKED OUT') return 'Completed';
-    if (a === 'CANCELLED' || a === 'CANCELED') return 'Cancelled';
-    if (a === 'IN_CONSULTATION' || a === 'IN-PROGRESS' || a === 'IN PROGRESS') return 'In Consultation';
-    if (a === 'CALLED') return 'Called';
-    if (a === 'WAITING' || a === 'CHECKED_IN' || a === 'CHECKED-IN') return 'Waiting';
+  if (apptNorm) {
+    if (apptNorm === 'CHECKED_OUT') return 'Checked Out';
+    if (apptNorm === 'COMPLETED') return 'Completed';
+    if (apptNorm === 'CANCELLED' || apptNorm === 'CANCELED') return 'Cancelled';
+    if (apptNorm === 'IN_CONSULTATION' || apptNorm === 'IN_PROGRESS') return 'In Consultation';
+    if (apptNorm === 'CALLED') return 'Called';
+    if (apptNorm === 'WAITING' || apptNorm === 'CHECKED_IN') return 'Waiting';
   }
 
   return hasTokenNumber ? 'Active' : 'Pending';
@@ -876,6 +882,7 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
           notes: notesRaw,
           localCheckedOut: isAppointmentCheckedOut(appt.id),
           localTokenCompleted: isTokenCompletedForAppt(appt.id),
+          localAppointmentCompleted: isAppointmentCompleted(appt.id),
           localCheckedIn: isPatientCheckedInForAppt(appt.id),
         });
         if (derivedApptStatus === 'Checked Out') {
@@ -1358,6 +1365,24 @@ export function markAppointmentCompleted(appointmentId?: string | number): void 
     if (cleanId && !set.includes(cleanId)) set.push(cleanId);
     localStorage.setItem('reception_completed_appts_v1', JSON.stringify(set));
   } catch { }
+}
+
+export function clearAppointmentCompleted(appointmentId?: string | number): void {
+  if (!appointmentId) return;
+  const idStr = String(appointmentId);
+  const cleanId = idStr.replace(/\D/g, '');
+  const filterKey = (storageKey: string) => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) return;
+      const set: string[] = JSON.parse(raw);
+      if (!Array.isArray(set)) return;
+      const filtered = set.filter((entry) => entry !== idStr && (!cleanId || entry !== cleanId));
+      localStorage.setItem(storageKey, JSON.stringify(filtered));
+    } catch { }
+  };
+  filterKey('reception_completed_appts_v1');
+  filterKey('reception_completed_tokens_v1');
 }
 
 export function isAppointmentCompleted(appointmentId?: string | number): boolean {

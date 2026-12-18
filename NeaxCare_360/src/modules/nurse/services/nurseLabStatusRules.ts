@@ -271,6 +271,44 @@ export function buildLabOrdersQueryParams(opts: {
 }
 
 /**
+ * Flattens Swagger `GET /api/v1/lab/orders` grouped responses
+ * (`PatientLabOrderGroup[]` where each entry holds `tests: PatientGroupedTestOrderItem[]`)
+ * into individual test order records while passing already-flat order objects through unchanged.
+ */
+export function flattenGroupedLabOrderItems<T = Record<string, any>>(items: T[]): any[] {
+  if (!Array.isArray(items) || items.length === 0) return [];
+
+  const flattened: any[] = [];
+
+  for (const entry of items) {
+    if (!entry || typeof entry !== 'object') continue;
+    const record = entry as Record<string, any>;
+
+    if (Array.isArray(record.tests)) {
+      for (const testItem of record.tests) {
+        if (!testItem || typeof testItem !== 'object') continue;
+        const t = testItem as Record<string, any>;
+        const resolvedId = t.id ?? t.test_order_id ?? t.order_id;
+        flattened.push({
+          ...t,
+          id: resolvedId,
+          test_order_id: t.test_order_id ?? resolvedId,
+          patient_id: t.patient_id ?? record.patient_id,
+          patient_name: t.patient_name ?? record.patient_name,
+          patient_code: t.patient_code ?? record.patient_code,
+          ordered_at: t.ordered_at ?? t.request_date ?? t.created_at ?? record.latest_ordered_at,
+        });
+      }
+      continue;
+    }
+
+    flattened.push(record);
+  }
+
+  return flattened;
+}
+
+/**
  * Merges and deduplicates lab order lists across hospital-wide and per-patient
  * responses, preferring later/fresher entries for the same canonical order key.
  */
@@ -302,7 +340,8 @@ export function mergeLabOrderItems<T extends Record<string, any>>(lists: T[][]):
 
   for (const list of lists) {
     if (!Array.isArray(list)) continue;
-    for (const item of list) {
+    const flatList = flattenGroupedLabOrderItems(list) as T[];
+    for (const item of flatList) {
       if (!item || typeof item !== 'object') continue;
       const key = resolveKey(item);
       if (!key) {
@@ -444,4 +483,55 @@ export function matchesLabOrderFilters(
     .map((val) => String(val).toLowerCase());
 
   return haystack.some((entry) => entry.includes(query));
+}
+
+/**
+ * Selects the best matching lab report record from GET /api/v1/lab/reports
+ * for a given order ID, report number, or report ID, preferring approved
+ * reports, reports with a generated file path, and the newest numeric ID.
+ */
+export function selectBestLabReportForOrder<T extends Record<string, any>>(
+  rawReports: T[],
+  target: {
+    testOrderId?: number;
+    reportNumber?: string | null;
+    reportId?: number | null;
+  }
+): T | undefined {
+  if (!Array.isArray(rawReports) || rawReports.length === 0) return undefined;
+
+  const targetReportId = Number(target.reportId || 0);
+  const targetOrderId = Number(target.testOrderId || 0);
+  const targetReportNum = String(target.reportNumber || '').trim().toLowerCase();
+
+  const matches = rawReports.filter((r) => {
+    if (!r || typeof r !== 'object') return false;
+    const rId = Number(r.id || r.report_id || 0);
+    if (targetReportId > 0 && rId === targetReportId) return true;
+    const rOrderId = Number(r.test_order_id || r.order_id || 0);
+    if (targetOrderId > 0 && rOrderId === targetOrderId) return true;
+    const rNum = String(r.report_number || '').trim().toLowerCase();
+    if (targetReportNum && rNum && rNum === targetReportNum) return true;
+    return false;
+  });
+
+  if (matches.length === 0) return undefined;
+  if (matches.length === 1) return matches[0];
+
+  const scoreReport = (r: Record<string, any>): number => {
+    const st = normalizeStatusToken(r.status);
+    let score = 0;
+    if (st === 'approved') score += 100;
+    else if (st === 'completed' || st === 'verified') score += 50;
+    if (r.report_path) score += 20;
+    return score;
+  };
+
+  return [...matches].sort((a, b) => {
+    const scoreDiff = scoreReport(b) - scoreReport(a);
+    if (scoreDiff !== 0) return scoreDiff;
+    const bId = Number(b.id || b.report_id || 0);
+    const aId = Number(a.id || a.report_id || 0);
+    return bId - aId;
+  })[0];
 }

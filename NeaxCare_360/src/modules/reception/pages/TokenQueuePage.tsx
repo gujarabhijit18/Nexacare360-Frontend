@@ -12,11 +12,11 @@ import { StatCard } from '@/components/cards/StatCard';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
-import { listAppointmentsApi, getTodayAppointmentsApi, getApiErrorMessage, listPatientsApi, listDoctorsApi, listDepartmentsApi, checkInAppointmentApi, confirmAppointmentApi, completeQueueTokenApi, deleteAppointmentApi, clearApiCache, getAppointmentByIdApi } from '@/api/api';
+import { listAppointmentsApi, getTodayAppointmentsApi, getApiErrorMessage, listPatientsApi, listDoctorsApi, listDepartmentsApi, checkInAppointmentApi, confirmAppointmentApi, completeQueueTokenApi, updateAppointmentApi, deleteAppointmentApi, clearApiCache, getAppointmentByIdApi } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
-import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLookup, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt, isAppointmentConfirmed, isAppointmentCheckedOut, markAppointmentConfirmed, markTokenCompleted, getLatestTodaySummary, cleanPatientDisplayName, deriveAppointmentStatus, getAppointmentJourneySteps, type TodayTokensSummary } from '../services/tokenService';
+import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLookup, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt, isAppointmentConfirmed, isAppointmentCheckedOut, markAppointmentConfirmed, markAppointmentCompleted, markTokenCompleted, getLatestTodaySummary, cleanPatientDisplayName, deriveAppointmentStatus, getAppointmentJourneySteps, type TodayTokensSummary } from '../services/tokenService';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { normalizeAppLanguage } from '@/i18n';
@@ -1062,6 +1062,8 @@ export function TokenQueuePage() {
       const cleanApptId = String(token.appointmentId).replace(/^APT-?/i, '').replace(/^#/, '').trim();
       const targetId = cleanApptId || token.appointmentId;
 
+      markAppointmentCompleted(token.appointmentId);
+      if (cleanApptId) markAppointmentCompleted(cleanApptId);
       markTokenCompleted(token.appointmentId);
       if (cleanApptId) markTokenCompleted(cleanApptId);
       if (token.tokenId) markTokenCompleted(token.tokenId);
@@ -1076,6 +1078,12 @@ export function TokenQueuePage() {
         }
       } catch (apiErr) {
         console.warn('API complete token failed, updating token status locally:', apiErr);
+      }
+
+      try {
+        await updateAppointmentApi(targetId, { appointment_status: 'Completed' } as any);
+      } catch (updateErr) {
+        console.warn(`updateAppointmentApi for Completed failed for ${targetId}:`, updateErr);
       }
 
       await updateTokenStatus(token.tokenId, 'Completed', undefined, true);

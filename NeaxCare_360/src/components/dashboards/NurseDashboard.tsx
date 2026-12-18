@@ -41,7 +41,6 @@ import {
 } from '@/modules/nurse/services/nurseIdentityRules';
 import {
   getNurseDashboardApi,
-  getBedAnalyticsSummaryApi,
   getNurseByIdApi,
   getNurseShiftDetailsApi,
   getStaffScheduleApi,
@@ -142,7 +141,6 @@ export function NurseDashboard() {
   });
 
   const [dashboardData, setDashboardData] = useState<NurseDashboardResponse | null>(null);
-  const [bedSummary, setBedSummary] = useState<any | null>(null);
   const [liveAssignedPatients, setLiveAssignedPatients] = useState<any[]>([]);
   const [livePatientStatuses, setLivePatientStatuses] = useState<any[]>([]);
   const [liveUpcomingMeds, setLiveUpcomingMeds] = useState<any[]>([]);
@@ -160,7 +158,6 @@ export function NurseDashboard() {
   const [liveMedsLoaded, setLiveMedsLoaded] = useState(false);
   const [liveTasksLoaded, setLiveTasksLoaded] = useState(false);
   const [liveAlertsLoaded, setLiveAlertsLoaded] = useState(false);
-  const [lastRefreshedAt, setLastRefreshedAt] = useState<Date>(new Date());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedId, setSelectedId] = useState('');
@@ -177,7 +174,7 @@ export function NurseDashboard() {
   const [codeBlueAppointmentId, setCodeBlueAppointmentId] = useState<string>('');
   const [codeBluePatientAppointments, setCodeBluePatientAppointments] = useState<any[]>([]);
   const [loadingCodeBlueAppointments, setLoadingCodeBlueAppointments] = useState<boolean>(false);
-  const [codeBlueEmergencyType, setCodeBlueEmergencyType] = useState<string>(CODE_BLUE_EMERGENCY_TYPES[0]);
+  const [codeBlueEmergencyType, setCodeBlueEmergencyType] = useState<string>('');
   const [codeBlueNotes, setCodeBlueNotes] = useState<string>('');
   const [isSendingEmergencyAlert, setIsSendingEmergencyAlert] = useState<boolean>(false);
 
@@ -192,7 +189,6 @@ export function NurseDashboard() {
       prevUserIdRef.current = currentUser?.id;
       fetchSeqRef.current += 1;
       setDashboardData(null);
-      setBedSummary(null);
       setLiveAssignedPatients([]);
       setLivePatientStatuses([]);
       setLiveAssignedLoaded(false);
@@ -225,7 +221,6 @@ export function NurseDashboard() {
         clearApiCache('/patients');
         clearApiCache('/doctors');
         clearApiCache('/appointments');
-        clearApiCache('/beds');
         clearApiCache('/staff');
       } else {
         setLoading(true);
@@ -236,7 +231,6 @@ export function NurseDashboard() {
         if (!mountedRef.current || seq !== fetchSeqRef.current) return;
         if (snapshot?.data) {
           if (snapshot.data.dashboardData) setDashboardData(snapshot.data.dashboardData);
-          if (snapshot.data.bedSummary) setBedSummary(snapshot.data.bedSummary);
           if (Array.isArray(snapshot.data.liveAssignedPatients)) {
             setLiveAssignedPatients(snapshot.data.liveAssignedPatients);
             setLiveAssignedLoaded(true);
@@ -264,9 +258,8 @@ export function NurseDashboard() {
         return;
       }
 
-      const [dashRes, bedRes, authNurseId] = await Promise.all([
+      const [dashRes, authNurseId] = await Promise.all([
         getNurseDashboardApi().catch(() => null),
-        getBedAnalyticsSummaryApi().catch(() => null),
         resolveAuthenticatedNurseIdApi(currentUserRef.current, { forceRefresh: isManual }),
       ]);
       if (!mountedRef.current || seq !== fetchSeqRef.current) return;
@@ -281,12 +274,8 @@ export function NurseDashboard() {
         setResolvedNurseId(effectiveNurseId);
       }
 
-      const bedPayload = (bedRes as any)?.data?.data ?? (bedRes as any)?.data ?? bedRes;
       if (dashPayload && typeof dashPayload === 'object') {
         setDashboardData(dashPayload);
-      }
-      if (bedPayload && typeof bedPayload === 'object') {
-        setBedSummary(bedPayload);
       }
 
       const [
@@ -473,11 +462,9 @@ export function NurseDashboard() {
         setLiveAppointments(apptItems);
       }
 
-      setLastRefreshedAt(new Date());
       const prevSnap = readOfflinePageSnapshot<any>(OFFLINE_PAGE_IDS.nurseDashboard)?.data || {};
       saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.nurseDashboard, {
         dashboardData: dashPayload && typeof dashPayload === 'object' ? dashPayload : (prevSnap.dashboardData ?? null),
-        bedSummary: (bedPayload && typeof bedPayload === 'object') ? bedPayload : (prevSnap.bedSummary ?? null),
         liveAssignedPatients: nextAssignedPatientsForSnapshot ?? prevSnap.liveAssignedPatients ?? [],
         livePatientStatuses: nextStatusesForSnapshot ?? prevSnap.livePatientStatuses ?? [],
         liveTasks: nextTasksForSnapshot ?? prevSnap.liveTasks ?? [],
@@ -510,26 +497,36 @@ export function NurseDashboard() {
     fetchAllDashboardData(false);
   }, [fetchAllDashboardData]);
 
-  // Bed census summary strictly from live backend API responses
+  // Bed census summary strictly from Nurse Dashboard API response (GET /api/v1/nurses/dashboard)
   const dashAny = dashboardData as any;
-  const occupiedBedsCount = Number(bedSummary?.occupied_beds ?? dashAny?.occupied_beds ?? 0);
-  const availableBedsCount = Number(bedSummary?.available_beds ?? dashAny?.available_beds ?? 0);
-  const reservedBedsCount = Number(bedSummary?.reserved_beds ?? dashAny?.reserved_beds ?? 0);
-  const rawTotalBeds = bedSummary?.total_beds ?? dashAny?.total_beds;
+  const dashBedSource =
+    (dashAny?.bed_census && typeof dashAny.bed_census === 'object' ? dashAny.bed_census : null) ??
+    (dashAny?.bed_summary && typeof dashAny.bed_summary === 'object' ? dashAny.bed_summary : null) ??
+    (dashAny?.beds && typeof dashAny.beds === 'object' ? dashAny.beds : null) ??
+    dashAny;
+
+  const occupiedBedsCount = Number(dashAny?.occupied_beds ?? dashBedSource?.occupied_beds ?? 0);
+  const availableBedsCount = Number(dashAny?.available_beds ?? dashBedSource?.available_beds ?? 0);
+  const reservedBedsCount = Number(dashAny?.reserved_beds ?? dashBedSource?.reserved_beds ?? 0);
+  const rawTotalBeds = dashAny?.total_beds ?? dashBedSource?.total_beds;
+  const explicitMaintenanceBeds =
+    dashAny?.maintenance_beds ??
+    dashAny?.under_maintenance_beds ??
+    dashAny?.maint_clean_beds ??
+    dashBedSource?.maintenance_beds ??
+    dashBedSource?.under_maintenance_beds ??
+    dashBedSource?.maint_clean_beds;
   const maintenanceBedsCount = Number(
-    bedSummary?.maintenance_beds ??
-      bedSummary?.maint_clean_beds ??
-      dashAny?.maintenance_beds ??
-      dashAny?.maint_clean_beds ??
+    explicitMaintenanceBeds ??
       (rawTotalBeds != null
         ? Math.max(0, Number(rawTotalBeds) - occupiedBedsCount - availableBedsCount - reservedBedsCount)
         : 0)
   );
   const totalBedsDisplay = Number(
-    rawTotalBeds ?? (occupiedBedsCount + availableBedsCount + maintenanceBedsCount)
+    rawTotalBeds ?? (occupiedBedsCount + availableBedsCount + maintenanceBedsCount + reservedBedsCount)
   );
   const totalBedsCount = Math.max(1, totalBedsDisplay);
-  const bedCensusLoading = loading && !bedSummary && !dashboardData;
+  const bedCensusLoading = loading && !dashboardData;
 
   const formatDashboardTime = useCallback((timeVal?: string | null): string => {
     if (!timeVal) return '—';
@@ -1155,13 +1152,6 @@ export function NurseDashboard() {
     return shiftLabel || 'Not scheduled';
   }, [loading, activeShiftItem, todayStaffSlot, liveNurseProfile, currentUser?.shift, formatDashboardTime]);
 
-  const activeWard =
-    activeShiftItem?.ward ||
-    liveShiftDetail?.ward ||
-    liveNurseProfile?.department?.department_name ||
-    liveNurseProfile?.department?.name ||
-    (loading ? 'Loading...' : '—');
-
   // 5. Alerts Logic (combining live pending emergency alerts + dashboard critical alerts)
   const alerts = useMemo(() => {
     const apiAlerts = (dashboardData?.critical_alerts && dashboardData.critical_alerts.length > 0)
@@ -1312,7 +1302,7 @@ export function NurseDashboard() {
     setCodeBlueAppointmentId('');
     setCodeBluePatientAppointments([]);
     setLoadingCodeBlueAppointments(false);
-    setCodeBlueEmergencyType(CODE_BLUE_EMERGENCY_TYPES[0]);
+    setCodeBlueEmergencyType('');
     setCodeBlueNotes('');
     setShowCodeBlueModal(true);
   };
@@ -1324,6 +1314,11 @@ export function NurseDashboard() {
 
     if (!codeBluePatientId || !selectedCodeBluePatient) {
       toast.error('Please select a patient first before triggering Emergency Code Blue.');
+      return;
+    }
+
+    if (!codeBlueEmergencyType.trim()) {
+      toast.error('Please select an emergency type first.');
       return;
     }
 
@@ -1375,6 +1370,7 @@ export function NurseDashboard() {
       setCodeBluePatientId('');
       setCodeBlueAppointmentId('');
       setCodeBluePatientAppointments([]);
+      setCodeBlueEmergencyType('');
       setCodeBlueNotes('');
 
       // 3. Refresh dashboard live alerts & stats cleanly
@@ -1406,9 +1402,6 @@ export function NurseDashboard() {
                 </span>
               )}
             </div>
-            <p className="text-xs text-neutral-500 dark:text-neutral-300 mt-0.5 break-words leading-relaxed">
-              {nt.dashboard.activeShift}: <span className="font-semibold text-neutral-800 dark:text-neutral-100">{shiftText}</span> · {nt.dashboard.wardTitle}: <span className="font-semibold text-neutral-800 dark:text-neutral-100">{activeWard}</span> · <span className="text-[11px] text-neutral-400 whitespace-nowrap">{nt.dashboard.synced}: {lastRefreshedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
-            </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0 self-start lg:self-auto">
@@ -2335,16 +2328,10 @@ export function NurseDashboard() {
                     </span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5 min-w-0">
-                    <div className="min-w-0">
+                    <div className="sm:col-span-2 min-w-0">
                       <span className="text-[10px] text-neutral-500 dark:text-slate-400 block">Patient Name</span>
                       <strong className="text-neutral-900 dark:text-white text-xs sm:text-sm break-words block">
                         {selectedCodeBluePatient.name}
-                      </strong>
-                    </div>
-                    <div className="min-w-0">
-                      <span className="text-[10px] text-neutral-500 dark:text-slate-400 block">Ward / Bed Location</span>
-                      <strong className="text-neutral-900 dark:text-white break-words block">
-                        {selectedCodeBluePatient.room}
                       </strong>
                     </div>
                     {selectedCodeBlueAppointment && (
@@ -2393,10 +2380,12 @@ export function NurseDashboard() {
                     3. Emergency Condition Type <span className="text-rose-600">*</span>
                   </label>
                   <select
+                    required
                     value={codeBlueEmergencyType}
                     onChange={e => setCodeBlueEmergencyType(e.target.value)}
                     className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-300 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500 font-medium cursor-pointer"
                   >
+                    <option value="">Select Emergency Type</option>
                     {CODE_BLUE_EMERGENCY_TYPES.map(type => (
                       <option key={type} value={type}>
                         {type}
@@ -2433,7 +2422,7 @@ export function NurseDashboard() {
                 <Button
                   type="submit"
                   variant="destructive"
-                  disabled={!selectedCodeBluePatient || isSendingEmergencyAlert}
+                  disabled={!selectedCodeBluePatient || !codeBlueEmergencyType || isSendingEmergencyAlert}
                   className="h-9 px-4 text-xs font-bold rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   {isSendingEmergencyAlert ? (

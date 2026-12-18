@@ -1,20 +1,17 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Plus, Search, X, Activity, Phone, Mail, Clock, Edit2, Trash2,
-  User, Building, LayoutList, Grid, Calendar, CheckCircle2, ChevronRight,
-  UserCheck, Shield, Bookmark, MapPin, Check, Loader2, HelpCircle, ShieldAlert,
+  Plus, Search, X, Phone, Mail, Edit2, Trash2,
+  Building, LayoutList, Grid, Calendar, CheckCircle2,
+  UserCheck, Shield, Loader2, ShieldAlert,
   Heart, FlaskConical, Pill, Calculator, UsersRound
 } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
-import { GlassCard } from '@/components/cards/GlassCard';
 import { Badge } from '@/components/ui/badge';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { StatCard } from '@/components/cards/StatCard';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import {
@@ -31,7 +28,6 @@ import { useApp } from '@/context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import {
   listStaffApi,
-  getStaffByDepartmentApi,
   getStaffByIdApi,
   createStaffApi,
   updateStaffApi,
@@ -39,8 +35,6 @@ import {
   updateStaffStatusApi,
   listDepartmentsApi,
   getApiErrorMessage,
-  createNurseApi,
-  registerApi,
 } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
@@ -55,20 +49,11 @@ import type {
 
 import { StaffScheduleManagement } from '@/components/staff/StaffScheduleManagement';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { Typography, PageTitleBlock } from '@/components/ui/typography';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
 
 
 const STAFF_ROLES = ['Nurse', 'Receptionist', 'Accountant', 'Pharmacist', 'Lab Technician'] as const;
 
-export const ROLE_DISPLAY_NAMES: Record<string, string> = {
+const ROLE_DISPLAY_NAMES: Record<string, string> = {
   Nurse: 'Nurse',
   Reception: 'Receptionist',
   Receptionist: 'Receptionist',
@@ -76,32 +61,73 @@ export const ROLE_DISPLAY_NAMES: Record<string, string> = {
   Pharmacy: 'Pharmacist',
   Pharmacist: 'Pharmacist',
   Lab: 'Lab Technician',
+  'Lab Tech': 'Lab Technician',
   'Lab Technician': 'Lab Technician',
 };
 
-function unwrapDepartmentsPaginated(res: any): PaginatedDepartments {
-  const data = res?.data || res;
+function normalizeStaffRole(role?: string | null): string {
+  const normalized = (role || '').toLowerCase().trim().replace(/[_-]+/g, ' ');
+  if (!normalized) return '';
+  if (normalized === 'nurse') return 'Nurse';
+  if (normalized === 'receptionist' || normalized === 'reception') return 'Receptionist';
+  if (normalized === 'accountant') return 'Accountant';
+  if (normalized === 'pharmacist' || normalized === 'pharmacy') return 'Pharmacist';
+  if (
+    normalized === 'lab technician' ||
+    normalized === 'lab tech' ||
+    normalized === 'lab'
+  ) {
+    return 'Lab Technician';
+  }
+  return (role || '').trim();
+}
+
+function getStaffRoleValue(staff: Staff): string {
+  if (staff.role_name) return staff.role_name;
+  if (typeof staff.role === 'string') return staff.role;
+  return staff.role?.name || staff.role?.role_name || '';
+}
+
+function isStaffActive(staff: Pick<Staff, 'status'>): boolean {
+  if (staff.status === 1) return true;
+  const raw = String(staff.status ?? '').trim().toLowerCase();
+  return raw === '1' || raw === 'active' || raw === 'true';
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function unwrapDepartmentsPaginated(res: unknown): PaginatedDepartments {
+  const root = asRecord(res);
+  const data = asRecord(root.data ?? root);
   return {
-    items: data?.items ?? [],
-    total: data?.total ?? 0,
-    page: data?.page ?? 1,
-    size: data?.size ?? 20,
-    pages: data?.pages ?? 1,
+    items: Array.isArray(data.items) ? (data.items as Department[]) : [],
+    total: typeof data.total === 'number' ? data.total : 0,
+    page: typeof data.page === 'number' ? data.page : 1,
+    size: typeof data.size === 'number' ? data.size : 20,
+    pages: typeof data.pages === 'number' ? data.pages : 1,
   };
 }
 
-function unwrapStaffPaginated(res: any) {
-  const data = res?.data || res;
+function unwrapStaffPaginated(res: unknown) {
+  const root = asRecord(res);
+  const data = asRecord(root.data ?? root);
   return {
-    items: (data?.items ?? []) as Staff[],
-    total: (data?.total ?? 0) as number,
-    page: (data?.page ?? 1) as number,
-    size: (data?.size ?? 20) as number,
-    pages: (data?.pages ?? 1) as number,
-    total_staff: data?.total_staff as number | undefined,
-    active_staff: data?.active_staff as number | undefined,
-    inactive_staff: data?.inactive_staff as number | undefined,
-    role_counts: (data?.role_counts ?? undefined) as Record<string, number> | undefined,
+    items: Array.isArray(data.items) ? (data.items as Staff[]) : [],
+    total: typeof data.total === 'number' ? data.total : 0,
+    page: typeof data.page === 'number' ? data.page : 1,
+    size: typeof data.size === 'number' ? data.size : 20,
+    pages: typeof data.pages === 'number' ? data.pages : 1,
+    total_staff: typeof data.total_staff === 'number' ? data.total_staff : undefined,
+    active_staff: typeof data.active_staff === 'number' ? data.active_staff : undefined,
+    inactive_staff: typeof data.inactive_staff === 'number' ? data.inactive_staff : undefined,
+    role_counts:
+      data.role_counts && typeof data.role_counts === 'object'
+        ? (data.role_counts as Record<string, number>)
+        : undefined,
   };
 }
 
@@ -116,21 +142,77 @@ function mapApiRoleCounts(roleCounts?: Record<string, number> | null): Record<st
   if (!roleCounts) return counts;
 
   for (const [key, value] of Object.entries(roleCounts)) {
-    const normalized = key.toLowerCase().trim();
+    const canonical = normalizeStaffRole(key);
     const count = typeof value === 'number' ? value : Number(value) || 0;
-    if (normalized === 'nurse') counts.Nurse = count;
-    else if (normalized === 'receptionist' || normalized === 'reception') counts.Receptionist = count;
-    else if (normalized === 'accountant') counts.Accountant = count;
-    else if (normalized === 'pharmacist' || normalized === 'pharmacy') counts.Pharmacist = count;
-    else if (
-      normalized === 'lab technician' ||
-      normalized === 'lab tech' ||
-      normalized === 'lab'
-    ) {
-      counts['Lab Technician'] = count;
+    if (canonical in counts) {
+      counts[canonical] += count;
     }
   }
   return counts;
+}
+
+function computeRoleCountsFromStaff(items: Staff[]): Record<string, number> {
+  const counts: Record<string, number> = {
+    Nurse: 0,
+    Receptionist: 0,
+    Accountant: 0,
+    Pharmacist: 0,
+    'Lab Technician': 0,
+  };
+  for (const item of items) {
+    const canonical = normalizeStaffRole(getStaffRoleValue(item));
+    if (canonical in counts) {
+      counts[canonical] += 1;
+    }
+  }
+  return counts;
+}
+
+async function fetchAllStaffPages() {
+  const fetchWithPageSize = async (pageSize: number) => {
+    const firstRes = await listStaffApi({ page: 1, size: pageSize });
+    const first = unwrapStaffPaginated(firstRes);
+    let allItems = [...first.items];
+    const totalPages = first.pages || (first.total ? Math.ceil(first.total / pageSize) : 1);
+
+    if (totalPages > 1) {
+      const restPages = await Promise.all(
+        Array.from({ length: totalPages - 1 }, (_, idx) =>
+          listStaffApi({ page: idx + 2, size: pageSize }).then((r) => unwrapStaffPaginated(r).items)
+        )
+      );
+      for (const pageItems of restPages) {
+        allItems = allItems.concat(pageItems);
+      }
+    }
+
+    const seen = new Set<number>();
+    allItems = allItems.filter((item) => {
+      if (!item || item.id == null || seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    });
+
+    return {
+      items: allItems,
+      total: first.total || allItems.length,
+      total_staff: first.total_staff,
+      active_staff: first.active_staff,
+      inactive_staff: first.inactive_staff,
+      role_counts: first.role_counts,
+    };
+  };
+
+  try {
+    return await fetchWithPageSize(100);
+  } catch (err: unknown) {
+    const errObj = err as { response?: { status?: number }; status?: number } | null;
+    const status = errObj?.response?.status ?? errObj?.status;
+    if (status === 422 || status === 400) {
+      return await fetchWithPageSize(20);
+    }
+    throw err;
+  }
 }
 
 function getInitials(name: string) {
@@ -159,22 +241,20 @@ export function StaffManagementPage() {
   const pageBg = 'bg-emerald-50 dark:bg-neutral-950';
   const pageTitle = t('staffManagementPage.header.title');
   const pageSubtitle = t('staffManagementPage.header.subtitle');
-  const roleLabel = (role: string) => {
+  const roleLabel = useCallback((role: string) => {
+    const canonical = normalizeStaffRole(role);
     const roleKeys: Record<string, string> = {
       Nurse: 'nurse',
-      Reception: 'receptionist',
       Receptionist: 'receptionist',
       Accountant: 'accountant',
-      Pharmacy: 'pharmacist',
       Pharmacist: 'pharmacist',
-      Lab: 'labTechnician',
       'Lab Technician': 'labTechnician',
     };
-    const key = roleKeys[role];
-    return key ? t(`staffManagementPage.roles.${key}`) : role;
-  };
+    const key = roleKeys[canonical] || roleKeys[role];
+    return key ? t(`staffManagementPage.roles.${key}`) : (ROLE_DISPLAY_NAMES[role] || role);
+  }, [t]);
 
-  const { currentUser, theme } = useApp();
+  const { currentUser } = useApp();
   const isAdmin = currentUser?.role === 'admin';
 
   // State Management
@@ -237,14 +317,12 @@ export function StaffManagementPage() {
 
   // Debounce search query
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(searchQuery), 400);
+    const t = setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+      setPagination((p) => (p.page === 1 ? p : { ...p, page: 1 }));
+    }, 400);
     return () => clearTimeout(t);
   }, [searchQuery]);
-
-  // Reset page when filter changes
-  useEffect(() => {
-    setPagination((p) => ({ ...p, page: 1 }));
-  }, [debouncedSearch, deptFilter, statusFilter, roleFilter]);
 
   // API Call: Fetch Departments
   const fetchDepartments = useCallback(async (): Promise<Department[]> => {
@@ -259,46 +337,35 @@ export function StaffManagementPage() {
     }
   }, []);
 
-  // API Call: Fetch Staff List
+  // API Call: Fetch all Staff across pages so role/status/card counts and table stay consistent
   const fetchStaff = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const params: any = {
-        page: pagination.page,
-        size: pagination.size,
-      };
+      const result = await fetchAllStaffPages();
+      const items = result.items;
+      setStaffList(items);
 
-      if (debouncedSearch.trim()) {
-        params.q = debouncedSearch.trim();
-      }
-
-      if (deptFilter !== 'All') {
-        params.department_id = Number(deptFilter);
-      }
-
-      if (statusFilter !== 'All') {
-        params.status = statusFilter === 'Active' ? 1 : 0;
-      }
-
-      const res = await listStaffApi(params);
-      const paginated = unwrapStaffPaginated(res);
-
-      setStaffList(paginated.items);
-      setPagination((p) => ({
-        ...p,
-        total: paginated.total,
-        pages: paginated.pages,
-        page: paginated.page,
-      }));
+      const fallbackActive = items.filter(isStaffActive).length;
+      const fallbackTotal = items.length;
+      const totalStaff = typeof result.total_staff === 'number' ? result.total_staff : fallbackTotal;
+      const activeStaff = typeof result.active_staff === 'number' ? result.active_staff : fallbackActive;
+      const inactiveStaff =
+        typeof result.inactive_staff === 'number'
+          ? result.inactive_staff
+          : Math.max(0, totalStaff - activeStaff);
 
       setStats({
-        total_staff:
-          typeof paginated.total_staff === 'number' ? paginated.total_staff : paginated.total,
-        active_staff: typeof paginated.active_staff === 'number' ? paginated.active_staff : 0,
-        inactive_staff: typeof paginated.inactive_staff === 'number' ? paginated.inactive_staff : 0,
+        total_staff: totalStaff,
+        active_staff: activeStaff,
+        inactive_staff: inactiveStaff,
       });
-      setApiRoleCounts(paginated.role_counts ?? {});
+
+      const hasApiRoleCounts =
+        result.role_counts && Object.keys(result.role_counts).length > 0;
+      setApiRoleCounts(
+        hasApiRoleCounts ? mapApiRoleCounts(result.role_counts) : computeRoleCountsFromStaff(items)
+      );
     } catch (err) {
       const msg = getApiErrorMessage(err);
       setError(msg);
@@ -307,38 +374,130 @@ export function StaffManagementPage() {
     } finally {
       setLoading(false);
     }
-  }, [pagination.page, pagination.size, debouncedSearch, deptFilter, statusFilter, showToast]);
+  }, []);
 
   // Load initial data
   useEffect(() => {
-    fetchDepartments();
-  }, [fetchDepartments]);
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      void fetchDepartments();
+      void fetchStaff();
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchDepartments, fetchStaff]);
 
-  useEffect(() => {
-    fetchStaff();
-  }, [fetchStaff]);
+  const departmentNameMap = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const d of departments) {
+      map.set(d.department_id, d.department_name);
+    }
+    return map;
+  }, [departments]);
 
-  // Client-side filtering by Role (since API doesn't support role filtering directly)
+  // Client-side filtering across all loaded staff (Role, Department, Status, Search)
   const filteredStaffList = useMemo(() => {
-    if (roleFilter === 'All') return staffList;
-    const filterLower = roleFilter.toLowerCase();
-    const filterDisplayLower = (ROLE_DISPLAY_NAMES[roleFilter] || roleFilter).toLowerCase();
+    const query = debouncedSearch.trim().toLowerCase();
+    const normalizedFilterRole = roleFilter === 'All' ? '' : normalizeStaffRole(roleFilter);
 
     return staffList.filter((s) => {
-      if (!s.role_name) return false;
-      const dbRoleLower = s.role_name.toLowerCase();
-      const displayRoleLower = (ROLE_DISPLAY_NAMES[s.role_name] || s.role_name).toLowerCase();
+      if (normalizedFilterRole) {
+        const staffCanonicalRole = normalizeStaffRole(getStaffRoleValue(s));
+        if (staffCanonicalRole !== normalizedFilterRole) return false;
+      }
 
-      return (
-        dbRoleLower === filterLower ||
-        dbRoleLower === filterDisplayLower ||
-        displayRoleLower === filterLower ||
-        displayRoleLower === filterDisplayLower
-      );
+      if (deptFilter !== 'All' && String(s.department_id) !== deptFilter) {
+        return false;
+      }
+
+      if (statusFilter === 'Active' && !isStaffActive(s)) return false;
+      if (statusFilter === 'Inactive' && isStaffActive(s)) return false;
+
+      if (query) {
+        const deptName = departmentNameMap.get(s.department_id) || s.department?.department_name || '';
+        const roleDisplay = roleLabel(getStaffRoleValue(s));
+        const searchable = [
+          String(s.id ?? ''),
+          s.staff_code || '',
+          s.full_name || '',
+          s.email || '',
+          s.phone || '',
+          stripCountryCode(s.phone),
+          getStaffRoleValue(s),
+          roleDisplay,
+          deptName,
+          s.license_number || '',
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!searchable.includes(query)) return false;
+      }
+
+      return true;
     });
-  }, [staffList, roleFilter]);
+  }, [staffList, roleFilter, deptFilter, statusFilter, debouncedSearch, departmentNameMap, roleLabel]);
 
-  const roleCounts = useMemo(() => mapApiRoleCounts(apiRoleCounts), [apiRoleCounts]);
+  const totalFiltered = filteredStaffList.length;
+  const totalPages = Math.max(1, Math.ceil(totalFiltered / pagination.size));
+  const currentPage = Math.min(pagination.page, totalPages);
+
+  const paginatedStaffList = useMemo(() => {
+    const start = (currentPage - 1) * pagination.size;
+    return filteredStaffList.slice(start, start + pagination.size);
+  }, [filteredStaffList, currentPage, pagination.size]);
+
+  const roleCounts = useMemo(
+    () =>
+      Object.keys(apiRoleCounts).length > 0
+        ? apiRoleCounts
+        : computeRoleCountsFromStaff(staffList),
+    [apiRoleCounts, staffList]
+  );
+
+  const handleSelectTotalCard = useCallback(() => {
+    setStatusFilter('All');
+    setRoleFilter('All');
+    setDeptFilter('All');
+    setSearchQuery('');
+    setDebouncedSearch('');
+    setPagination((p) => ({ ...p, page: 1 }));
+  }, []);
+
+  const handleSelectStatusCard = useCallback(
+    (targetStatus: 'Active' | 'Inactive') => {
+      const isExclusiveActive =
+        statusFilter === targetStatus &&
+        roleFilter === 'All' &&
+        deptFilter === 'All' &&
+        !searchQuery.trim();
+      setStatusFilter(isExclusiveActive ? 'All' : targetStatus);
+      setRoleFilter('All');
+      setDeptFilter('All');
+      setSearchQuery('');
+      setDebouncedSearch('');
+      setPagination((p) => ({ ...p, page: 1 }));
+    },
+    [statusFilter, roleFilter, deptFilter, searchQuery]
+  );
+
+  const handleSelectRoleCard = useCallback(
+    (targetRole: typeof STAFF_ROLES[number]) => {
+      const isExclusiveActive =
+        roleFilter === targetRole &&
+        statusFilter === 'All' &&
+        deptFilter === 'All' &&
+        !searchQuery.trim();
+      setRoleFilter(isExclusiveActive ? 'All' : targetRole);
+      setStatusFilter('All');
+      setDeptFilter('All');
+      setSearchQuery('');
+      setDebouncedSearch('');
+      setPagination((p) => ({ ...p, page: 1 }));
+    },
+    [roleFilter, statusFilter, deptFilter, searchQuery]
+  );
 
   // Form field validations
   const getPhoneError = (number: string): string | undefined => {
@@ -413,6 +572,10 @@ export function StaffManagementPage() {
     await fetchDepartments();
     setStaffModalMode('edit');
     setEditingStaffId(staff.id);
+    const normalizedRole = normalizeStaffRole(getStaffRoleValue(staff));
+    const matchedRole =
+      STAFF_ROLES.find((r) => r === normalizedRole) ??
+      (staff.role_name as typeof STAFF_ROLES[number]);
     setStaffForm({
       fullName: staff.full_name,
       email: staff.email,
@@ -420,7 +583,7 @@ export function StaffManagementPage() {
       password: '',
       staffCode: staff.staff_code,
       departmentId: String(staff.department_id),
-      roleName: staff.role_name as any,
+      roleName: matchedRole,
       status: staff.status,
       licenseNumber: staff.license_number || '',
     });
@@ -451,7 +614,7 @@ export function StaffManagementPage() {
         errors.password = t('staffManagementPage.validation.passwordUppercase');
       } else if (!/(?=.*\d)/.test(pw)) {
         errors.password = t('staffManagementPage.validation.passwordNumber');
-      } else if (!/(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?])/.test(pw)) {
+      } else if (!/(?=.*[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?])/.test(pw)) {
         errors.password = t('staffManagementPage.validation.passwordSpecial');
       }
     }
@@ -640,165 +803,150 @@ export function StaffManagementPage() {
         {/* Stats Cards */}
         {/* Unified Top Metric Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-8 gap-2 md:gap-3">
-          <StatCard
-            title={t('staffManagementPage.stats.total')}
-            value={stats.total_staff}
-            icon={UserCheck}
-            color="blue"
-            className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${statusFilter === 'All'
-              ? 'ring-1 ring-blue-500/20 bg-blue-50/30 dark:bg-blue-900/30'
-              : 'hover:border-blue-300 dark:hover:border-blue-700'
-              }`}
-            onClick={() => setStatusFilter('All')}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setStatusFilter('All');
-              }
-            }}
-          />
+          {(() => {
+            const isTotalActive =
+              statusFilter === 'All' &&
+              roleFilter === 'All' &&
+              deptFilter === 'All' &&
+              !searchQuery.trim();
+            const isActiveFilterSelected = statusFilter === 'Active' && roleFilter === 'All';
+            const isInactiveFilterSelected = statusFilter === 'Inactive' && roleFilter === 'All';
 
-          <StatCard
-            title={t('staffManagementPage.stats.active')}
-            value={stats.active_staff}
-            icon={CheckCircle2}
-            color="emerald"
-            className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${statusFilter === 'Active'
-              ? 'ring-1 ring-emerald-500/20 bg-emerald-50/30 dark:bg-emerald-900/30'
-              : 'hover:border-emerald-300 dark:hover:border-emerald-700'
-              }`}
-            onClick={() => setStatusFilter('Active')}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setStatusFilter('Active');
-              }
-            }}
-          />
+            const roleCards: Array<{
+              role: typeof STAFF_ROLES[number];
+              icon: typeof Heart;
+              color: 'sky' | 'violet' | 'amber' | 'teal' | 'indigo';
+              activeRing: string;
+              hoverBorder: string;
+            }> = [
+              {
+                role: 'Nurse',
+                icon: Heart,
+                color: 'sky',
+                activeRing: 'ring-2 ring-sky-500/40 bg-sky-50/40 dark:bg-sky-900/30',
+                hoverBorder: 'hover:border-sky-300 dark:hover:border-sky-700',
+              },
+              {
+                role: 'Receptionist',
+                icon: UsersRound,
+                color: 'violet',
+                activeRing: 'ring-2 ring-violet-500/40 bg-violet-50/40 dark:bg-violet-900/30',
+                hoverBorder: 'hover:border-violet-300 dark:hover:border-violet-700',
+              },
+              {
+                role: 'Accountant',
+                icon: Calculator,
+                color: 'amber',
+                activeRing: 'ring-2 ring-amber-500/40 bg-amber-50/40 dark:bg-amber-900/30',
+                hoverBorder: 'hover:border-amber-300 dark:hover:border-amber-700',
+              },
+              {
+                role: 'Pharmacist',
+                icon: Pill,
+                color: 'teal',
+                activeRing: 'ring-2 ring-teal-500/40 bg-teal-50/40 dark:bg-teal-900/30',
+                hoverBorder: 'hover:border-teal-300 dark:hover:border-teal-700',
+              },
+              {
+                role: 'Lab Technician',
+                icon: FlaskConical,
+                color: 'indigo',
+                activeRing: 'ring-2 ring-indigo-500/40 bg-indigo-50/40 dark:bg-indigo-900/30',
+                hoverBorder: 'hover:border-indigo-300 dark:hover:border-indigo-700',
+              },
+            ];
 
-          <StatCard
-            title={t('staffManagementPage.stats.inactive')}
-            value={stats.inactive_staff}
-            icon={ShieldAlert}
-            color="rose"
-            className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${statusFilter === 'Inactive'
-              ? 'ring-1 ring-rose-500/20 bg-rose-50/30 dark:bg-rose-900/30'
-              : 'hover:border-rose-300 dark:hover:border-rose-700'
-              }`}
-            onClick={() => setStatusFilter('Inactive')}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setStatusFilter('Inactive');
-              }
-            }}
-          />
+            return (
+              <>
+                <StatCard
+                  title={t('staffManagementPage.stats.total')}
+                  value={stats.total_staff}
+                  icon={UserCheck}
+                  color="blue"
+                  className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${isTotalActive
+                    ? 'ring-2 ring-blue-500/40 bg-blue-50/40 dark:bg-blue-900/30'
+                    : 'hover:border-blue-300 dark:hover:border-blue-700'
+                    }`}
+                  onClick={handleSelectTotalCard}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={isTotalActive}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSelectTotalCard();
+                    }
+                  }}
+                />
 
-          <StatCard
-            title={roleLabel('Nurse')}
-            value={roleCounts['Nurse'] ?? 0}
-            icon={Heart}
-            color="sky"
-            className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${roleFilter === 'Nurse'
-              ? 'ring-1 ring-sky-500/20 bg-sky-50/30 dark:bg-sky-900/30'
-              : 'hover:border-sky-300 dark:hover:border-sky-700'
-              }`}
-            onClick={() => setRoleFilter((prev) => (prev === 'Nurse' ? 'All' : 'Nurse'))}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setRoleFilter((prev) => (prev === 'Nurse' ? 'All' : 'Nurse'));
-              }
-            }}
-          />
+                <StatCard
+                  title={t('staffManagementPage.stats.active')}
+                  value={stats.active_staff}
+                  icon={CheckCircle2}
+                  color="emerald"
+                  className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${isActiveFilterSelected
+                    ? 'ring-2 ring-emerald-500/40 bg-emerald-50/40 dark:bg-emerald-900/30'
+                    : 'hover:border-emerald-300 dark:hover:border-emerald-700'
+                    }`}
+                  onClick={() => handleSelectStatusCard('Active')}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={isActiveFilterSelected}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSelectStatusCard('Active');
+                    }
+                  }}
+                />
 
-          <StatCard
-            title={roleLabel('Receptionist')}
-            value={roleCounts['Receptionist'] ?? 0}
-            icon={UsersRound}
-            color="violet"
-            className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${roleFilter === 'Receptionist'
-              ? 'ring-1 ring-violet-500/20 bg-violet-50/30 dark:bg-violet-900/30'
-              : 'hover:border-violet-300 dark:hover:border-violet-700'
-              }`}
-            onClick={() => setRoleFilter((prev) => (prev === 'Receptionist' ? 'All' : 'Receptionist'))}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setRoleFilter((prev) => (prev === 'Receptionist' ? 'All' : 'Receptionist'));
-              }
-            }}
-          />
+                <StatCard
+                  title={t('staffManagementPage.stats.inactive')}
+                  value={stats.inactive_staff}
+                  icon={ShieldAlert}
+                  color="rose"
+                  className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${isInactiveFilterSelected
+                    ? 'ring-2 ring-rose-500/40 bg-rose-50/40 dark:bg-rose-900/30'
+                    : 'hover:border-rose-300 dark:hover:border-rose-700'
+                    }`}
+                  onClick={() => handleSelectStatusCard('Inactive')}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={isInactiveFilterSelected}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSelectStatusCard('Inactive');
+                    }
+                  }}
+                />
 
-          <StatCard
-            title={roleLabel('Accountant')}
-            value={roleCounts['Accountant'] ?? 0}
-            icon={Calculator}
-            color="amber"
-            className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${roleFilter === 'Accountant'
-              ? 'ring-1 ring-amber-500/20 bg-amber-50/30 dark:bg-amber-900/30'
-              : 'hover:border-amber-300 dark:hover:border-amber-700'
-              }`}
-            onClick={() => setRoleFilter((prev) => (prev === 'Accountant' ? 'All' : 'Accountant'))}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setRoleFilter((prev) => (prev === 'Accountant' ? 'All' : 'Accountant'));
-              }
-            }}
-          />
-
-          <StatCard
-            title={roleLabel('Pharmacist')}
-            value={roleCounts['Pharmacist'] ?? 0}
-            icon={Pill}
-            color="teal"
-            className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${roleFilter === 'Pharmacist'
-              ? 'ring-1 ring-teal-500/20 bg-teal-50/30 dark:bg-teal-900/30'
-              : 'hover:border-teal-300 dark:hover:border-teal-700'
-              }`}
-            onClick={() => setRoleFilter((prev) => (prev === 'Pharmacist' ? 'All' : 'Pharmacist'))}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setRoleFilter((prev) => (prev === 'Pharmacist' ? 'All' : 'Pharmacist'));
-              }
-            }}
-          />
-
-          <StatCard
-            title={roleLabel('Lab Technician')}
-            value={roleCounts['Lab Technician'] ?? 0}
-            icon={FlaskConical}
-            color="indigo"
-            className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${roleFilter === 'Lab Technician'
-              ? 'ring-1 ring-indigo-500/20 bg-indigo-50/30 dark:bg-indigo-900/30'
-              : 'hover:border-indigo-300 dark:hover:border-indigo-700'
-              }`}
-            onClick={() => setRoleFilter((prev) => (prev === 'Lab Technician' ? 'All' : 'Lab Technician'))}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setRoleFilter((prev) => (prev === 'Lab Technician' ? 'All' : 'Lab Technician'));
-              }
-            }}
-          />
+                {roleCards.map((card) => {
+                  const isRoleSelected = roleFilter === card.role && statusFilter === 'All';
+                  return (
+                    <StatCard
+                      key={card.role}
+                      title={roleLabel(card.role)}
+                      value={roleCounts[card.role] ?? 0}
+                      icon={card.icon}
+                      color={card.color}
+                      className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${isRoleSelected ? card.activeRing : card.hoverBorder}`}
+                      onClick={() => handleSelectRoleCard(card.role)}
+                      role="button"
+                      tabIndex={0}
+                      aria-pressed={isRoleSelected}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleSelectRoleCard(card.role);
+                        }
+                      }}
+                    />
+                  );
+                })}
+              </>
+            );
+          })()}
         </div>
         {/* Filters Bar */}
         <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-2.5 rounded-xl shadow-xs flex flex-wrap items-center gap-2 md:gap-3">
@@ -817,7 +965,10 @@ export function StaffManagementPage() {
           <select
             className="w-full min-w-0 sm:flex-1 xl:w-auto xl:flex-none xl:min-w-[130px] h-9 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 px-3 text-xs font-semibold text-neutral-700 dark:text-neutral-300 focus:outline-none focus:border-emerald-500"
             value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
+            onChange={(e) => {
+              setRoleFilter(e.target.value);
+              setPagination((p) => (p.page === 1 ? p : { ...p, page: 1 }));
+            }}
           >
             <option value="All">{t('staffManagementPage.roles.all')}</option>
             {STAFF_ROLES.map((r) => (
@@ -830,7 +981,10 @@ export function StaffManagementPage() {
           <select
             className="w-full min-w-0 sm:flex-1 xl:w-auto xl:flex-none xl:min-w-[130px] h-9 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 px-3 text-xs font-semibold text-neutral-700 dark:text-neutral-300 focus:outline-none focus:border-emerald-500"
             value={deptFilter}
-            onChange={(e) => setDeptFilter(e.target.value)}
+            onChange={(e) => {
+              setDeptFilter(e.target.value);
+              setPagination((p) => (p.page === 1 ? p : { ...p, page: 1 }));
+            }}
           >
             <option value="All">{t('staffManagementPage.filters.allDepartments')}</option>
             {departments.map((d) => (
@@ -843,7 +997,10 @@ export function StaffManagementPage() {
           <select
             className="w-full min-w-0 sm:flex-1 xl:w-auto xl:flex-none xl:min-w-[130px] h-9 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 px-3 text-xs font-semibold text-neutral-700 dark:text-neutral-300 focus:outline-none focus:border-emerald-500"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPagination((p) => (p.page === 1 ? p : { ...p, page: 1 }));
+            }}
           >
             <option value="All">{t('staffManagementPage.filters.allStatuses')}</option>
             <option value="Active">{t('staffManagementPage.stats.active')}</option>
@@ -854,9 +1011,11 @@ export function StaffManagementPage() {
             <button
               onClick={() => {
                 setSearchQuery('');
+                setDebouncedSearch('');
                 setRoleFilter('All');
                 setDeptFilter('All');
                 setStatusFilter('All');
+                setPagination((p) => (p.page === 1 ? p : { ...p, page: 1 }));
               }}
               className="text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-400 font-semibold flex items-center gap-1 h-9 px-2"
             >
@@ -903,9 +1062,9 @@ export function StaffManagementPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100 text-sm text-neutral-700 dark:text-neutral-300">
-                  {filteredStaffList.map((staff, idx) => {
+                  {paginatedStaffList.map((staff, idx) => {
                     const dept = departments.find((d) => d.department_id === staff.department_id);
-                    const srNo = (pagination.page - 1) * pagination.size + idx + 1;
+                    const srNo = (currentPage - 1) * pagination.size + idx + 1;
                     return (
                       <tr
                         key={staff.id}
@@ -981,7 +1140,7 @@ export function StaffManagementPage() {
         ) : (
           /* GRID VIEW */
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 md:gap-6">
-            {filteredStaffList.map((staff) => {
+            {paginatedStaffList.map((staff) => {
               const dept = departments.find((d) => d.department_id === staff.department_id);
               return (
                 <div
@@ -1061,12 +1220,13 @@ export function StaffManagementPage() {
         )}
 
         {/* Pagination */}
-        {!loading && pagination.total > 0 && (
+        {!loading && totalFiltered > 0 && (
           <Pagination
-            page={pagination.page}
-            totalPages={pagination.pages}
-            totalItems={pagination.total}
+            page={currentPage}
+            totalPages={totalPages}
+            totalItems={totalFiltered}
             pageSize={pagination.size}
+            alwaysShow
             onPageChange={(nextPage) => setPagination((p) => ({ ...p, page: nextPage }))}
             onPageSizeChange={(size) => setPagination(p => ({ ...p, size, page: 1 }))}
           />
@@ -1177,7 +1337,7 @@ export function StaffManagementPage() {
                     className="w-full rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 px-3 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-emerald-500"
                     value={staffForm.roleName}
                     onChange={(e) => {
-                      const r = e.target.value as any;
+                      const r = e.target.value as typeof STAFF_ROLES[number];
                       setStaffForm((prev) => ({ ...prev, roleName: r }));
                     }}
                   >

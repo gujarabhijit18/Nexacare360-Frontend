@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Activity,
   AlertCircle,
+  ChevronDown,
   Eye,
   FileText,
   Loader2,
@@ -21,6 +22,7 @@ import {
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
+import { StatCard } from '@/components/cards/StatCard';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -46,6 +48,7 @@ import {
 type ActiveTab = 'patient-updates' | 'emergency-alerts';
 type SeverityFilter = 'ALL' | 'CRITICAL' | 'WARNING' | 'NORMAL';
 type AlertStatusFilter = 'ALL' | 'Pending' | 'Acknowledged';
+type AlertDateFilter = 'ALL' | 'TODAY' | 'YESTERDAY' | 'LAST_7_DAYS' | 'CUSTOM';
 type AlertPatientScope = 'ALL' | 'SELECTED';
 
 interface PatientOption {
@@ -290,6 +293,13 @@ export function DoctorNurseManagementPage() {
   const [loadingEmergencyAlerts, setLoadingEmergencyAlerts] = useState(false);
   const [alertSearchQuery, setAlertSearchQuery] = useState('');
   const [alertStatusFilter, setAlertStatusFilter] = useState<AlertStatusFilter>('ALL');
+  const [alertDateFilter, setAlertDateFilter] = useState<AlertDateFilter>('ALL');
+  const [alertCustomFrom, setAlertCustomFrom] = useState('');
+  const [alertCustomTo, setAlertCustomTo] = useState('');
+  const [alertNurseFilter, setAlertNurseFilter] = useState<string>('ALL');
+  const [nurseDropdownOpen, setNurseDropdownOpen] = useState(false);
+  const [nurseSearchText, setNurseSearchText] = useState('');
+  const nurseDropdownRef = useRef<HTMLDivElement | null>(null);
   const [alertPatientScope, setAlertPatientScope] = useState<AlertPatientScope>('ALL');
 
   // Create Emergency Alert modal
@@ -597,24 +607,88 @@ export function DoctorNurseManagementPage() {
     [nursesMap]
   );
 
+  useEffect(() => {
+    if (!nurseDropdownOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (nurseDropdownRef.current && !nurseDropdownRef.current.contains(e.target as Node)) {
+        setNurseDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [nurseDropdownOpen]);
+
+  const nurseFilterOptions = useMemo(() => {
+    const names = new Set<string>();
+    nursesMap.forEach((name) => {
+      if (name && name.trim()) names.add(name.trim());
+    });
+    emergencyAlerts.forEach((a) => {
+      const label = resolveEmergencyNurseLabel(a);
+      if (label && label.trim()) names.add(label.trim());
+    });
+    return Array.from(names).sort((a, b) => a.localeCompare(b));
+  }, [nursesMap, emergencyAlerts, resolveEmergencyNurseLabel]);
+
+  const filteredNurseOptions = useMemo(() => {
+    const q = nurseSearchText.trim().toLowerCase();
+    if (!q) return nurseFilterOptions;
+    return nurseFilterOptions.filter((n) => n.toLowerCase().includes(q));
+  }, [nurseFilterOptions, nurseSearchText]);
+
+  const emergencyAlertStats = useMemo(() => {
+    const total = emergencyAlerts.length;
+    const acknowledged = emergencyAlerts.filter((a) => a.status === 'Acknowledged').length;
+    const pending = emergencyAlerts.filter((a) => a.status === 'Pending').length;
+    return { total, acknowledged, pending };
+  }, [emergencyAlerts]);
+
   const filteredEmergencyAlerts = useMemo(() => {
     const q = alertSearchQuery.trim().toLowerCase();
     const selPatNum = Number(selectedPatientId);
+
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+    const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    const startOfYesterday = new Date(startOfToday);
+    startOfYesterday.setDate(startOfYesterday.getDate() - 1);
+    const startOfLast7Days = new Date(startOfToday);
+    startOfLast7Days.setDate(startOfLast7Days.getDate() - 6);
+    const customFromDate = alertCustomFrom ? new Date(`${alertCustomFrom}T00:00:00`) : null;
+    const customToDate = alertCustomTo ? new Date(`${alertCustomTo}T23:59:59.999`) : null;
+
     return emergencyAlerts.filter((a) => {
       if (alertStatusFilter !== 'ALL' && a.status !== alertStatusFilter) return false;
       if (alertPatientScope === 'SELECTED' && selPatNum > 0 && Number(a.patient_id) !== selPatNum) {
         return false;
       }
+
+      const nurseName = resolveEmergencyNurseLabel(a);
+      if (alertNurseFilter !== 'ALL' && nurseName.toLowerCase() !== alertNurseFilter.toLowerCase()) {
+        return false;
+      }
+
+      if (alertDateFilter !== 'ALL') {
+        const created = a.created_at ? new Date(a.created_at) : null;
+        if (!created || isNaN(created.getTime())) return false;
+        if (alertDateFilter === 'TODAY' && (created < startOfToday || created > endOfToday)) return false;
+        if (alertDateFilter === 'YESTERDAY' && (created < startOfYesterday || created >= startOfToday)) return false;
+        if (alertDateFilter === 'LAST_7_DAYS' && (created < startOfLast7Days || created > endOfToday)) return false;
+        if (alertDateFilter === 'CUSTOM') {
+          if (customFromDate && !isNaN(customFromDate.getTime()) && created < customFromDate) return false;
+          if (customToDate && !isNaN(customToDate.getTime()) && created > customToDate) return false;
+        }
+      }
+
       if (!q) return true;
       const patName = resolveEmergencyPatientLabel(a).toLowerCase();
       const docName = resolveEmergencyDoctorLabel(a).toLowerCase();
-      const nurseName = resolveEmergencyNurseLabel(a).toLowerCase();
       return (
         String(a.id).includes(q) ||
         String(a.appointment_id || '').includes(q) ||
         patName.includes(q) ||
         docName.includes(q) ||
-        nurseName.includes(q) ||
+        nurseName.toLowerCase().includes(q) ||
         a.emergency_type.toLowerCase().includes(q) ||
         a.message.toLowerCase().includes(q)
       );
@@ -622,6 +696,10 @@ export function DoctorNurseManagementPage() {
   }, [
     emergencyAlerts,
     alertStatusFilter,
+    alertDateFilter,
+    alertCustomFrom,
+    alertCustomTo,
+    alertNurseFilter,
     alertPatientScope,
     selectedPatientId,
     alertSearchQuery,
@@ -1048,30 +1126,6 @@ export function DoctorNurseManagementPage() {
                     </p>
                   </div>
                 </div>
-
-                <div className="w-full sm:w-72">
-                  <label className="block text-[10px] uppercase font-bold text-neutral-600 dark:text-slate-300 mb-1 tracking-wider">
-                    Select Patient
-                  </label>
-                  <select
-                    className="w-full rounded-xl bg-white dark:bg-slate-800 border border-neutral-300 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 shadow-xs cursor-pointer font-medium"
-                    value={selectedPatientId}
-                    onChange={(e) => setSelectedPatientId(e.target.value)}
-                    disabled={loadingPatients}
-                  >
-                    {patients.length === 0 ? (
-                      <option value="">
-                        {loadingPatients ? 'Loading patients...' : 'Select Patient'}
-                      </option>
-                    ) : (
-                      patients.map((p) => (
-                        <option key={p.id} value={String(p.id)} className="text-neutral-900 dark:text-white bg-white dark:bg-slate-800">
-                          {p.name} (Patient #{p.id}) — {p.room}
-                        </option>
-                      ))
-                    )}
-                  </select>
-                </div>
               </div>
             </div>
 
@@ -1141,23 +1195,13 @@ export function DoctorNurseManagementPage() {
                   <Button
                     type="button"
                     size="sm"
-                    disabled={!selectedPatientId}
-                    onClick={() => setShowRecordModal(true)}
-                    className="h-8 text-xs font-bold bg-cyan-600 hover:bg-cyan-700 text-white flex items-center gap-1.5 rounded-xl cursor-pointer shadow-xs"
-                  >
-                    <PlusCircle size={13} />
-                    <span>Record Patient Update</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
                     variant="outline"
                     disabled={loadingUpdates || !selectedPatientId}
                     onClick={() => void fetchPatientUpdates(Number(selectedPatientId), true)}
                     className="h-8 text-xs font-semibold border-neutral-200 dark:border-slate-700 hover:bg-neutral-50 dark:hover:bg-slate-800 text-neutral-700 dark:text-slate-200 flex items-center gap-1.5 cursor-pointer"
                   >
                     <RefreshCw size={12} className={loadingUpdates ? 'animate-spin text-cyan-600 dark:text-cyan-400' : 'text-neutral-500 dark:text-slate-400'} />
-                    <span>Fetch Updates</span>
+                    <span>Refresh</span>
                   </Button>
                 </div>
               </div>
@@ -1204,6 +1248,7 @@ export function DoctorNurseManagementPage() {
                       <th className="py-3 px-4">Clinical Update Message</th>
                       <th className="py-3 px-4">Recorded By</th>
                       <th className="py-3 px-4">Created At</th>
+                      <th className="py-3 px-4">acknowledged_at</th>
                       <th className="py-3 px-4 text-right">Action</th>
                     </tr>
                   </thead>
@@ -1392,6 +1437,28 @@ export function DoctorNurseManagementPage() {
               </div>
             </div>
 
+            {/* Emergency Alert Summary Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <StatCard
+                title="Total Alerts"
+                value={emergencyAlertStats.total}
+                icon={ShieldAlert}
+                color="rose"
+              />
+              <StatCard
+                title="Acknowledge Alert"
+                value={emergencyAlertStats.acknowledged}
+                icon={ShieldCheck}
+                color="emerald"
+              />
+              <StatCard
+                title="Pending Alerts"
+                value={emergencyAlertStats.pending}
+                icon={AlertCircle}
+                color="amber"
+              />
+            </div>
+
             {/* Emergency Alerts Table Card */}
             <div className="bg-white dark:bg-slate-900 border border-neutral-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-neutral-100 dark:border-slate-800">
@@ -1446,6 +1513,107 @@ export function DoctorNurseManagementPage() {
 
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <select
+                    value={alertDateFilter}
+                    onChange={(e) => setAlertDateFilter(e.target.value as AlertDateFilter)}
+                    className="h-7 px-2.5 rounded-lg text-[10px] font-bold bg-neutral-100 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 text-neutral-700 dark:text-slate-200 focus:outline-none focus:border-rose-500 cursor-pointer"
+                    aria-label="Filter emergency alerts by date"
+                  >
+                    <option value="ALL">All Dates</option>
+                    <option value="TODAY">Today</option>
+                    <option value="YESTERDAY">Yesterday</option>
+                    <option value="LAST_7_DAYS">Last 7 Days</option>
+                    <option value="CUSTOM">Custom</option>
+                  </select>
+                  {alertDateFilter === 'CUSTOM' && (
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="date"
+                        value={alertCustomFrom}
+                        onChange={(e) => setAlertCustomFrom(e.target.value)}
+                        className="h-7 px-2 rounded-lg text-[10px] font-semibold bg-neutral-100 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 text-neutral-700 dark:text-slate-200 focus:outline-none focus:border-rose-500"
+                        aria-label="Custom start date"
+                      />
+                      <span className="text-[10px] text-neutral-400">to</span>
+                      <input
+                        type="date"
+                        value={alertCustomTo}
+                        onChange={(e) => setAlertCustomTo(e.target.value)}
+                        className="h-7 px-2 rounded-lg text-[10px] font-semibold bg-neutral-100 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 text-neutral-700 dark:text-slate-200 focus:outline-none focus:border-rose-500"
+                        aria-label="Custom end date"
+                      />
+                    </div>
+                  )}
+
+                  {/* Searchable Nurse Filter Dropdown */}
+                  <div className="relative" ref={nurseDropdownRef}>
+                    <button
+                      type="button"
+                      onClick={() => setNurseDropdownOpen((prev) => !prev)}
+                      className="h-7 px-2.5 rounded-lg text-[10px] font-bold bg-neutral-100 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 text-neutral-700 dark:text-slate-200 hover:bg-neutral-200/70 dark:hover:bg-slate-700 focus:outline-none focus:border-rose-500 cursor-pointer inline-flex items-center gap-1.5 max-w-[170px]"
+                      aria-label="Filter emergency alerts by nurse"
+                    >
+                      <span className="truncate">
+                        {alertNurseFilter === 'ALL' ? 'All Nurses' : alertNurseFilter}
+                      </span>
+                      <ChevronDown size={12} className="shrink-0 text-neutral-400" />
+                    </button>
+                    {nurseDropdownOpen && (
+                      <div className="absolute right-0 mt-1.5 w-56 z-30 rounded-xl bg-white dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 shadow-lg p-2 space-y-1.5">
+                        <div className="relative">
+                          <Search size={12} className="absolute left-2.5 top-2 text-neutral-400" />
+                          <input
+                            type="text"
+                            value={nurseSearchText}
+                            onChange={(e) => setNurseSearchText(e.target.value)}
+                            placeholder="Search nurse..."
+                            className="w-full h-7 pl-7 pr-2 rounded-lg text-[11px] bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100 focus:outline-none focus:border-rose-500"
+                            autoFocus
+                          />
+                        </div>
+                        <div className="max-h-48 overflow-y-auto space-y-0.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAlertNurseFilter('ALL');
+                              setNurseDropdownOpen(false);
+                              setNurseSearchText('');
+                            }}
+                            className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                              alertNurseFilter === 'ALL'
+                                ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300'
+                                : 'text-neutral-700 dark:text-slate-200 hover:bg-neutral-100 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            All Nurses
+                          </button>
+                          {filteredNurseOptions.length === 0 ? (
+                            <p className="px-2.5 py-2 text-[11px] text-neutral-400 italic">No nurses found</p>
+                          ) : (
+                            filteredNurseOptions.map((nurseName) => (
+                              <button
+                                key={nurseName}
+                                type="button"
+                                onClick={() => {
+                                  setAlertNurseFilter(nurseName);
+                                  setNurseDropdownOpen(false);
+                                  setNurseSearchText('');
+                                }}
+                                className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer truncate ${
+                                  alertNurseFilter.toLowerCase() === nurseName.toLowerCase()
+                                    ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 font-semibold'
+                                    : 'text-neutral-700 dark:text-slate-200 hover:bg-neutral-100 dark:hover:bg-slate-800'
+                                }`}
+                              >
+                                {nurseName}
+                              </button>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <select
                     value={alertStatusFilter}
                     onChange={(e) => setAlertStatusFilter(e.target.value as AlertStatusFilter)}
                     className="h-7 px-2.5 rounded-lg text-[10px] font-bold bg-neutral-100 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 text-neutral-700 dark:text-slate-200 focus:outline-none focus:border-rose-500 cursor-pointer"
@@ -1455,28 +1623,6 @@ export function DoctorNurseManagementPage() {
                     <option value="Pending">Pending</option>
                     <option value="Acknowledged">Acknowledged</option>
                   </select>
-                  <button
-                    type="button"
-                    onClick={() => setAlertPatientScope('ALL')}
-                    className={`px-3 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${
-                      alertPatientScope === 'ALL'
-                        ? 'bg-rose-600 text-white shadow-xs'
-                        : 'bg-neutral-100 dark:bg-slate-800 text-neutral-600 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
-                    }`}
-                  >
-                    All Patients ({emergencyAlerts.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAlertPatientScope('SELECTED')}
-                    className={`px-3 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${
-                      alertPatientScope === 'SELECTED'
-                        ? 'bg-rose-600 text-white shadow-xs'
-                        : 'bg-neutral-100 dark:bg-slate-800 text-neutral-600 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
-                    }`}
-                  >
-                    Selected Patient {activePatient?.id ? `(#${activePatient.id})` : ''}
-                  </button>
                 </div>
               </div>
 
@@ -1486,13 +1632,13 @@ export function DoctorNurseManagementPage() {
                   <thead>
                     <tr className="bg-neutral-50 dark:bg-slate-800/80 border-b border-neutral-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400">
                       <th className="py-3 px-4">Alert ID</th>
-                      <th className="py-3 px-4">Appt ID</th>
                       <th className="py-3 px-4">Patient</th>
                       <th className="py-3 px-4">Doctor Name</th>
                       <th className="py-3 px-4">Nurse</th>
                       <th className="py-3 px-4">Emergency Type</th>
                       <th className="py-3 px-4">Status</th>
                       <th className="py-3 px-4">Created At</th>
+                      <th className="py-3 px-4">acknowledged_at</th>
                       <th className="py-3 px-4 text-right">Action</th>
                     </tr>
                   </thead>
@@ -1524,7 +1670,6 @@ export function DoctorNurseManagementPage() {
                       </tr>
                     ) : (
                       filteredEmergencyAlerts.map((alertItem, idx) => {
-                        const displayAppt = alertItem.appointment_id;
                         const patDisplayName = resolveEmergencyPatientLabel(alertItem);
                         const rowDoctor = resolveEmergencyDoctorLabel(alertItem);
                         const nurseName = resolveEmergencyNurseLabel(alertItem);
@@ -1537,15 +1682,6 @@ export function DoctorNurseManagementPage() {
                           >
                             <td className="py-3 px-4 font-mono font-bold text-rose-600 dark:text-rose-400 whitespace-nowrap">
                               #{alertItem.id}
-                            </td>
-                            <td className="py-3 px-4 whitespace-nowrap">
-                              {displayAppt ? (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-bold text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800">
-                                  Appt #{displayAppt}
-                                </span>
-                              ) : (
-                                <span className="font-mono text-neutral-400 dark:text-slate-500">—</span>
-                              )}
                             </td>
                             <td className="py-3 px-4 whitespace-nowrap">
                               <div
@@ -1587,6 +1723,9 @@ export function DoctorNurseManagementPage() {
                             </td>
                             <td className="py-3 px-4 whitespace-nowrap font-mono text-[11px] text-neutral-500 dark:text-slate-400">
                               {renderStackedCreatedAt(alertItem.created_at)}
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap font-mono text-[11px] text-neutral-500 dark:text-slate-400">
+                              {renderStackedCreatedAt(alertItem.acknowledged_at || undefined)}
                             </td>
                             <td className="py-3 px-4 text-right whitespace-nowrap">
                               <div className="inline-flex items-center justify-end gap-1.5">

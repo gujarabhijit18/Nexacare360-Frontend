@@ -106,7 +106,7 @@ export function printPatientBarcodeCard(patient: Patient, hospitalName = DEFAULT
     throw new Error('Pop-up blocked. Allow pop-ups to print the barcode card.');
   }
 
-  void generateQrCodeDataUrl(encoded).then((qrSrc: string) => {
+  void generateQrCodeDataUrl(encoded).then((qrSrc) => {
     printWindow.document.open();
     printWindow.document.write(`<!DOCTYPE html>
 <html>

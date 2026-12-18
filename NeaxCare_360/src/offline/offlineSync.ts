@@ -41,7 +41,6 @@ import {
   type OfflineSyncEntity,
   type OfflineSyncQueueItem,
 } from './offlineDb';
-import { isAppointmentSlotConflictError } from '@/components/appointments/appointmentSlotUtils';
 import {
   isTempExpenseCategoryId,
   isTempExpenseId,
@@ -55,6 +54,16 @@ import {
   isTempVendorId,
   payloadToFormData,
 } from './offlineIds';
+import { isAppointmentSlotConflictError } from '@/components/appointments/appointmentSlotUtils';
+
+export interface OfflineSyncResultEvent {
+  entity: OfflineSyncEntity;
+  action: OfflineSyncAction;
+  localId: string;
+  serverId?: string;
+  success: boolean;
+  error?: string;
+}
 
 export interface OfflineSyncResultEvent {
   entity: OfflineSyncEntity;

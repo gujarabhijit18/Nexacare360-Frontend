@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { useContext, useState, useEffect, useCallback } from 'react';
+import { createHmrSafeContext } from '@/lib/createHmrSafeContext';
 import { useApp } from './AppContext';
 import { Appointment } from '../data/appointments';
 import { demoDoctors } from '../data/doctors';
@@ -124,7 +125,7 @@ interface AIContextType {
   liveLogs: string[];
 }
 
-const AIContext = createContext<AIContextType | undefined>(undefined);
+const AIContext = createHmrSafeContext<AIContextType | undefined>('AIContext', undefined);
 
 export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { appointments, bookAppointment, updateAppointmentStatus, triggerEmergencyAlert } = useApp();

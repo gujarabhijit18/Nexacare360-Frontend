@@ -2731,10 +2731,10 @@ export function NurseMedicationsPage() {
             <Button
               type="button"
               onClick={handleOpenStandaloneLogModal}
-              title={nt.medications.btnLogDose}
-              className="bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs h-9 px-3.5 rounded-xl flex items-center gap-1.5 shadow-sm shadow-cyan-600/20 cursor-pointer transition hover:scale-[1.02] active:scale-[0.98] whitespace-nowrap"
+              title={nt.medications.btnLog}
+              className="bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs sm:text-sm min-h-10 h-auto py-2.5 px-4 sm:px-5 rounded-xl flex items-center gap-2 shadow-sm shadow-cyan-600/20 cursor-pointer transition hover:scale-[1.02] active:scale-[0.98] whitespace-nowrap"
             >
-              <ClipboardCheck size={14} />
+              <ClipboardCheck size={17} className="shrink-0" />
               <span>{nt.medications.btnLog}</span>
             </Button>
             <RefreshButton
@@ -2840,6 +2840,15 @@ export function NurseMedicationsPage() {
           >
             {nt.medications.tabLogHistory} ({loading ? '...' : allMedicationLogs.length})
           </button>
+          <button
+            onClick={() => { setActiveTab('logs'); setSearch(''); setLogHistoryPage(1); }}
+            className={`pb-3 px-1 font-bold text-xs sm:text-sm border-b-2 transition-all cursor-pointer whitespace-nowrap ${activeTab === 'logs'
+              ? 'border-cyan-600 text-cyan-600 dark:text-cyan-400'
+              : 'border-transparent text-neutral-500 dark:text-slate-400 hover:text-neutral-800 dark:hover:text-slate-200'
+              }`}
+          >
+            {nt.medications.tabLogHistory} ({loading ? '...' : allMedicationLogs.length})
+          </button>
         </div>
 
         {/* Search and Filters */}
@@ -2915,6 +2924,21 @@ export function NurseMedicationsPage() {
                 <option value="All">{nt.common.allStatus}</option>
                 <option value="Active">{nt.common.active}</option>
                 <option value="Completed">{nt.common.completed}</option>
+              </select>
+            )}
+
+            {activeTab === 'logs' && (
+              <select
+                id="medication-log-status-filter"
+                value={logStatusFilter}
+                onChange={e => setLogStatusFilter(e.target.value as 'All' | 'Administered' | 'Missed' | 'Deleted')}
+                aria-label="Filter Log History by Status"
+                className="flex-1 sm:flex-none sm:w-44 min-w-[140px] h-9 px-3 bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
+              >
+                <option value="All">{nt.common.allStatus}</option>
+                <option value="Administered">{nt.medications.statusGiven}</option>
+                <option value="Missed">{nt.medications.filterMissed}</option>
+                <option value="Deleted">{nt.common.deleted}</option>
               </select>
             )}
 
@@ -3162,7 +3186,7 @@ export function NurseMedicationsPage() {
                       <th className="py-3 px-3 whitespace-nowrap">{t('nurse.medications.schedule', 'Schedule')}</th>
                       <th className="py-3 px-3 text-center whitespace-nowrap">{t('nurse.medications.thMealTiming', 'Meal Timing')}</th>
                       <th className="py-3 px-3 whitespace-nowrap">{t('nurse.medications.thStartDate', 'Start Date')}</th>
-                      <th className="py-3 px-3 whitespace-nowrap">{t('nurse.medications.duration', 'Duration')}</th>
+                      <th className="py-3 px-2.5 whitespace-nowrap">{t('nurse.medications.duration', 'Duration')}</th>
                       <th className="py-3 px-3 whitespace-nowrap">{t('nurse.medications.thDoctorName', 'Doctor Name')}</th>
                       <th className="py-3 px-3 text-center whitespace-nowrap">
                         {t('nurse.medications.thPrescriptionStatus', 'Prescription Status')}
@@ -3212,7 +3236,6 @@ export function NurseMedicationsPage() {
                           row.duration_unit,
                           row.end_date
                         );
-                        const isDurationCompleted = durationInfo.isCompleted || prescDisplayStatus === 'Completed';
 
                         return (
                           <tr
@@ -3286,45 +3309,15 @@ export function NurseMedicationsPage() {
                             </td>
 
                             {/* Duration */}
-                            <td className="py-3 px-3 max-w-[190px] min-w-0">
-                              <div className="flex items-center gap-1 text-[11px] font-medium text-neutral-700 dark:text-slate-300 whitespace-nowrap">
-                                <Clock size={11} className="text-neutral-400 dark:text-slate-500 shrink-0" />
-                                <span>{durationInfo.durationLabel}</span>
-                                <span className="text-neutral-400 dark:text-slate-500 font-mono text-[10px]">
+                            <td className="py-3 px-2.5 whitespace-nowrap">
+                              <div className="text-[11px] leading-tight">
+                                <span className="font-bold text-neutral-900 dark:text-slate-100 block">
+                                  {durationInfo.durationLabel}
+                                </span>
+                                <span className="text-neutral-500 dark:text-slate-400 font-mono text-[10px] block mt-0.5">
                                   ({formatDisplayDate(durationInfo.startIso || row.start_date, false)} → {formatDisplayDate(durationInfo.endIso || row.end_date, false)})
                                 </span>
                               </div>
-                              {durationInfo.validRange && (
-                                <>
-                                  <div className="mt-1.5 h-1.5 w-full rounded-full bg-neutral-100 dark:bg-slate-800 overflow-hidden">
-                                    <div
-                                      className={cn(
-                                        'h-full rounded-full',
-                                        isDurationCompleted
-                                          ? 'bg-gradient-to-r from-sky-500 to-emerald-500'
-                                          : 'bg-gradient-to-r from-cyan-500 to-teal-500'
-                                      )}
-                                      style={{ width: `${isDurationCompleted ? 100 : durationInfo.progressPct}%` }}
-                                    />
-                                  </div>
-                                  <div
-                                    className={cn(
-                                      'mt-1 text-[10px] truncate',
-                                      isDurationCompleted
-                                        ? 'font-bold text-sky-600 dark:text-sky-400'
-                                        : 'text-neutral-400 dark:text-slate-500'
-                                    )}
-                                  >
-                                    {isDurationCompleted
-                                      ? 'Completed'
-                                      : durationInfo.isEndsToday
-                                      ? 'Ends today'
-                                      : durationInfo.isUpcoming
-                                      ? `Starts ${formatDisplayDate(durationInfo.startIso || row.start_date, false)}`
-                                      : `${durationInfo.remainingDays} day${durationInfo.remainingDays === 1 ? '' : 's'} left`}
-                                  </div>
-                                </>
-                              )}
                             </td>
 
                             {/* Prescribed By */}

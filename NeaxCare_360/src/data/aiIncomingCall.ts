@@ -102,7 +102,7 @@ function doctorRecordDisplayName(person?: Record<string, any> | null): string {
   const fromParts = `${person.first_name || ''} ${person.last_name || ''}`.trim();
   const fromUser = user
     ? `${user.first_name || ''} ${user.last_name || ''}`.trim() ||
-      String(user.name || user.full_name || '').trim()
+    String(user.name || user.full_name || '').trim()
     : '';
   return (
     fromParts ||

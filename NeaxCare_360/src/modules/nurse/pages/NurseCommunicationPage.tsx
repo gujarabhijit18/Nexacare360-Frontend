@@ -28,6 +28,9 @@ import { useApp } from '@/context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useToast } from '@/hooks/useToast';
 import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
+import { cn } from '@/lib/utils';
+import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
+import { StatCard } from '@/components/cards/StatCard';
 import {
   listNursePatientsApi,
   listNursePatientStatusesApi,
@@ -61,6 +64,7 @@ import {
   extractNurseNameFromAlertMessage,
   filterRecordsByAssignedPatients,
   formatCleanDoctorDisplayName,
+  isPatientActiveForAlert,
   isPlaceholderPatientLabel,
   matchNurseNameFromListItem,
   resolveEmergencyAlertDoctorName,
@@ -91,6 +95,7 @@ interface PatientOption {
   doctorId?: number;
   appointmentId?: string | number;
   appointmentNumber?: string;
+  isActive?: boolean;
 }
 
 export interface PatientUpdate {
@@ -1003,6 +1008,7 @@ export function NurseCommunicationPage() {
                   doctor: docName,
                   appointmentId: apptId,
                   appointmentNumber: apptNumber,
+                  isActive: isPatientActiveForAlert(p),
                 });
               }
             });
@@ -1023,6 +1029,7 @@ export function NurseCommunicationPage() {
                   doctor: docName || prev?.doctor,
                   appointmentId: apptId || prev?.appointmentId,
                   appointmentNumber: apptNumber || prev?.appointmentNumber,
+                  isActive: (prev ? prev.isActive !== false : true) && isPatientActiveForAlert(p),
                 });
               }
             });
@@ -1030,16 +1037,12 @@ export function NurseCommunicationPage() {
 
           const list = Array.from(map.values());
           setPatients(list);
-          if (list.length > 0) {
-            const defaultId = String(list[0].id);
-            setUpdateTabPatientId(prev => (prev && map.has(Number(prev)) ? prev : defaultId));
-            setEmergencyTabPatientId(prev => (prev && map.has(Number(prev)) ? prev : defaultId));
-            setModalUpdatePatientId(prev => (prev && map.has(Number(prev)) ? prev : defaultId));
-          } else {
-            setUpdateTabPatientId('');
-            setEmergencyTabPatientId('');
-            setModalUpdatePatientId('');
-          }
+          const activeList = list.filter(p => p.isActive !== false);
+          const activeIdSet = new Set(activeList.map(p => String(p.id)));
+          const defaultActiveId = activeList[0] ? String(activeList[0].id) : '';
+          setUpdateTabPatientId(prev => (prev && activeIdSet.has(String(prev)) ? prev : defaultActiveId));
+          setEmergencyTabPatientId(prev => (prev && activeIdSet.has(String(prev)) ? prev : defaultActiveId));
+          setModalUpdatePatientId(prev => (prev && activeIdSet.has(String(prev)) ? prev : defaultActiveId));
         }
 
         // Ensure loaded emergency alerts hydrate any missing/placeholder patients or nurses once initial lists settle
@@ -1091,18 +1094,23 @@ export function NurseCommunicationPage() {
     void loadPatientsData(nurseId);
   }, [nurseIdentityReady, nurseId, loadPatientsData, setPatients]);
 
+  const activePatients = useMemo(
+    () => patients.filter(p => p.isActive !== false),
+    [patients]
+  );
+
   // Active patient per tab (Patient Record Updates vs Emergency Alerts)
   const updateTabPatient = useMemo(() => {
-    return patients.find(p => String(p.id) === String(updateTabPatientId)) || patients[0];
-  }, [patients, updateTabPatientId]);
+    return activePatients.find(p => String(p.id) === String(updateTabPatientId)) || activePatients[0];
+  }, [activePatients, updateTabPatientId]);
 
   const emergencyTabPatient = useMemo(() => {
-    return patients.find(p => String(p.id) === String(emergencyTabPatientId)) || patients[0];
-  }, [patients, emergencyTabPatientId]);
+    return activePatients.find(p => String(p.id) === String(emergencyTabPatientId)) || activePatients[0];
+  }, [activePatients, emergencyTabPatientId]);
 
   const modalUpdatePatient = useMemo(() => {
-    return patients.find(p => String(p.id) === String(modalUpdatePatientId)) || updateTabPatient;
-  }, [patients, modalUpdatePatientId, updateTabPatient]);
+    return activePatients.find(p => String(p.id) === String(modalUpdatePatientId)) || updateTabPatient;
+  }, [activePatients, modalUpdatePatientId, updateTabPatient]);
 
   // 2. Fetch Patient Updates via Swagger List Patient Updates API (GET /api/v1/nurse/patient-updates)
   const fetchPatientUpdates = useCallback(async (showToastFeedback = false) => {
@@ -1137,7 +1145,6 @@ export function NurseCommunicationPage() {
       }
     }
   }, [unwrapList]);
-
   const hydrateAppointmentsAndDoctors = useCallback(
     async (apptIds: Array<number | null | undefined>) => {
       const uniqueIds = Array.from(
@@ -1878,7 +1885,8 @@ export function NurseCommunicationPage() {
   };
 
   const handleOpenClinicalUpdateModal = () => {
-    setModalUpdatePatientId(updateTabPatientId || (patients[0]?.id ?? ''));
+    const activeMatch = activePatients.find(p => String(p.id) === String(updateTabPatientId));
+    setModalUpdatePatientId(activeMatch ? activeMatch.id : (activePatients[0]?.id ?? ''));
     setShowClinicalUpdateModal(true);
   };
 
@@ -1887,13 +1895,18 @@ export function NurseCommunicationPage() {
     setAbnormalActivity(ABNORMAL_ACTIVITIES[0]);
     setCustomEmergencyType('');
     setEmergencyNotes('');
+    const activeMatch = activePatients.find(p => String(p.id) === String(emergencyTabPatientId));
+    const targetPat = activeMatch || activePatients[0];
+    const targetPatId = targetPat?.id ?? '';
+    setEmergencyTabPatientId(targetPatId);
     setShowEmergencyAlertModal(true);
-    const targetPatId = emergencyTabPatientId || patients[0]?.id;
     if (targetPatId) {
-      const cleanId = parsePatientNumericId(targetPatId, emergencyTabPatient?.dbId);
+      const cleanId = parsePatientNumericId(targetPatId, targetPat?.dbId);
       void fetchAppointmentsForPatient(cleanId, true).then(appts => {
         setPatientAppointments(appts);
       });
+    } else {
+      setPatientAppointments([]);
     }
   };
 
@@ -2044,6 +2057,28 @@ export function NurseCommunicationPage() {
     [patientUpdates, assignedPatientIds]
   );
 
+  const patientUpdateStats = useMemo(() => {
+    let critical = 0;
+    let warning = 0;
+    let normal = 0;
+    for (const u of assignedPatientUpdates) {
+      const sev = String(u.severity || 'NORMAL').toUpperCase();
+      if (sev.includes('CRIT')) {
+        critical += 1;
+      } else if (sev.includes('WARN') || sev.includes('HIGH') || sev.includes('MED')) {
+        warning += 1;
+      } else {
+        normal += 1;
+      }
+    }
+    return {
+      total: assignedPatientUpdates.length,
+      normal,
+      critical,
+      warning,
+    };
+  }, [assignedPatientUpdates]);
+
   const assignedEmergencyAlerts = useMemo(
     () => filterRecordsByAssignedPatients(emergencyAlerts, assignedPatientIds),
     [emergencyAlerts, assignedPatientIds]
@@ -2184,6 +2219,75 @@ export function NurseCommunicationPage() {
         {/* TAB 1: PATIENT RECORD UPDATES (GET & POST /api/v1/nurse/patient-updates) */}
         {activeTab === 'patient-updates' && (
           <div className="space-y-5">
+            {/* KPI Summary Cards: Total Updates, Normal, Critical, Warning */}
+            <BentoGrid className="!grid !grid-cols-2 lg:!grid-cols-4 !gap-2.5 sm:!gap-3 min-w-0">
+              <BentoCell>
+                <StatCard
+                  title="Total Updates"
+                  value={loadingUpdates && assignedPatientUpdates.length === 0 ? '...' : patientUpdateStats.total}
+                  icon={Activity}
+                  color="blue"
+                  className={cn(
+                    'cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]',
+                    severityFilter === 'ALL' && 'ring-2 ring-blue-500/50 border-blue-500 bg-blue-50/40 dark:bg-blue-900/20'
+                  )}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSeverityFilter('ALL')}
+                />
+              </BentoCell>
+
+              <BentoCell>
+                <StatCard
+                  title="Normal"
+                  value={loadingUpdates && assignedPatientUpdates.length === 0 ? '...' : patientUpdateStats.normal}
+                  icon={ShieldCheck}
+                  color="emerald"
+                  className={cn(
+                    'cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]',
+                    severityFilter === 'NORMAL' && 'ring-2 ring-emerald-500/50 border-emerald-500 bg-emerald-50/40 dark:bg-emerald-900/20'
+                  )}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSeverityFilter(prev => (prev === 'NORMAL' ? 'ALL' : 'NORMAL'))}
+                />
+              </BentoCell>
+
+              <BentoCell>
+                <StatCard
+                  title="Critical"
+                  value={loadingUpdates && assignedPatientUpdates.length === 0 ? '...' : patientUpdateStats.critical}
+                  icon={AlertCircle}
+                  color="rose"
+                  showAlertDot={patientUpdateStats.critical > 0}
+                  className={cn(
+                    'cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]',
+                    severityFilter === 'CRITICAL' && 'ring-2 ring-rose-500/50 border-rose-500 bg-rose-50/40 dark:bg-rose-900/20'
+                  )}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSeverityFilter(prev => (prev === 'CRITICAL' ? 'ALL' : 'CRITICAL'))}
+                />
+              </BentoCell>
+
+              <BentoCell>
+                <StatCard
+                  title="Warning"
+                  value={loadingUpdates && assignedPatientUpdates.length === 0 ? '...' : patientUpdateStats.warning}
+                  icon={AlertTriangle}
+                  color="amber"
+                  showAlertDot={patientUpdateStats.warning > 0}
+                  className={cn(
+                    'cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]',
+                    severityFilter === 'WARNING' && 'ring-2 ring-amber-500/50 border-amber-500 bg-amber-50/40 dark:bg-amber-900/20'
+                  )}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSeverityFilter(prev => (prev === 'WARNING' ? 'ALL' : 'WARNING'))}
+                />
+              </BentoCell>
+            </BentoGrid>
+
             {/* Quick Physician Handoff & Record Update Bar */}
             <div className="bg-white dark:bg-slate-900 border border-neutral-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xs">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -3363,13 +3467,19 @@ export function NurseCommunicationPage() {
                         setEmergencyTabPatientId(e.target.value);
                         setSelectedAppointmentId('');
                       }}
-                      disabled={loadingPatients}
+                      disabled={loadingPatients || activePatients.length === 0}
                     >
-                      {patients.map(p => (
-                        <option key={p.id} value={p.id} className="dark:bg-slate-800 text-neutral-900 dark:text-slate-100">
-                          {p.name} (Patient #{p.dbId}) — {p.room}
+                      {activePatients.length === 0 ? (
+                        <option value="" className="dark:bg-slate-800">
+                          No active patients available
                         </option>
-                      ))}
+                      ) : (
+                        activePatients.map(p => (
+                          <option key={p.id} value={p.id} className="dark:bg-slate-800 text-neutral-900 dark:text-slate-100">
+                            {p.name} (Patient #{p.dbId}) — {p.room}
+                          </option>
+                        ))
+                      )}
                     </select>
                   </div>
 
@@ -3674,13 +3784,19 @@ export function NurseCommunicationPage() {
                     className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer font-medium"
                     value={modalUpdatePatientId || updateTabPatientId}
                     onChange={e => setModalUpdatePatientId(e.target.value)}
-                    disabled={loadingPatients}
+                    disabled={loadingPatients || activePatients.length === 0}
                   >
-                    {patients.map(p => (
-                      <option key={p.id} value={p.id} className="dark:bg-slate-800 text-neutral-900 dark:text-slate-100">
-                        {p.name} (Patient #{p.dbId}) — {p.room}
+                    {activePatients.length === 0 ? (
+                      <option value="" className="dark:bg-slate-800">
+                        No active patients available
                       </option>
-                    ))}
+                    ) : (
+                      activePatients.map(p => (
+                        <option key={p.id} value={p.id} className="dark:bg-slate-800 text-neutral-900 dark:text-slate-100">
+                          {p.name} (Patient #{p.dbId}) — {p.room}
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
 

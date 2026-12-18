@@ -15,6 +15,8 @@ import {
   evaluateAutoCheckOut,
   cleanAttendanceNotes,
   resolveAttendanceCheckStatus,
+  buildNurseAttendanceQueryParams,
+  filterAttendanceByDateRange,
 } from '../src/modules/nurse/services/nurseAttendanceRules.ts';
 
 test('parseClockTimeToMinutes parses 12h, 24h, and invalid strings', () => {
@@ -346,6 +348,11 @@ test('cleanAttendanceNotes strips late check-in and scheduled shift boilerplate 
     'Morning ward duty'
   );
   assert.equal(cleanAttendanceNotes('ICU coverage'), 'ICU coverage');
+  assert.equal(cleanAttendanceNotes('string'), '');
+  assert.equal(cleanAttendanceNotes('  String  '), '');
+  assert.equal(cleanAttendanceNotes('null'), '');
+  assert.equal(cleanAttendanceNotes('undefined'), '');
+  assert.equal(cleanAttendanceNotes('N/A'), '');
 });
 
 test('resolveAttendanceCheckStatus returns Checked Out, Checked In, or Absent based on punches', () => {
@@ -360,5 +367,66 @@ test('resolveAttendanceCheckStatus returns Checked Out, Checked In, or Absent ba
   assert.equal(
     resolveAttendanceCheckStatus({ checkIn: '—', checkOut: '—', status: 'Absent' }),
     'Absent'
+  );
+});
+
+test('buildNurseAttendanceQueryParams builds Swagger GET /nurses/{nurse_id}/attendance date range params', () => {
+  assert.deepEqual(
+    buildNurseAttendanceQueryParams({
+      page: 1,
+      size: 20,
+      start_date: '2026-12-01',
+      end_date: '2026-12-16',
+    }),
+    {
+      page: 1,
+      size: 20,
+      sort_by: 'attendance_date',
+      sort_order: 'desc',
+      start_date: '2026-12-01',
+      end_date: '2026-12-16',
+    }
+  );
+
+  assert.deepEqual(
+    buildNurseAttendanceQueryParams({
+      page: 2,
+      size: 20,
+      start_date: '',
+      end_date: 'invalid-date',
+    }),
+    {
+      page: 2,
+      size: 20,
+      sort_by: 'attendance_date',
+      sort_order: 'desc',
+    }
+  );
+});
+
+test('filterAttendanceByDateRange filters inclusive start/end dates and rejects inverted ranges', () => {
+  const rows = [
+    { id: 1, date: '2026-12-01' },
+    { id: 2, date: '2026-12-09' },
+    { id: 3, date: '2026-12-15' },
+    { id: 4, date: '2026-12-16' },
+  ];
+
+  assert.equal(filterAttendanceByDateRange(rows, {}).length, 4);
+  assert.deepEqual(
+    filterAttendanceByDateRange(rows, { startDate: '2026-12-09' }).map((r) => r.id),
+    [2, 3, 4]
+  );
+  assert.deepEqual(
+    filterAttendanceByDateRange(rows, { endDate: '2026-12-09' }).map((r) => r.id),
+    [1, 2]
+  );
+  assert.deepEqual(
+    filterAttendanceByDateRange(rows, { startDate: '2026-12-09', endDate: '2026-12-15' }).map((r) => r.id),
+    [2, 3]
+  );
+  assert.deepEqual(
+    filterAttendanceByDateRange(rows, { startDate: '2026-12-16', endDate: '2026-12-09' }),
+    []
   );
 });

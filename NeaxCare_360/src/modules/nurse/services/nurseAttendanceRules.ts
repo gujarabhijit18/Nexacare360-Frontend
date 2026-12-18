@@ -87,7 +87,6 @@ export function parseWorkHoursDurationToMinutes(
 
   return null;
 }
-
 export function computeWorkHoursSummary(params: {
   checkIn?: string | null;
   checkOut?: string | null;
@@ -226,7 +225,6 @@ export function computeDailyTotalWorkHours(
     hasBackendSync,
   };
 }
-
 export interface TimingFlag {
   kind: 'early' | 'late' | 'on_time' | 'in_progress' | 'none';
   label: string;
@@ -591,7 +589,11 @@ export function cleanAttendanceNotes(raw?: string | null): string {
     ''
   );
   text = text.replace(/\s*\(Scheduled(?:\s+duty\s+end)?:\s*[^)]*\)/gi, '');
-  return text.trim();
+  const trimmed = text.trim();
+  if (!trimmed || /^(?:string|null|undefined|n\/a|none)$/i.test(trimmed)) {
+    return '';
+  }
+  return trimmed;
 }
 
 /**
@@ -611,4 +613,62 @@ export function resolveAttendanceCheckStatus(record: {
     return 'Checked In';
   }
   return 'Absent';
+}
+
+export interface NurseAttendanceQueryInput {
+  page?: number;
+  size?: number;
+  start_date?: string | null;
+  end_date?: string | null;
+  sort_by?: string | null;
+  sort_order?: 'asc' | 'desc' | null;
+}
+
+/**
+ * Builds clean query parameters for Swagger `GET /api/v1/nurses/{nurse_id}/attendance`.
+ */
+export function buildNurseAttendanceQueryParams(
+  opts: NurseAttendanceQueryInput = {}
+): Record<string, string | number> {
+  const params: Record<string, string | number> = {
+    page: Math.max(1, Number(opts.page || 1) || 1),
+    size: Math.max(1, Number(opts.size || 20) || 20),
+    sort_by: opts.sort_by?.trim() || 'attendance_date',
+    sort_order: opts.sort_order === 'asc' ? 'asc' : 'desc',
+  };
+
+  const normalizedStart = normalizeIsoDateString(opts.start_date);
+  if (normalizedStart) {
+    params.start_date = normalizedStart;
+  }
+
+  const normalizedEnd = normalizeIsoDateString(opts.end_date);
+  if (normalizedEnd) {
+    params.end_date = normalizedEnd;
+  }
+
+  return params;
+}
+
+/**
+ * Filters attendance records inclusively by normalized `YYYY-MM-DD` start/end bounds.
+ * Returns empty when an inverted range (`startDate > endDate`) is provided.
+ */
+export function filterAttendanceByDateRange<T extends { date?: string | null }>(
+  records: T[],
+  range: { startDate?: string | null; endDate?: string | null }
+): T[] {
+  if (!Array.isArray(records) || records.length === 0) return [];
+  const start = normalizeIsoDateString(range?.startDate);
+  const end = normalizeIsoDateString(range?.endDate);
+  if (!start && !end) return records;
+  if (start && end && start > end) return [];
+
+  return records.filter((rec) => {
+    const recDate = normalizeIsoDateString(rec?.date);
+    if (!recDate) return false;
+    if (start && recDate < start) return false;
+    if (end && recDate > end) return false;
+    return true;
+  });
 }

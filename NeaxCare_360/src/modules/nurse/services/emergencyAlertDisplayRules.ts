@@ -309,3 +309,134 @@ export function filterRecordsByAssignedPatients<
     return Number.isFinite(pid) && pid > 0 && assignedPatientIds.has(pid);
   });
 }
+
+const INACTIVE_PATIENT_STATUSES = new Set([
+  'discharged',
+  'inactive',
+  'deceased',
+  'expired',
+  'cancelled',
+  'canceled',
+  'closed',
+  'archived',
+  'deleted',
+]);
+
+const INACTIVE_ASSIGNMENT_STATUSES = new Set([
+  'inactive',
+  'unassigned',
+  'removed',
+  'cancelled',
+  'canceled',
+  'discharged',
+  'completed',
+]);
+
+/**
+ * Returns true if the patient/assignment record represents an active inpatient
+ * (not discharged, deceased, inactive, or unassigned).
+ */
+export function isPatientActiveForAlert(patient: any): boolean {
+  if (!patient || typeof patient !== 'object') return false;
+
+  if (
+    patient.is_active === false ||
+    patient.isActive === false ||
+    patient.is_discharged === true ||
+    patient.isDischarged === true ||
+    patient.is_deleted === true ||
+    patient.isDeleted === true ||
+    patient.patient?.is_active === false ||
+    patient.patient?.isActive === false ||
+    patient.patient?.is_deleted === true ||
+    patient.patient?.is_discharged === true
+  ) {
+    return false;
+  }
+
+  const statusCandidates = [
+    patient.status,
+    patient.patient_status,
+    patient.patientStatus,
+    patient.patient?.status,
+    patient.patient?.patient_status,
+  ];
+  for (const raw of statusCandidates) {
+    const token = String(raw ?? '').trim().toLowerCase();
+    if (!token) continue;
+    if (INACTIVE_PATIENT_STATUSES.has(token) || token.includes('discharg')) {
+      return false;
+    }
+  }
+
+  const admCandidates = [
+    patient.admission_status,
+    patient.admissionStatus,
+    patient.admit_status,
+    patient.patient?.admission_status,
+  ];
+  for (const raw of admCandidates) {
+    const token = String(raw ?? '').trim().toLowerCase();
+    if (token && token.includes('discharg')) {
+      return false;
+    }
+  }
+
+  const assignCandidates = [patient.assignment_status, patient.assignmentStatus];
+  for (const raw of assignCandidates) {
+    const token = String(raw ?? '').trim().toLowerCase();
+    if (token && (INACTIVE_ASSIGNMENT_STATUSES.has(token) || token.includes('discharg'))) {
+      return false;
+    }
+  }
+
+  const dischargeDate =
+    patient.discharge_date ??
+    patient.discharged_date ??
+    patient.discharged_at ??
+    patient.patient?.discharge_date ??
+    patient.patient?.discharged_date ??
+    patient.patient?.discharged_at;
+  if (dischargeDate !== undefined && dischargeDate !== null && String(dischargeDate).trim() !== '') {
+    return false;
+  }
+
+  const bed = patient.bed_allocation;
+  if (bed && typeof bed === 'object') {
+    const bedStatusToken = String(bed.status ?? '').trim().toLowerCase();
+    if (bedStatusToken.includes('discharg')) {
+      return false;
+    }
+  }
+
+  let hasActiveBed = false;
+  if (typeof bed === 'string') {
+    const trimmedBed = bed.trim().toLowerCase();
+    hasActiveBed =
+      trimmedBed.length > 0 && !['—', '-', 'none', 'null'].includes(trimmedBed);
+  } else if (bed && typeof bed === 'object') {
+    const hasBedIdentity = Boolean(
+      bed.bed_id || bed.bed_name || bed.bed_number || bed.room_name || bed.room_number
+    );
+    const hasBedDischarge = Boolean(
+      bed.discharged_date || bed.discharge_date || bed.discharged_at
+    );
+    hasActiveBed = hasBedIdentity && !hasBedDischarge;
+  }
+
+  const histories = [
+    ...(Array.isArray(patient.bed_history) ? patient.bed_history : []),
+    ...(Array.isArray(patient.bedHistory) ? patient.bedHistory : []),
+  ];
+  if (
+    !hasActiveBed &&
+    histories.length > 0 &&
+    histories.every((entry: any) =>
+      Boolean(entry?.discharged_date || entry?.discharge_date || entry?.discharged_at)
+    )
+  ) {
+    return false;
+  }
+
+  return true;
+}
