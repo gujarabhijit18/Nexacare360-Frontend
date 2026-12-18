@@ -2929,7 +2929,7 @@
       "sharingLogs": "साझाकरण लॉग ({{count}})"
     },
     "search": {
-      "approvedPlaceholder": "स्वीकृत रिपोर्ट खोजें...",
+      "approvedPlaceholder": "नाम या रिपोर्ट आईडी",
       "logsPlaceholder": "साझाकरण लॉग खोजें..."
     },
     "states": {
@@ -5216,6 +5216,12 @@
     "title": "टेस्ट प्रोसेसिंग",
     "subtitle": "रोगी के नमूनों का विश्लेषण करें, डायग्नोस्टिक मान दर्ज करें और क्लिनिकल स्वीकृति के लिए भेजें।",
     "searchPlaceholder": "सैंपल आईडी, रोगी, ऑर्डर से खोजें...",
+    "filters": {
+      "testTypeLabel": "टेस्ट प्रकार",
+      "allTestTypes": "सभी टेस्ट प्रकार",
+      "statusLabel": "स्थिति",
+      "allStatuses": "सभी स्थितियां"
+    },
     "totalTests": "कुल: {{count}} टेस्ट",
     "totalTest": "कुल: {{count}} टेस्ट",
     "loadFailed": "लैब टेस्ट लोड नहीं हो सके",
@@ -5234,6 +5240,7 @@
     },
     "pending": "लंबित",
     "enterResult": "टेस्ट परिणाम दर्ज करें",
+    "saveResult": "परिणाम सहेजें",
     "viewResult": "टेस्ट परिणाम देखें",
     "updateResult": "टेस्ट परिणाम अपडेट करें",
     "viewDiagnostic": "डायग्नोस्टिक परिणाम देखें",
@@ -5249,6 +5256,11 @@
     "unitOfMeasurement": "माप की इकाई",
     "normalRange": "सामान्य / संदर्भ सीमा",
     "referenceRange": "संदर्भ / सामान्य सीमा",
+    "validation": {
+      "unitRequired": "माप की इकाई आवश्यक है।",
+      "rangeRequired": "संदर्भ / सामान्य सीमा आवश्यक है।",
+      "unitAndRangeRequired": "माप की इकाई और संदर्भ / सामान्य सीमा आवश्यक हैं।"
+    },
     "abnormalIndicator": "असामान्य संकेतक",
     "technicalRemarks": "तकनीकी टिप्पणी",
     "recordedTimestamp": "दर्ज समय",

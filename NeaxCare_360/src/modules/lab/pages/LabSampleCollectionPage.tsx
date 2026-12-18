@@ -406,7 +406,7 @@ export function LabSampleCollectionPage() {
       quantityVal = isScanOrRay(sampleTypeVal) ? '1 Scan' : '5 mL';
     }
     if (!collectedByVal && item.collected_by != null && Number(item.collected_by) > 0) {
-      collectedByVal = `Staff #${item.collected_by}`;
+      collectedByVal = `Staff ${item.collected_by}`;
     }
 
     const rawStatus = String(item.status || '').toLowerCase().replace(/\s+/g, '_');

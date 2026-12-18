@@ -2929,7 +2929,7 @@
       "sharingLogs": "शेअरिंग नोंदी ({{count}})"
     },
     "search": {
-      "approvedPlaceholder": "मंजूर अहवाल शोधा...",
+      "approvedPlaceholder": "नाव किंवा अहवाल आयडी",
       "logsPlaceholder": "शेअरिंग नोंदी शोधा..."
     },
     "states": {
@@ -5216,6 +5216,12 @@
     "title": "चाचणी प्रक्रिया",
     "subtitle": "रुग्ण नमुन्यांचे विश्लेषण करा, निदान मूल्ये नोंदवा आणि क्लिनिकल मंजुरीसाठी पाठवा.",
     "searchPlaceholder": "सॅम्पल आयडी, रुग्ण, ऑर्डरने शोधा...",
+    "filters": {
+      "testTypeLabel": "चाचणी प्रकार",
+      "allTestTypes": "सर्व चाचणी प्रकार",
+      "statusLabel": "स्थिती",
+      "allStatuses": "सर्व स्थिती"
+    },
     "totalTests": "एकूण: {{count}} चाचण्या",
     "totalTest": "एकूण: {{count}} चाचणी",
     "loadFailed": "लॅब चाचण्या लोड झाल्या नाहीत",
@@ -5234,6 +5240,7 @@
     },
     "pending": "प्रलंबित",
     "enterResult": "चाचणी निकाल नोंदवा",
+    "saveResult": "निकाल जतन करा",
     "viewResult": "चाचणी निकाल पहा",
     "updateResult": "चाचणी निकाल अपडेट करा",
     "viewDiagnostic": "निदान निकाल पहा",
@@ -5249,6 +5256,11 @@
     "unitOfMeasurement": "मापनाचे एकक",
     "normalRange": "सामान्य / संदर्भ श्रेणी",
     "referenceRange": "संदर्भ / सामान्य श्रेणी",
+    "validation": {
+      "unitRequired": "मापनाचे एकक आवश्यक आहे.",
+      "rangeRequired": "संदर्भ / सामान्य श्रेणी आवश्यक आहे.",
+      "unitAndRangeRequired": "मापनाचे एकक आणि संदर्भ / सामान्य श्रेणी आवश्यक आहेत."
+    },
     "abnormalIndicator": "असामान्य निर्देशक",
     "technicalRemarks": "तांत्रिक शेरा",
     "recordedTimestamp": "नोंदवेळ",

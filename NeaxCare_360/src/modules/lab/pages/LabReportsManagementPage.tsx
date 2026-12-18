@@ -363,6 +363,14 @@ export function LabReportsManagementPage() {
     enabled: showCreateModal && hasApiAccessToken(),
   });
 
+  const selectedCreateOrderId = Number(createForm.test_order_id);
+  const { data: orderResultsRaw, isLoading: orderResultsLoading } = useApiQuery({
+    queryKey: ['lrm-results-for-order', selectedCreateOrderId],
+    queryFn: () => listLabResultsApi({ test_order_id: selectedCreateOrderId }),
+    cachePolicy: 'dynamic',
+    enabled: showCreateModal && hasApiAccessToken() && Number.isFinite(selectedCreateOrderId) && selectedCreateOrderId > 0,
+  });
+
   // ── Derived data ─────────────────────────────────────────────────────────────
 
   const dashboardData = useMemo<Partial<LabDashboardData>>(() => {
@@ -520,31 +528,54 @@ export function LabReportsManagementPage() {
     }));
   }, [eligibleOrders]);
 
-  const availableResults = useMemo<any[]>(() => {
-    const raw = resultsRaw as any;
+  const extractResultArray = (raw: any): any[] => {
     if (!raw) return [];
     if (Array.isArray(raw)) return raw;
     if (Array.isArray(raw.data)) return raw.data;
     if (Array.isArray(raw.data?.items)) return raw.data.items;
+    if (Array.isArray(raw.data?.results)) return raw.data.results;
     if (Array.isArray(raw.items)) return raw.items;
+    if (Array.isArray(raw.results)) return raw.results;
     return [];
-  }, [resultsRaw]);
+  };
+
+  const availableResults = useMemo<any[]>(() => {
+    const merged = [...extractResultArray(orderResultsRaw), ...extractResultArray(resultsRaw)];
+    const seen = new Set<string>();
+    return merged.filter((r) => {
+      if (!r || r.id == null) return false;
+      const key = String(r.id);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [orderResultsRaw, resultsRaw]);
 
   const testResultOptions = useMemo<SearchableSelectOption[]>(() => {
-    const eligibleOrderIds = new Set(eligibleOrders.map((o) => Number(o.id)));
     const selectedOrderId = Number(createForm.test_order_id);
-    const filtered = selectedOrderId > 0
-      ? availableResults.filter((r) => Number(r?.test_order_id) === selectedOrderId)
-      : availableResults.filter((r) => !r?.test_order_id || eligibleOrderIds.has(Number(r.test_order_id)));
+    const matchingForOrder = selectedOrderId > 0
+      ? availableResults.filter((r) => Number(r?.test_order_id ?? r?.order_id) === selectedOrderId)
+      : [];
 
-    return filtered
+    const listToDisplay =
+      selectedOrderId > 0 && matchingForOrder.length > 0
+        ? matchingForOrder
+        : availableResults;
+
+    return listToDisplay
       .filter((r) => r?.id != null)
-      .map((r) => ({
-        value: String(r.id),
-        label: `#${r.id} — ${r.parameter_name || 'Test Result'}${r.result_value ? `: ${r.result_value}${r.unit ? ` ${r.unit}` : ''}` : ''}`,
-        subLabel: r.test_order_id ? `Order #${r.test_order_id}${r.status ? ` • ${r.status}` : ''}` : (r.status || undefined),
-      }));
-  }, [availableResults, createForm.test_order_id, eligibleOrders]);
+      .map((r) => {
+        const orderRef = r.test_order_id ?? r.order_id;
+        const resultCode = r.result_number || `RES-${r.id}`;
+        const paramLabel = r.parameter_name || r.test_name || 'Test Result';
+        const valueSuffix = r.result_value ? `: ${r.result_value}${r.unit ? ` ${r.unit}` : ''}` : '';
+        return {
+          value: String(r.id),
+          label: `${resultCode} (#${r.id}) — ${paramLabel}${valueSuffix}`,
+          subLabel: orderRef ? `Order #${orderRef}${r.status ? ` • ${r.status}` : ''}` : (r.status || undefined),
+        };
+      });
+  }, [availableResults, createForm.test_order_id]);
 
   useEffect(() => {
     if (!reports || reports.length === 0) return;
@@ -1522,9 +1553,9 @@ export function LabReportsManagementPage() {
                     test_order_id: f.test_order_id || (selectedRes?.test_order_id ? String(selectedRes.test_order_id) : ''),
                   }));
                 }}
-                placeholder={resultsLoading ? 'Loading test results...' : 'Select a test result'}
+                placeholder={resultsLoading || orderResultsLoading ? 'Loading test results...' : 'Select a test result'}
                 searchPlaceholder="Search result ID, parameter or value..."
-                disabled={resultsLoading}
+                disabled={resultsLoading && orderResultsLoading}
                 className="w-full"
               />
             </div>

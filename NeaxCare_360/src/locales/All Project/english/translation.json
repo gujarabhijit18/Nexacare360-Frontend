@@ -2939,7 +2939,7 @@
       "sharingLogs": "Sharing Logs ({{count}})"
     },
     "search": {
-      "approvedPlaceholder": "Search approved reports...",
+      "approvedPlaceholder": "Name or Report ID",
       "logsPlaceholder": "Search sharing logs..."
     },
     "states": {
@@ -5261,6 +5261,12 @@
     "title": "Test Processing",
     "subtitle": "Analyze patient specimens, record diagnostic values, and submit for clinical sign-off.",
     "searchPlaceholder": "Search by Sample ID, patient, order...",
+    "filters": {
+      "testTypeLabel": "Test Type",
+      "allTestTypes": "All Test Types",
+      "statusLabel": "Status",
+      "allStatuses": "All Statuses"
+    },
     "totalTests": "Total: {{count}} tests",
     "totalTest": "Total: {{count}} test",
     "loadFailed": "Failed to load lab tests",
@@ -5279,6 +5285,7 @@
     },
     "pending": "Pending",
     "enterResult": "Enter Test Result",
+    "saveResult": "Save Result",
     "viewResult": "View Test Result",
     "updateResult": "Update Test Result",
     "viewDiagnostic": "View Diagnostic Results",
@@ -5294,6 +5301,11 @@
     "unitOfMeasurement": "Unit of Measurement",
     "normalRange": "Normal / Reference Range",
     "referenceRange": "Reference / Normal Range",
+    "validation": {
+      "unitRequired": "Unit of Measurement is required.",
+      "rangeRequired": "Reference / Normal Range is required.",
+      "unitAndRangeRequired": "Unit of Measurement and Reference / Normal Range are required."
+    },
     "abnormalIndicator": "Abnormal Indicator",
     "technicalRemarks": "Technical Remarks",
     "recordedTimestamp": "Recorded Timestamp",
