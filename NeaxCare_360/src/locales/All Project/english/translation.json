@@ -4327,7 +4327,7 @@
         "collectionDateTime": "Collection Date & Time",
         "status": "Status",
         "volume": "Volume",
-        "volumePlaceholder": "E.g., 5 mL or 2 tubes",
+        "volumePlaceholder": "5 mL",
         "vialCondition": "Vial Condition",
         "notes": "Notes",
         "notesPlaceholder": "E.g., Fasting specimen, collected by staff"

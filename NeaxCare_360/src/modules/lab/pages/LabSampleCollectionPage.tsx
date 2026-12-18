@@ -175,7 +175,7 @@ export function LabSampleCollectionPage() {
 
   // Form State
   const [collectedBy, setCollectedBy] = useState('');
-  const [quantity, setQuantity] = useState('5 mL');
+  const [quantity, setQuantity] = useState('');
   const [condition, setCondition] = useState<any>('Good');
   const [sampleType, setSampleType] = useState<any>('Blood');
   const [collectionNotes, setCollectionNotes] = useState('');
@@ -1053,7 +1053,7 @@ Status      : ${sample.status}
                           onClick={() => {
                             setSelectedSample(row);
                             setSampleType('');
-                            setQuantity(row.quantity || (isScanOrRay(row.sampleType) ? '1 Scan' : '5 mL'));
+                            setQuantity('');
                             setCondition('');
                             setCollectionNotes((row as any).notes || '');
                             setCollectStatus('');
@@ -1126,7 +1126,7 @@ Status      : ${sample.status}
                         if (isScanOrRay(val)) {
                           setQuantity('1 Scan');
                         } else if (quantity === '1 Scan') {
-                          setQuantity('5 mL');
+                          setQuantity('');
                         }
                       }}
                       required
@@ -1178,7 +1178,7 @@ Status      : ${sample.status}
                     <label className="text-[9px] font-semibold text-neutral-400">{t('labSampleCollectionPage.modals.recordCollection.volume', 'Volume')}</label>
                     <Input
                       className="h-8 text-xs bg-white/5 border-white/10 text-white disabled:opacity-50 disabled:cursor-not-allowed"
-                      placeholder={t('labSampleCollectionPage.modals.recordCollection.volumePlaceholder', 'E.g., 5 mL or 2 tubes')}
+                      placeholder={t('labSampleCollectionPage.modals.recordCollection.volumePlaceholder', '5 mL')}
                       value={quantity}
                       onChange={(e) => setQuantity(e.target.value)}
                       required={!isScanOrRay(sampleType)}
