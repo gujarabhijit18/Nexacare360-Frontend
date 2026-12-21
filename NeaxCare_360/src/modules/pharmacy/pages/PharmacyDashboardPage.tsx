@@ -1,7 +1,8 @@
 import { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Activity, AlertTriangle, Calendar, CheckCircle2, Clock, ClipboardList, Filter, IndianRupee, Package, RefreshCw, ShoppingCart, Truck, Wallet, XCircle } from 'lucide-react';
+import { Activity, AlertTriangle, Calendar, CheckCircle2, Clock, ClipboardList, Filter, IndianRupee, Package, ShoppingCart, Truck, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { AppTheme } from '@/theme/AppTheme';
 import { AppThemeProvider } from '@/theme/AppThemeProvider';
 import { usePharmacy } from '../context/PharmacyContext';
@@ -46,7 +47,8 @@ import { isBrowserOffline } from '@/utils/networkConnectivity';
 
 
 export function PharmacyDashboardPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isEnglish = !i18n.language || i18n.language.toLowerCase().startsWith('en');
   const {
     medicines,
     invoices,
@@ -1090,29 +1092,29 @@ export function PharmacyDashboardPage() {
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={() => {
-              void loadDashboardSummary(timeFilter, startDate, endDate);
-              void loadAllData({ force: true });
+          <RefreshButton
+            onRefresh={async () => {
+              await Promise.all([
+                loadDashboardSummary(timeFilter, startDate, endDate),
+                loadAllData({ force: true }),
+              ]);
             }}
-            className="p-2.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 hover:bg-neutral-50 dark:hover:bg-white/10 text-neutral-600 dark:text-neutral-300 shadow-2xs cursor-pointer transition-all"
-            title={t('common.refresh', 'Refresh')}
-          >
-            <RefreshCw size={15} className={loadingSummary ? 'animate-spin text-indigo-600 dark:text-indigo-400' : ''} />
-          </button>
+            loading={loadingSummary}
+            size={15}
+            className="min-h-9 py-2"
+          />
         </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatCard title={t('pharmacyDashboard.stats.totalMedicines', 'Total Medicines')} value={`${totalMedsCount}`} hint={dashboardSummary?.total_medicines_subtext || t('pharmacyDashboard.stats.totalMedicinesHint', 'Current catalog count')} icon={Package} color="blue" className="h-full" />
-        <StatCard title={t('pharmacyDashboard.stats.expiryAlerts', 'Expiry Alerts')} value={`${expiredCount}`} hint={dashboardSummary?.expired_subtext || t('pharmacyDashboard.stats.expiryAlertsHint', 'Near expiry and expired')} icon={ClipboardList} color="rose" className="h-full" />
-        <StatCard title={t('pharmacyDashboard.stats.todaySales', 'Today Sales')} value={`Rs. ${Number(todaySalesVal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={dashboardSummary?.today_sales_subtext || t('pharmacyDashboard.stats.todaySalesHint', "Today's generated bill amount")} icon={IndianRupee} color="emerald" className="h-full" />
-        <StatCard title={displayedSalesTitle} value={`Rs. ${Number(displayedSalesVal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={dashboardSummary?.monthly_sales_subtext || t('pharmacyDashboard.stats.selectedFilterRevenue', 'Selected filter revenue')} icon={Wallet} color="teal" className="h-full" />
-        <StatCard title={t('pharmacyDashboard.stats.pendingPurchases', 'Pending Purchases')} value={`${pendingPOCount}`} hint={dashboardSummary?.pending_purchases_subtext || t('pharmacyDashboard.stats.pendingPurchasesHint', 'Awaiting completion')} icon={Truck} color="amber" className="h-full" />
-        <StatCard title={t('pharmacyDashboard.stats.totalSuppliers', 'Total Suppliers')} value={`${suppliersCount}`} hint={dashboardSummary?.total_suppliers_subtext || t('pharmacyDashboard.stats.totalSuppliersHint', 'Active + inactive partners')} icon={ShoppingCart} color="purple" className="h-full" />
-        <StatCard title={t('pharmacyDashboard.stats.pendingPrescriptions', 'Pending Prescriptions')} value={`${prescriptionsCount}`} hint={dashboardSummary?.pending_prescriptions_subtext || dashboardSummary?.prescriptions_subtext || t('pharmacyDashboard.stats.pendingPrescriptionsHint', 'Today and backlog queue')} icon={ClipboardList} color="indigo" className="h-full" />
-        <StatCard title={t('pharmacyDashboard.stats.lowStockAlerts', 'Low Stock Alerts')} value={`${lowStockCount}`} hint={dashboardSummary?.low_stock_alerts_subtext || dashboardSummary?.low_stock_subtext || t('pharmacyDashboard.stats.lowStockAlertsHint', 'Needs reorder attention')} icon={AlertTriangle} color="orange" className="h-full" />
+        <StatCard title={t('pharmacyDashboard.stats.totalMedicines', 'Total Medicines')} value={`${totalMedsCount}`} hint={(isEnglish && dashboardSummary?.total_medicines_subtext) || t('pharmacyDashboard.stats.totalMedicinesHint', 'Current catalog count')} icon={Package} color="blue" className="h-full" />
+        <StatCard title={t('pharmacyDashboard.stats.expiryAlerts', 'Expiry Alerts')} value={`${expiredCount}`} hint={(isEnglish && dashboardSummary?.expired_subtext) || t('pharmacyDashboard.stats.expiryAlertsHint', 'Near expiry and expired')} icon={ClipboardList} color="rose" className="h-full" />
+        <StatCard title={t('pharmacyDashboard.stats.todaySales', 'Today Sales')} value={`Rs. ${Number(todaySalesVal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={(isEnglish && dashboardSummary?.today_sales_subtext) || t('pharmacyDashboard.stats.todaySalesHint', "Today's generated bill amount")} icon={IndianRupee} color="emerald" className="h-full" />
+        <StatCard title={displayedSalesTitle} value={`Rs. ${Number(displayedSalesVal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={(isEnglish && dashboardSummary?.monthly_sales_subtext) || t('pharmacyDashboard.stats.selectedFilterRevenue', 'Selected filter revenue')} icon={Wallet} color="teal" className="h-full" />
+        <StatCard title={t('pharmacyDashboard.stats.pendingPurchases', 'Pending Purchases')} value={`${pendingPOCount}`} hint={(isEnglish && dashboardSummary?.pending_purchases_subtext) || t('pharmacyDashboard.stats.pendingPurchasesHint', 'Awaiting completion')} icon={Truck} color="amber" className="h-full" />
+        <StatCard title={t('pharmacyDashboard.stats.totalSuppliers', 'Total Suppliers')} value={`${suppliersCount}`} hint={(isEnglish && dashboardSummary?.total_suppliers_subtext) || t('pharmacyDashboard.stats.totalSuppliersHint', 'Active + inactive partners')} icon={ShoppingCart} color="purple" className="h-full" />
+        <StatCard title={t('pharmacyDashboard.stats.pendingPrescriptions', 'Pending Prescriptions')} value={`${prescriptionsCount}`} hint={(isEnglish && (dashboardSummary?.pending_prescriptions_subtext || dashboardSummary?.prescriptions_subtext)) || t('pharmacyDashboard.stats.pendingPrescriptionsHint', 'Today and backlog queue')} icon={ClipboardList} color="indigo" className="h-full" />
+        <StatCard title={t('pharmacyDashboard.stats.lowStockAlerts', 'Low Stock Alerts')} value={`${lowStockCount}`} hint={(isEnglish && (dashboardSummary?.low_stock_alerts_subtext || dashboardSummary?.low_stock_subtext)) || t('pharmacyDashboard.stats.lowStockAlertsHint', 'Needs reorder attention')} icon={AlertTriangle} color="orange" className="h-full" />
       </div>
 
       {/* Expiry and Stock Alert Banner */}

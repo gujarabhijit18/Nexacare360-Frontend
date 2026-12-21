@@ -3117,7 +3117,13 @@
       "delivered": "वितरित",
       "deliveredHint": "प्राप्त स्टॉक",
       "pending": "प्रलंबित",
-      "pendingHint": "मंजुरीची प्रतीक्षा आहे"
+      "pendingHint": "मंजुरीची प्रतीक्षा आहे",
+      "pendingOrders": "प्रलंबित ऑर्डर",
+      "pendingOrdersHint": "डिलिव्हरीची प्रतीक्षा आहे",
+      "completedOrders": "पूर्ण ऑर्डर",
+      "completedOrdersHint": "प्राप्त स्टॉक",
+      "totalSpend": "एकूण खर्च",
+      "totalSpendHint": "एकूण ऑर्डर खर्च"
     },
     "filters": {
       "searchPlaceholder": "खरेदी ऑर्डर, पुरवठादार शोधा...",
@@ -3173,7 +3179,17 @@
       "pendingPurchases": "प्रलंबित खरेदी",
       "pendingPurchasesHint": "पूर्णतेची प्रतीक्षा",
       "totalSuppliers": "एकूण पुरवठादार",
-      "totalSuppliersHint": "सक्रिय पुरवठादार नेटवर्क"
+      "totalSuppliersHint": "सक्रिय पुरवठादार नेटवर्क",
+      "todayRevenue": "आजचा महसूल",
+      "sevenDaysRevenue": "7 दिवसांचा महसूल",
+      "monthlyRevenue": "मासिक महसूल",
+      "customRevenue": "सानुकूल कालावधी महसूल",
+      "totalRevenue": "एकूण महसूल",
+      "selectedFilterRevenue": "निवडलेल्या फिल्टरचा महसूल",
+      "pendingPrescriptions": "प्रलंबित प्रिस्क्रिप्शन",
+      "pendingPrescriptionsHint": "आजची आणि प्रलंबित रांग",
+      "lowStockAlerts": "कमी स्टॉक सूचना",
+      "lowStockAlertsHint": "पुन्हा ऑर्डरकडे लक्ष आवश्यक"
     },
     "alerts": {
       "expiredTitle": "कालबाह्य औषधे (गंभीर)",

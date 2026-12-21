@@ -3117,7 +3117,13 @@
       "delivered": "वितरित",
       "deliveredHint": "प्राप्त स्टॉक",
       "pending": "लंबित",
-      "pendingHint": "स्वीकृति की प्रतीक्षा है"
+      "pendingHint": "स्वीकृति की प्रतीक्षा है",
+      "pendingOrders": "लंबित ऑर्डर",
+      "pendingOrdersHint": "डिलीवरी की प्रतीक्षा है",
+      "completedOrders": "पूर्ण ऑर्डर",
+      "completedOrdersHint": "प्राप्त स्टॉक",
+      "totalSpend": "कुल खर्च",
+      "totalSpendHint": "संचयी ऑर्डर लागत"
     },
     "filters": {
       "searchPlaceholder": "खरीद आदेश, आपूर्तिकर्ता खोजें...",
@@ -3173,7 +3179,17 @@
       "pendingPurchases": "लंबित खरीद",
       "pendingPurchasesHint": "पूर्णता की प्रतीक्षा",
       "totalSuppliers": "कुल आपूर्तिकर्ता",
-      "totalSuppliersHint": "सक्रिय विक्रेता नेटवर्क"
+      "totalSuppliersHint": "सक्रिय विक्रेता नेटवर्क",
+      "todayRevenue": "आज का राजस्व",
+      "sevenDaysRevenue": "7-दिन का राजस्व",
+      "monthlyRevenue": "मासिक राजस्व",
+      "customRevenue": "कस्टम रेंज राजस्व",
+      "totalRevenue": "कुल राजस्व",
+      "selectedFilterRevenue": "चयनित फ़िल्टर राजस्व",
+      "pendingPrescriptions": "लंबित प्रिस्क्रिप्शन",
+      "pendingPrescriptionsHint": "आज और बैकलॉग कतार",
+      "lowStockAlerts": "कम स्टॉक अलर्ट",
+      "lowStockAlertsHint": "पुनः ऑर्डर पर ध्यान आवश्यक"
     },
     "alerts": {
       "expiredTitle": "समाप्त दवाएं (गंभीर)",
