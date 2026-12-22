@@ -70,6 +70,12 @@
     "title": "अपॉइंटमेंट प्रबंधन",
     "subtitle": "AI-अनुकूलित शेड्यूलिंग और चिकित्सक स्लॉट",
     "advancedFilter": "उन्नत फ़िल्टर",
+    "admissionStatus": "भर्ती स्थिति",
+    "allAdmissionStatuses": "सभी भर्ती स्थितियाँ",
+    "admissionStatuses": {
+      "admitted": "भर्ती",
+      "discharged": "डिस्चार्ज"
+    },
     "confirmVisitList": "विज़िट पुष्टि सूची",
     "bookAppointment": "अपॉइंटमेंट बुक करें",
     "download": "डाउनलोड",

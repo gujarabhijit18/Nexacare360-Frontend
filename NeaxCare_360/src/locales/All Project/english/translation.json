@@ -70,6 +70,12 @@
     "title": "Appointment Management",
     "subtitle": "AI-optimized scheduling & physician slots",
     "advancedFilter": "Advanced Filter",
+    "admissionStatus": "Admission Status",
+    "allAdmissionStatuses": "All Admission Statuses",
+    "admissionStatuses": {
+      "admitted": "Admitted",
+      "discharged": "Discharged"
+    },
     "confirmVisitList": "Confirm Visit List",
     "bookAppointment": "Book Appointment",
     "download": "Download",

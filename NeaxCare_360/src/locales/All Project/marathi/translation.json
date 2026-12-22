@@ -70,6 +70,12 @@
     "title": "अपॉइंटमेंट व्यवस्थापन",
     "subtitle": "AI-ऑप्टिमाइझ्ड शेड्युलिंग आणि वैद्यकीय स्लॉट",
     "advancedFilter": "प्रगत फिल्टर",
+    "admissionStatus": "दाखल स्थिती",
+    "allAdmissionStatuses": "सर्व दाखल स्थिती",
+    "admissionStatuses": {
+      "admitted": "दाखल",
+      "discharged": "डिस्चार्ज"
+    },
     "confirmVisitList": "भेट पुष्टी यादी",
     "bookAppointment": "अपॉइंटमेंट बुक करा",
     "download": "डाउनलोड",
