@@ -5001,27 +5001,22 @@ export function PatientsPage() {
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                     {t('patientsPage.form.fields.gender')} <span className="text-neutral-400">{t('patientsPage.form.optional', '(Optional)')}</span>
                   </label>
-                  <div className="flex items-start gap-2.5">
-                    <div className="min-w-0 flex-1">
-                      <select
-                        className={`w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border ${formErrors.gender ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'
-                          } px-3 py-2 text-neutral-800 dark:text-white`}
-                        value={gender}
-                        onChange={(e) => setGender(e.target.value)}
-                      >
-                        <option value="">{t('patientsPage.form.fields.selectGender')}</option>
-                        {GENDERS.map((g) => (
-                          <option key={g} value={g}>
-                            {g}
-                          </option>
-                        ))}
-                      </select>
-                      {formErrors.gender && (
-                        <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.gender}</p>
-                      )}
-                    </div>
-                    <PatientGenderAvatar gender={gender} />
-                  </div>
+                  <select
+                    className={`w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border ${formErrors.gender ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'
+                      } px-3 py-2 text-neutral-800 dark:text-white`}
+                    value={gender}
+                    onChange={(e) => setGender(e.target.value)}
+                  >
+                    <option value="">{t('patientsPage.form.fields.selectGender')}</option>
+                    {GENDERS.map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
+                    ))}
+                  </select>
+                  {formErrors.gender && (
+                    <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.gender}</p>
+                  )}
                 </div>
                 <div>
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
