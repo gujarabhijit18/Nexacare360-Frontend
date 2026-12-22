@@ -1688,7 +1688,7 @@ export interface BedIcuAnalytics {
   icu_utilization_percentage: number;
 }
 
-export declare const listFloorsApi: () => Promise<ApiResponse<BedApiFloor[]>>;
+export declare const listFloorsApi: (params?: Record<string, unknown>) => Promise<ApiResponse<BedApiFloor[]>>;
 export declare const getFloorApi: (floorId: number | string) => Promise<ApiResponse<BedApiFloor>>;
 export declare const listBedsApi: (params?: Record<string, unknown>) => Promise<ApiResponse<BedApiBed[]>>;
 export declare const getBedApi: (bedId: number | string) => Promise<ApiResponse<BedApiBed>>;

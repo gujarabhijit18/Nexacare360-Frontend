@@ -2230,8 +2230,8 @@ bedApi.interceptors.response.use(
 
 const handleBedRequest = handleApiRequest;
 
-export const listFloorsApi = async () =>
-  handleBedRequest(() => bedApi.get("/floors"));
+export const listFloorsApi = async (params = {}) =>
+  handleBedRequest(() => bedApi.get("/floors", { params }));
 
 export const getFloorApi = async (floorId) =>
   handleBedRequest(() => bedApi.get(`/floors/${floorId}`));
