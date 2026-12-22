@@ -53,6 +53,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { StatCard } from '@/components/cards/StatCard';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { encodePatientBarcodeValue } from '@/utils/patientBarcode';
@@ -76,7 +77,10 @@ interface PatientDetailsViewProps {
   admissionStatus: string;
   showAppointmentsView: boolean;
   loadingAppointments: boolean;
+  refreshing: boolean;
+  refreshKey: number;
   patientAppointments: PatientAppointment[];
+  onRefresh: () => void;
   onToggleAppointmentsView: () => void;
   onBack: () => void;
   onEdit: (patient: PatientApi) => void;
@@ -273,7 +277,10 @@ export const PatientDetailsView: React.FC<PatientDetailsViewProps> = ({
   admissionStatus,
   showAppointmentsView,
   loadingAppointments,
+  refreshing,
+  refreshKey,
   patientAppointments,
+  onRefresh,
   onToggleAppointmentsView,
   onBack,
   onEdit,
@@ -317,6 +324,7 @@ export const PatientDetailsView: React.FC<PatientDetailsViewProps> = ({
   const [loadingPrescriptions, setLoadingPrescriptions] = useState(false);
   const [prescriptionsError, setPrescriptionsError] = useState<string | null>(null);
   const [prescriptionsLoadedForId, setPrescriptionsLoadedForId] = useState<number | null>(null);
+  const prescriptionsRefreshKeyRef = useRef(refreshKey);
   const [downloadingRxId, setDownloadingRxId] = useState<number | string | null>(null);
   const [selectedPrescription, setSelectedPrescription] = useState<any | null>(null);
 
@@ -326,11 +334,13 @@ export const PatientDetailsView: React.FC<PatientDetailsViewProps> = ({
   const [loadingLab, setLoadingLab] = useState(false);
   const [labError, setLabError] = useState<string | null>(null);
   const [labLoadedForId, setLabLoadedForId] = useState<number | null>(null);
+  const labRefreshKeyRef = useRef(refreshKey);
   const [actingReportId, setActingReportId] = useState<number | null>(null);
 
   // Medical records lookup for visit-specific documents
   const [medicalRecords, setMedicalRecords] = useState<any[]>([]);
   const [medicalRecordsLoadedForId, setMedicalRecordsLoadedForId] = useState<number | null>(null);
+  const medicalRecordsRefreshKeyRef = useRef(refreshKey);
   const [actingVisitDocKey, setActingVisitDocKey] = useState<string | null>(null);
 
   const activePatientIdRef = useRef<number | null>(null);
@@ -388,11 +398,16 @@ export const PatientDetailsView: React.FC<PatientDetailsViewProps> = ({
 
   // Fetch Prescriptions when patient is selected (cached per patientId)
   useEffect(() => {
-    if (!patientId || prescriptionsLoadedForId === patientId) {
+    if (
+      !patientId ||
+      (prescriptionsLoadedForId === patientId &&
+        prescriptionsRefreshKeyRef.current === refreshKey)
+    ) {
       return;
     }
 
     let cancelled = false;
+    prescriptionsRefreshKeyRef.current = refreshKey;
     setLoadingPrescriptions(true);
     setPrescriptionsError(null);
 
@@ -419,15 +434,19 @@ export const PatientDetailsView: React.FC<PatientDetailsViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [patientId, prescriptionsLoadedForId]);
+  }, [patientId, prescriptionsLoadedForId, refreshKey]);
 
   // Fetch Lab Orders & Lab Reports when patient is selected (cached per patientId)
   useEffect(() => {
-    if (!patientId || labLoadedForId === patientId) {
+    if (
+      !patientId ||
+      (labLoadedForId === patientId && labRefreshKeyRef.current === refreshKey)
+    ) {
       return;
     }
 
     let cancelled = false;
+    labRefreshKeyRef.current = refreshKey;
     setLoadingLab(true);
     setLabError(null);
 
@@ -470,14 +489,19 @@ export const PatientDetailsView: React.FC<PatientDetailsViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [patientId, labLoadedForId]);
+  }, [patientId, labLoadedForId, refreshKey]);
 
   // Fetch patient's medical records (for visit-specific attached documents)
   useEffect(() => {
-    if (!patientId || medicalRecordsLoadedForId === patientId) {
+    if (
+      !patientId ||
+      (medicalRecordsLoadedForId === patientId &&
+        medicalRecordsRefreshKeyRef.current === refreshKey)
+    ) {
       return;
     }
     let cancelled = false;
+    medicalRecordsRefreshKeyRef.current = refreshKey;
     listMedicalRecordsApi({ page: 1, size: 100 })
       .then((res: any) => {
         if (cancelled || activePatientIdRef.current !== patientId) return;
@@ -493,7 +517,7 @@ export const PatientDetailsView: React.FC<PatientDetailsViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [patientId, medicalRecordsLoadedForId]);
+  }, [patientId, medicalRecordsLoadedForId, refreshKey]);
 
   const doctorNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -992,6 +1016,11 @@ export const PatientDetailsView: React.FC<PatientDetailsViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <RefreshButton
+            onRefresh={onRefresh}
+            loading={loading || refreshing}
+            className="h-9 min-h-9 rounded-xl border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50 dark:border-white/10 dark:bg-slate-900 dark:text-neutral-300 dark:hover:bg-slate-800"
+          />
           <Button
             size="sm"
             variant="outline"

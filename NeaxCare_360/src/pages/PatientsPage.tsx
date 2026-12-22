@@ -1621,6 +1621,9 @@ export function PatientsPage() {
   const [selectedPatientId, setSelectedPatientId] = useState<number | null>(null);
   const [patientDetail, setPatientDetail] = useState<PatientApi | null>(null);
   const [drawerLoading, setDrawerLoading] = useState(false);
+  const [refreshingPatientView, setRefreshingPatientView] = useState(false);
+  const [patientViewRefreshKey, setPatientViewRefreshKey] = useState(0);
+  const patientViewRequestRef = useRef(0);
   const [history, setHistory] = useState<PatientHistoryItem[]>([]);
   const [documents, setDocuments] = useState<PatientDocument[]>([]);
   const [familyMembers, setFamilyMembers] = useState<FamilyMember[]>([]);
@@ -3211,6 +3214,8 @@ export function PatientsPage() {
         return next;
       });
       if (selectedPatientId === deleteConfirm.id) {
+        patientViewRequestRef.current += 1;
+        setRefreshingPatientView(false);
         setSelectedPatientId(null);
         setPatientDetail(null);
       }
@@ -3239,6 +3244,8 @@ export function PatientsPage() {
         return next;
       });
       if (selectedPatientId === deleteConfirm.id) {
+        patientViewRequestRef.current += 1;
+        setRefreshingPatientView(false);
         setSelectedPatientId(null);
         setPatientDetail(null);
       }
@@ -3371,6 +3378,8 @@ export function PatientsPage() {
   };
 
   const openPatientDrawer = async (id: number, initialPatient?: PatientApi | null) => {
+    patientViewRequestRef.current += 1;
+    setRefreshingPatientView(false);
     const seeded = initialPatient ? normalizePatientRecord(initialPatient) : null;
     setSelectedPatientId(id);
     setDrawerLoading(true);
@@ -3438,6 +3447,95 @@ export function PatientsPage() {
       if (!seeded) setSelectedPatientId(null);
     } finally {
       setDrawerLoading(false);
+    }
+  };
+
+  const refreshPatientView = async () => {
+    if (selectedPatientId == null || refreshingPatientView) return;
+
+    const id = selectedPatientId;
+    const requestId = ++patientViewRequestRef.current;
+    setRefreshingPatientView(true);
+
+    try {
+      const [detailResult, historyResult, documentsResult, familyResult] =
+        await Promise.allSettled([
+          fetchPatientProfileForDrawer(id),
+          getPatientHistoryApi(id),
+          listPatientDocumentsApi(id),
+          listFamilyMembersApi(id),
+        ] as const);
+
+      if (requestId !== patientViewRequestRef.current) return;
+
+      const errors: unknown[] = [];
+      if (detailResult.status === 'fulfilled') {
+        const detail = normalizePatientRecord(detailResult.value.data ?? detailResult.value);
+        if (detail) {
+          setPatientDetail((current) => ({
+            ...current,
+            ...detail,
+            barcode_number: detail.barcode_number || current?.barcode_number,
+            hospital_name: detail.hospital_name || current?.hospital_name,
+            hospital_id: detail.hospital_id ?? current?.hospital_id,
+            age: detail.age ?? current?.age,
+            phone: detail.phone || current?.phone || '',
+          }));
+        }
+      } else {
+        errors.push(detailResult.reason);
+      }
+
+      if (historyResult.status === 'fulfilled') {
+        const refreshedHistory = await resolveVisitHistory(id, historyResult.value);
+        if (requestId !== patientViewRequestRef.current) return;
+        setHistory(refreshedHistory);
+      } else {
+        errors.push(historyResult.reason);
+      }
+
+      if (documentsResult.status === 'fulfilled') {
+        const docsData: any = documentsResult.value?.data ?? documentsResult.value;
+        const docsList = Array.isArray(docsData)
+          ? docsData
+          : Array.isArray(docsData?.data)
+            ? docsData.data
+            : Array.isArray(docsData?.items)
+              ? docsData.items
+              : [];
+        setDocuments(docsList);
+      } else {
+        errors.push(documentsResult.reason);
+      }
+
+      if (familyResult.status === 'fulfilled') {
+        const family = familyResult.value?.data;
+        setFamilyMembers(Array.isArray(family) ? family : []);
+      } else {
+        errors.push(familyResult.reason);
+      }
+
+      if (showAppointmentsView) {
+        const appointmentsResult = await Promise.allSettled([
+          getPatientAppointmentsApi(id),
+        ] as const);
+        if (requestId !== patientViewRequestRef.current) return;
+        const [appointments] = appointmentsResult;
+        if (appointments.status === 'fulfilled') {
+          setPatientAppointments(appointments.value?.data ?? []);
+        } else {
+          errors.push(appointments.reason);
+        }
+      }
+
+      setPatientViewRefreshKey((current) => current + 1);
+      if (errors.length > 0) showApiError(errors[0]);
+    } catch (err) {
+      if (requestId === patientViewRequestRef.current) showApiError(err);
+    } finally {
+      if (requestId === patientViewRequestRef.current) {
+        setRefreshingPatientView(false);
+      }
     }
   };
 
@@ -4506,7 +4604,10 @@ export function PatientsPage() {
           admissionStatus={selectedPatientAdmissionStatus}
           showAppointmentsView={showAppointmentsView}
           loadingAppointments={loadingAppointments}
+          refreshing={refreshingPatientView}
+          refreshKey={patientViewRefreshKey}
           patientAppointments={patientAppointments}
+          onRefresh={refreshPatientView}
           onToggleAppointmentsView={async () => {
             if (showAppointmentsView) {
               setShowAppointmentsView(false);
@@ -4535,6 +4636,8 @@ export function PatientsPage() {
             }
           }}
           onBack={() => {
+            patientViewRequestRef.current += 1;
+            setRefreshingPatientView(false);
             setSelectedPatientId(null);
             setPatientDetail(null);
             setShowAppointmentsView(false);
