@@ -296,6 +296,29 @@ export const AppointmentsPage: React.FC = () => {
     (currentUser?.role || activeRole || '').toLowerCase()
   );
   const [appointmentsList, setAppointmentsList] = useState<Appointment[]>([]);
+  const workflowStatusOverridesRef = useRef<Record<string, Appointment['status']>>({});
+  const applyWorkflowStatusOverride = useCallback((appointment: Appointment): Appointment => {
+    const status = workflowStatusOverridesRef.current[String(appointment.id)];
+    return status ? { ...appointment, status } : appointment;
+  }, []);
+  const setWorkflowAppointmentStatus = (appointmentId: string, status: Appointment['status']) => {
+    workflowStatusOverridesRef.current = {
+      ...workflowStatusOverridesRef.current,
+      [String(appointmentId)]: status,
+    };
+    setSelectedApptDetails((current) =>
+      current && String(current.id) === String(appointmentId)
+        ? { ...current, status }
+        : current
+    );
+    setAppointmentsList((prev) =>
+      prev.map((appointment) =>
+        String(appointment.id) === String(appointmentId)
+          ? { ...appointment, status }
+          : appointment
+      )
+    );
+  };
   const [offlineCacheNotice, setOfflineCacheNotice] = useState<{ lastSyncedAt: number | null } | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Scheduled' | 'Completed' | 'Cancelled'>('All');
@@ -505,7 +528,7 @@ export const AppointmentsPage: React.FC = () => {
   }, []);
 
   const loadAppointmentDetails = useCallback(async (appt: Appointment) => {
-    const initial = enrichAppointmentWithBed(appt);
+    const initial = applyWorkflowStatusOverride(enrichAppointmentWithBed(appt));
     setSelectedApptDetails(initial);
     setSelectedDateForPopup(null);
 
@@ -517,7 +540,9 @@ export const AppointmentsPage: React.FC = () => {
         if (res?.data || res?.appointment || res?.id) {
           const item = res?.data ?? res?.appointment ?? res;
           const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
-          detailed = mapApiAppointmentToFrontend(item, lookups, { preserveScheduledStatus: true });
+          detailed = applyWorkflowStatusOverride(
+            mapApiAppointmentToFrontend(item, lookups, { preserveScheduledStatus: true })
+          );
           // Keep the list's Waiting status when API still reports pending and
           // the date heuristic would otherwise mark the visit completed.
           if (
@@ -574,7 +599,7 @@ export const AppointmentsPage: React.FC = () => {
     } finally {
       setBedAllocationChecking(false);
     }
-  }, [dbPatients, dbDoctors, enrichAppointmentWithBed, appointmentNeedsBedLookup, resolveAppointmentBedAllocation]);
+  }, [dbPatients, dbDoctors, enrichAppointmentWithBed, appointmentNeedsBedLookup, resolveAppointmentBedAllocation, applyWorkflowStatusOverride]);
 
   const handleOpenAppointmentDetails = (appt: Appointment) => {
     void loadAppointmentDetails(appt);
@@ -1119,7 +1144,7 @@ export const AppointmentsPage: React.FC = () => {
         return false;
       }
       setOfflineCacheNotice({ lastSyncedAt: meta?.lastSyncedAt ?? null });
-      setAppointmentsList(cached);
+      setAppointmentsList(cached.map(applyWorkflowStatusOverride));
       setTotalItems(cached.length);
       setTotalPages(Math.max(1, Math.ceil(cached.length / pageSize)));
       const [cachedPatients, cachedDoctors] = await Promise.all([
@@ -1598,9 +1623,10 @@ export const AppointmentsPage: React.FC = () => {
       }
 
       setOfflineCacheNotice(null);
-      setAppointmentsList(fetched);
-      if (fetched.length > 0) {
-        void saveOfflineAppointments(fetched);
+      const appointmentsWithWorkflowStatus = fetched.map(applyWorkflowStatusOverride);
+      setAppointmentsList(appointmentsWithWorkflowStatus);
+      if (appointmentsWithWorkflowStatus.length > 0) {
+        void saveOfflineAppointments(appointmentsWithWorkflowStatus);
       }
     } catch (err: any) {
       if (isNetworkFailureError(err) || isBrowserOffline()) {
@@ -2315,25 +2341,8 @@ export const AppointmentsPage: React.FC = () => {
       const targetId = isNaN(apptIdNum) ? apptId : apptIdNum;
       const res = await checkOutAppointmentApi(targetId);
       if (!res?.success) throw new Error(res?.message || 'Unable to check out appointment.');
-      const returnedStatus = String(
-        res?.data?.appointment_status || (res?.data as any)?.status || ''
-      )
-        .toLowerCase()
-        .replace(/[_-]+/g, ' ')
-        .trim();
-      if (returnedStatus === 'completed' || returnedStatus === 'done' || returnedStatus === 'finished') {
-        try {
-          await updateAppointmentApi(targetId, { appointment_status: 'Checked-Out' } as any);
-        } catch {
-          try {
-            await updateAppointmentApi(targetId, { appointment_status: 'checked_out' } as any);
-          } catch {
-            // Keep check-out separated from appointment completion
-          }
-        }
-      }
+      setWorkflowAppointmentStatus(apptId, 'Checked-Out');
       showStatus(t('appointmentManagement.toasts.checkedOut'), 'success');
-      await refreshWorkflowAppointment(apptId);
     } catch (err: any) {
       showStatus(getMutationError(err, t('appointmentManagement.toasts.checkOutFailed')), 'error');
     } finally {
@@ -2350,13 +2359,8 @@ export const AppointmentsPage: React.FC = () => {
       const targetId = isNaN(apptIdNum) ? apptId : apptIdNum;
       const res = await completeQueueTokenApi(targetId);
       if (!res?.success) throw new Error(res?.message || 'Unable to complete queue token.');
-      try {
-        await updateAppointmentApi(targetId, { appointment_status: 'Completed' } as any);
-      } catch (updateErr) {
-        console.warn(`updateAppointmentApi for Completed failed for ${targetId}:`, updateErr);
-      }
+      setWorkflowAppointmentStatus(apptId, 'Completed');
       showStatus(t('appointmentManagement.toasts.queueCompleted'), 'success');
-      await refreshWorkflowAppointment(apptId);
     } catch (err: any) {
       showStatus(getMutationError(err, t('appointmentManagement.toasts.queueCompleteFailed')), 'error');
     } finally {
