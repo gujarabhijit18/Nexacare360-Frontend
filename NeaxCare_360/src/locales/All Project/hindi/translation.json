@@ -176,6 +176,8 @@
     "detail": {
       "todayBadge": "आज",
       "visitType": "विज़िट प्रकार",
+      "appointmentStatus": "अपॉइंटमेंट स्थिति",
+      "tokenStatus": "टोकन स्थिति",
       "physician": "चिकित्सक",
       "timing": "समय",
       "journeyTitle": "अपॉइंटमेंट यात्रा",

@@ -176,6 +176,8 @@
     "detail": {
       "todayBadge": "Today",
       "visitType": "Visit Type",
+      "appointmentStatus": "Appointment Status",
+      "tokenStatus": "Token Status",
       "physician": "Physician",
       "timing": "Timing",
       "journeyTitle": "Appointment Journey",

@@ -43,6 +43,7 @@ import {
   Appointment,
   AppointmentBedAllocation,
   mapApiAppointmentToFrontend,
+  formatStatusLabel,
   buildAppointmentNameLookups,
   enrichAppointmentsWithNames,
   isScheduledApiAppointment,
@@ -301,20 +302,58 @@ export const AppointmentsPage: React.FC = () => {
     const status = workflowStatusOverridesRef.current[String(appointment.id)];
     return status ? { ...appointment, status } : appointment;
   }, []);
-  const setWorkflowAppointmentStatus = (appointmentId: string, status: Appointment['status']) => {
+  const setWorkflowAppointmentStatus = (
+    appointmentId: string,
+    status: Appointment['status'],
+    response?: unknown
+  ) => {
+    const getRecord = (value: unknown): Record<string, unknown> =>
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? value as Record<string, unknown>
+        : {};
+    const responseRecord = getRecord(response);
+    const responseData = getRecord(responseRecord.data);
+    const nestedResponseData = getRecord(responseData.data);
+    const statusRecords = [
+      responseRecord,
+      responseData,
+      nestedResponseData,
+    ];
+    const appointmentStatus = statusRecords
+      .map((record) => record.appointment_status ?? record.appointmentStatus)
+      .find((value) => value != null && String(value).trim() !== '');
+    const tokenStatus = statusRecords
+      .map((record) =>
+        record.token_status ??
+        record.tokenStatus ??
+        record.queue_status ??
+        record.queueStatus
+      )
+      .find((value) => value != null && String(value).trim() !== '');
+    const statusUpdates: Partial<Appointment> = {
+      ...(appointmentStatus != null
+        ? { appointmentStatus: formatStatusLabel(appointmentStatus) }
+        : {}),
+      ...(tokenStatus != null
+        ? {
+            tokenStatus: formatStatusLabel(tokenStatus),
+            queueStatus: String(tokenStatus),
+          }
+        : {}),
+    };
     workflowStatusOverridesRef.current = {
       ...workflowStatusOverridesRef.current,
       [String(appointmentId)]: status,
     };
     setSelectedApptDetails((current) =>
       current && String(current.id) === String(appointmentId)
-        ? { ...current, status }
+        ? { ...current, status, ...statusUpdates }
         : current
     );
     setAppointmentsList((prev) =>
       prev.map((appointment) =>
         String(appointment.id) === String(appointmentId)
-          ? { ...appointment, status }
+          ? { ...appointment, status, ...statusUpdates }
           : appointment
       )
     );
@@ -2359,7 +2398,7 @@ export const AppointmentsPage: React.FC = () => {
       const targetId = isNaN(apptIdNum) ? apptId : apptIdNum;
       const res = await completeQueueTokenApi(targetId);
       if (!res?.success) throw new Error(res?.message || 'Unable to complete queue token.');
-      setWorkflowAppointmentStatus(apptId, 'Completed');
+      setWorkflowAppointmentStatus(apptId, 'Completed', res);
       showStatus(t('appointmentManagement.toasts.queueCompleted'), 'success');
     } catch (err: any) {
       showStatus(getMutationError(err, t('appointmentManagement.toasts.queueCompleteFailed')), 'error');
@@ -4236,14 +4275,13 @@ export const AppointmentsPage: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className={`text-[8.5px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full border ${(selectedApptDetails.status === 'Completed' || selectedApptDetails.status === 'Checked-Out') ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/20 text-emerald-700' :
-                    selectedApptDetails.status === 'Waiting' ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20 text-amber-700' :
-                      selectedApptDetails.status === 'Admitted' ? 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700' :
-                        selectedApptDetails.status === 'Confirmed' ? 'bg-sky-50 dark:bg-sky-500/10 border-sky-200 dark:border-sky-500/20 text-sky-700' :
-                          selectedApptDetails.status === 'Checked-In' ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20 text-amber-700' :
-                            selectedApptDetails.status === 'Cancelled' ? 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700' :
-                              'bg-indigo-50 dark:bg-indigo-500/10 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300'}`}>
-                    {translateStatus(selectedApptDetails.status)}
+                  <span className={`text-[8.5px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full border ${selectedApptDetails.appointmentStatus === 'Completed' ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/20 text-emerald-700' :
+                    selectedApptDetails.appointmentStatus === 'Confirmed' ? 'bg-sky-50 dark:bg-sky-500/10 border-sky-200 dark:border-sky-500/20 text-sky-700' :
+                      selectedApptDetails.appointmentStatus === 'Cancelled' ? 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700' :
+                        'bg-indigo-50 dark:bg-indigo-500/10 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300'}`}>
+                    {selectedApptDetails.appointmentStatus
+                      ? translateStatus(selectedApptDetails.appointmentStatus)
+                      : t('appointmentManagement.detail.notAvailable')}
                   </span>
                   <button
                     onClick={() => setSelectedApptDetails(null)}
@@ -4280,10 +4318,26 @@ export const AppointmentsPage: React.FC = () => {
                     />
                     <DetailViewField label={t('appointmentManagement.detail.timing')} value={selectedApptDetails.time} variant="mono" />
                     <DetailViewField
-                      label={t('common.status')}
-                      value={translateStatus(selectedApptDetails.status)}
-                      variant="badge"
-                      badgeActive={selectedApptDetails.status === 'Completed'}
+                      label={t('appointmentManagement.detail.appointmentStatus')}
+                      value={
+                        selectedApptDetails.appointmentStatus
+                          ? translateStatus(selectedApptDetails.appointmentStatus)
+                          : t('appointmentManagement.detail.notAvailable')
+                      }
+                      variant={selectedApptDetails.appointmentStatus ? 'badge' : 'default'}
+                      badgeActive={
+                        selectedApptDetails.appointmentStatus !== 'Cancelled'
+                      }
+                    />
+                    <DetailViewField
+                      label={t('appointmentManagement.detail.tokenStatus')}
+                      value={
+                        selectedApptDetails.tokenStatus
+                          ? translateStatus(selectedApptDetails.tokenStatus)
+                          : t('appointmentManagement.detail.notAvailable')
+                      }
+                      variant={selectedApptDetails.tokenStatus ? 'badge' : 'default'}
+                      badgeActive={selectedApptDetails.tokenStatus !== 'Cancelled'}
                     />
                   </DetailViewGrid>
 
