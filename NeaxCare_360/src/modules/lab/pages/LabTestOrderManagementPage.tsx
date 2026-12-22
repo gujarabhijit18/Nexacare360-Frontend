@@ -777,73 +777,40 @@ export function LabTestOrderManagementPage() {
       toast.error(t('labTestOrderManagementPage.createModal.selectAppointment', 'Select Appointment'));
       return;
     }
-    if (!selectedDoctorId && !prescriptionDoctorName) {
-      toast.error(t('labTestOrderManagementPage.createModal.selectDoctor', 'Select Appointment to fill doctor'));
-      return;
-    }
 
     setIsCreatingOrders(true);
-    const createdTests: string[] = [];
-    const failedTests: Array<{ testType: string; error: unknown }> = [];
-
     try {
-      for (const testType of selectedTestTypes) {
-        try {
-          await createOrderFromPrescription({
-            patientName: prescriptionPatientName,
-            doctorName: prescriptionDoctorName,
-            testType,
-            priority: prescriptionPriority,
-            notes: prescriptionNotes,
-            doctorId: Number(selectedDoctorId),
-            appointmentId: Number(selectedAppointmentId),
-            skipRefresh: true,
-          });
-          createdTests.push(testType);
-        } catch (err) {
-          failedTests.push({ testType, error: err });
-        }
-      }
+      await createOrderFromPrescription({
+        patientName: prescriptionPatientName,
+        doctorName: prescriptionDoctorName,
+        testTypes: selectedTestTypes,
+        priority: prescriptionPriority,
+        notes: prescriptionNotes,
+        doctorId: selectedDoctorId ? Number(selectedDoctorId) : null,
+        appointmentId: Number(selectedAppointmentId),
+        skipRefresh: true,
+      });
 
-      if (createdTests.length > 0) {
-        await refreshOrders();
-        fetchOrders();
-      }
+      await refreshOrders();
+      fetchOrders();
 
-      if (failedTests.length === 0) {
-        toast.success(
-          createdTests.length === 1
-            ? t('labTestOrderManagementPage.toasts.orderCreated', 'Test order created successfully!')
-            : t('labTestOrderManagementPage.toasts.multipleOrdersCreated', '{{count}} test orders created successfully!', {
-                count: createdTests.length,
-              })
-        );
-        setShowCreateModal(false);
-        setPrescriptionPatientName('');
-        setPrescriptionDoctorName('');
-        setSelectedTestTypes([]);
-        setTestTypeSearch('');
-        setPrescriptionPriority('Normal');
-        setPrescriptionNotes('');
-        setSelectedAppointmentId('');
-        setSelectedDoctorId('');
-      } else if (createdTests.length > 0) {
-        toast.success(
-          t('labTestOrderManagementPage.toasts.partialOrdersCreated', '{{count}} test order(s) created.', {
-            count: createdTests.length,
-          })
-        );
-        showApiError(
-          failedTests[0].error,
-          t('labTestOrderManagementPage.toasts.someOrdersFailed', 'Some test orders could not be created.')
-        );
-        setSelectedTestTypes(failedTests.map((f) => f.testType));
-      } else {
-        showApiError(
-          failedTests[0]?.error,
-          t('labTestOrderManagementPage.toasts.orderCreateFailed', 'Failed to create test order.')
-        );
-      }
+      toast.success(
+        t('labTestOrderManagementPage.toasts.orderCreated', 'Test order created successfully!')
+      );
+      setShowCreateModal(false);
+      setPrescriptionPatientName('');
+      setPrescriptionDoctorName('');
+      setSelectedTestTypes([]);
+      setTestTypeSearch('');
+      setPrescriptionPriority('Normal');
+      setPrescriptionNotes('');
+      setSelectedAppointmentId('');
+      setSelectedDoctorId('');
+    } catch (err) {
+      showApiError(
+        err,
+        t('labTestOrderManagementPage.toasts.orderCreateFailed', 'Failed to create test order.')
+      );
     } finally {
       setIsCreatingOrders(false);
     }

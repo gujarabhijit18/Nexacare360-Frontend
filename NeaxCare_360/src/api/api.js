@@ -5542,8 +5542,42 @@ export const listLabOrdersApi = async (params = {}) => {
   );
 };
 
-export const createLabOrderApi = async (payload) =>
-  handleApiRequest(() => api.post("/lab/orders", payload));
+export const createLabOrderApi = async (payload) => {
+  clearApiCache("/lab/orders");
+  const hospitalId = payload?.hospital_id ?? resolveTenantHospitalId();
+  const rawIds = Array.isArray(payload?.lab_test_ids)
+    ? payload.lab_test_ids
+    : payload?.lab_test_id != null
+      ? [payload.lab_test_id]
+      : [];
+  const labTestIds = rawIds
+    .map((id) => Number(id))
+    .filter((id) => Number.isFinite(id) && id > 0);
+
+  const cleanPayload = {
+    patient_id: Number(payload?.patient_id),
+    doctor_id:
+      payload?.doctor_id != null && Number(payload.doctor_id) > 0
+        ? Number(payload.doctor_id)
+        : null,
+    lab_test_ids: labTestIds,
+    ...(payload?.appointment_id != null && Number(payload.appointment_id) > 0
+      ? { appointment_id: Number(payload.appointment_id) }
+      : {}),
+    priority: String(payload?.priority || "normal").toLowerCase(),
+    notes: payload?.notes ?? "",
+    ...(hospitalId != null && Number(hospitalId) > 0
+      ? { hospital_id: Number(hospitalId) }
+      : {}),
+  };
+
+  const config =
+    hospitalId != null && Number(hospitalId) > 0
+      ? { headers: { "X-Hospital-Id": String(hospitalId) } }
+      : undefined;
+
+  return handleApiRequest(() => api.post("/lab/orders", cleanPayload, config));
+};
 
 export const getLabOrderByIdApi = async (id) =>
   handleApiRequest(() =>

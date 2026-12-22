@@ -2131,11 +2131,13 @@ export declare const listLabOrdersApi: (params?: {
 
 export declare const createLabOrderApi: (payload: {
   patient_id: number;
-  lab_test_id: number;
+  lab_test_id?: number;
+  lab_test_ids?: number[];
   priority: string;
   notes?: string;
   doctor_id?: number | null;
   appointment_id?: number | null;
+  hospital_id?: number | null;
 }) => Promise<ApiResponse<LabOrder>>;
 
 export declare const getLabOrderByIdApi: (

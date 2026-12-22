@@ -383,11 +383,13 @@ interface LabContextType {
   createOrderFromPrescription: (orderData: {
     patientName: string;
     doctorName: string;
-    testType: string;
+    testType?: string;
+    testTypes?: string[];
     priority: 'Normal' | 'Urgent' | 'Critical';
     notes: string;
     doctorId?: number | null;
     appointmentId?: number | null;
+    hospitalId?: number | null;
     skipRefresh?: boolean;
   }) => Promise<void>;
 
@@ -735,22 +737,42 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const createOrderFromPrescription = async (orderData: {
     patientName: string;
     doctorName: string;
-    testType: string;
+    testType?: string;
+    testTypes?: string[];
     priority: 'Normal' | 'Urgent' | 'Critical';
     notes: string;
     doctorId?: number | null;
     appointmentId?: number | null;
+    hospitalId?: number | null;
     skipRefresh?: boolean;
   }) => {
-    const isDuplicate = testOrders.some(
-      o =>
-        o.patientName.toLowerCase().trim() === orderData.patientName.toLowerCase().trim() &&
-        o.testType.toLowerCase().trim() === orderData.testType.toLowerCase().trim() &&
-        (o.status === 'Pending' || o.status === 'In Progress')
-    );
+    const requestedTests = (
+      orderData.testTypes && orderData.testTypes.length > 0
+        ? orderData.testTypes
+        : orderData.testType
+          ? [orderData.testType]
+          : []
+    )
+      .map((t) => t.trim())
+      .filter(Boolean);
 
-    if (isDuplicate) {
-      throw new Error(`An active order for "${orderData.testType}" already exists for patient "${orderData.patientName}".`);
+    if (requestedTests.length === 0) {
+      throw new Error('At least one test is required.');
+    }
+
+    for (const testName of requestedTests) {
+      const isDuplicate = testOrders.some(
+        o =>
+          o.patientName.toLowerCase().trim() === orderData.patientName.toLowerCase().trim() &&
+          o.testType
+            .split(',')
+            .map((part) => part.trim().toLowerCase())
+            .includes(testName.toLowerCase()) &&
+          (o.status === 'Pending' || o.status === 'In Progress')
+      );
+      if (isDuplicate) {
+        throw new Error(`An active order for "${testName}" already exists for patient "${orderData.patientName}".`);
+      }
     }
 
     // Find patient ID if patientName matches
@@ -764,11 +786,17 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!matchPatient) throw new Error("Patient not found on backend.");
     const backendPatientId = matchPatient.id;
 
-    const matchTest = apiTests.find(
-      t => t.test_name.toLowerCase() === orderData.testType.toLowerCase()
-    );
-    if (!matchTest) throw new Error("Test not found on backend.");
-    const backendTestId = matchTest.id;
+    const labTestIds: number[] = [];
+    for (const testName of requestedTests) {
+      const matchTest = apiTests.find(
+        t => String(t.test_name || '').trim().toLowerCase() === testName.toLowerCase()
+      );
+      if (!matchTest) throw new Error(`Test "${testName}" not found on backend.`);
+      const numericTestId = Number(matchTest.id);
+      if (Number.isFinite(numericTestId) && numericTestId > 0 && !labTestIds.includes(numericTestId)) {
+        labTestIds.push(numericTestId);
+      }
+    }
 
     try {
       const parsedDoctorId = Number(orderData.doctorId);
@@ -793,11 +821,14 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       const payload = {
         patient_id: Number(backendPatientId),
-        lab_test_id: Number(backendTestId),
+        lab_test_ids: labTestIds,
         doctor_id: backendDoctorId,
         appointment_id: backendAppointmentId,
         priority: orderData.priority.toLowerCase(),
-        notes: orderData.notes
+        notes: orderData.notes,
+        ...(orderData.hospitalId != null && Number(orderData.hospitalId) > 0
+          ? { hospital_id: Number(orderData.hospitalId) }
+          : {}),
       };
 
       const res = await createLabOrderApi(payload);
