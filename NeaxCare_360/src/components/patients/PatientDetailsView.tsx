@@ -590,7 +590,7 @@ export const PatientDetailsView: React.FC<PatientDetailsViewProps> = ({
     if (direct) return direct;
     const deptId = record?.department_id ?? record?.departmentId;
     if (deptId != null) {
-      return departmentNameMap.get(String(deptId)) || `Department #${deptId}`;
+      return departmentNameMap.get(String(deptId)) || `Department ${deptId}`;
     }
     return '—';
   };
