@@ -13,6 +13,7 @@ import {
   FileText,
   AlertCircle,
   Calendar,
+  Clock,
   PlusCircle,
   Stethoscope,
   Zap,
@@ -2136,6 +2137,24 @@ export function NurseCommunicationPage() {
     [emergencyAlerts, assignedPatientIds]
   );
 
+  // KPI summary counts for the Emergency Alerts tab
+  const emergencyAlertStats = useMemo(() => {
+    let acknowledged = 0;
+    let pending = 0;
+    for (const a of assignedEmergencyAlerts) {
+      if (a.status === 'Acknowledged') {
+        acknowledged += 1;
+      } else {
+        pending += 1;
+      }
+    }
+    return {
+      total: assignedEmergencyAlerts.length,
+      acknowledged,
+      pending,
+    };
+  }, [assignedEmergencyAlerts]);
+
   // Filtered patient updates table rows
   const filteredUpdates = useMemo(() => {
     return assignedPatientUpdates.filter(u => {
@@ -2599,7 +2618,77 @@ export function NurseCommunicationPage() {
 
         {/* TAB 2: EMERGENCY ALERTS (GET /api/v1/nurse/emergency-alerts, GET /api/v1/nurse/emergency-alerts/{alert_id}, PUT /api/v1/nurse/emergency-alerts/{alert_id}, POST /api/v1/nurse/emergency-alert) */}
         {activeTab === 'emergency-alerts' && (
-          <div className="space-y-6">
+          <div className="space-y-5">
+            {/* KPI Summary Cards: Total Emergency Alerts, Acknowledged, Pending Alerts */}
+            <BentoGrid className="!grid !grid-cols-1 sm:!grid-cols-3 !gap-2.5 sm:!gap-3 min-w-0">
+              <BentoCell>
+                <StatCard
+                  title="Total Emergency Alerts"
+                  value={loadingEmergencyAlerts && assignedEmergencyAlerts.length === 0 ? '...' : emergencyAlertStats.total}
+                  icon={ShieldAlert}
+                  color="rose"
+                  className={cn(
+                    'cursor-pointer transition-all duration-200 h-full w-full min-w-0 hover:shadow-md',
+                    alertStatusFilter === 'ALL' && 'ring-2 ring-inset ring-rose-500/50 border-rose-500 bg-rose-50/40 dark:bg-rose-900/20'
+                  )}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setAlertStatusFilter('ALL')}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setAlertStatusFilter('ALL');
+                    }
+                  }}
+                />
+              </BentoCell>
+
+              <BentoCell>
+                <StatCard
+                  title="Acknowledged"
+                  value={loadingEmergencyAlerts && assignedEmergencyAlerts.length === 0 ? '...' : emergencyAlertStats.acknowledged}
+                  icon={ShieldCheck}
+                  color="emerald"
+                  className={cn(
+                    'cursor-pointer transition-all duration-200 h-full w-full min-w-0 hover:shadow-md',
+                    alertStatusFilter === 'Acknowledged' && 'ring-2 ring-inset ring-emerald-500/50 border-emerald-500 bg-emerald-50/40 dark:bg-emerald-900/20'
+                  )}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setAlertStatusFilter(prev => (prev === 'Acknowledged' ? 'ALL' : 'Acknowledged'))}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setAlertStatusFilter(prev => (prev === 'Acknowledged' ? 'ALL' : 'Acknowledged'));
+                    }
+                  }}
+                />
+              </BentoCell>
+
+              <BentoCell>
+                <StatCard
+                  title="Pending Alerts"
+                  value={loadingEmergencyAlerts && assignedEmergencyAlerts.length === 0 ? '...' : emergencyAlertStats.pending}
+                  icon={Clock}
+                  color="amber"
+                  showAlertDot={emergencyAlertStats.pending > 0}
+                  className={cn(
+                    'cursor-pointer transition-all duration-200 h-full w-full min-w-0 hover:shadow-md',
+                    alertStatusFilter === 'Pending' && 'ring-2 ring-inset ring-amber-500/50 border-amber-500 bg-amber-50/40 dark:bg-amber-900/20'
+                  )}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setAlertStatusFilter(prev => (prev === 'Pending' ? 'ALL' : 'Pending'))}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setAlertStatusFilter(prev => (prev === 'Pending' ? 'ALL' : 'Pending'));
+                    }
+                  }}
+                />
+              </BentoCell>
+            </BentoGrid>
+
             {/* Emergency Alerts Table Card */}
             <div className="bg-white dark:bg-slate-900 border border-neutral-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-neutral-100 dark:border-slate-800">
