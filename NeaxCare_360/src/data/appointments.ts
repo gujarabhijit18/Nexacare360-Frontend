@@ -23,6 +23,8 @@ export interface Appointment {
   appointmentNumber?: string;
   departmentId?: string;
   appointmentType?: string;
+  appointmentStatus?: string | null;
+  tokenStatus?: string | null;
   tokenNumber?: number | null;
   queueToken?: string | null;
   queueStatus?: string | null;
@@ -498,6 +500,29 @@ const normalizeStatusToken = (value: unknown): string =>
     .replace(/[_-]+/g, ' ')
     .trim();
 
+export const formatStatusLabel = (value: unknown): string | null => {
+  const token = normalizeStatusToken(value);
+  if (!token) return null;
+
+  const canonicalLabels: Record<string, string> = {
+    pending: 'Pending',
+    scheduled: 'Pending',
+    confirmed: 'Confirmed',
+    confirm: 'Confirmed',
+    completed: 'Completed',
+    complete: 'Completed',
+    waiting: 'Waiting',
+    cancelled: 'Cancelled',
+    canceled: 'Cancelled',
+    cancel: 'Cancelled',
+    'checked in': 'Checked-In',
+    'checked out': 'Checked-Out',
+    'in progress': 'In-Progress',
+  };
+
+  return canonicalLabels[token] || token.replace(/\b\w/g, (character) => character.toUpperCase());
+};
+
 const appointmentStatusFieldValues = (item: any): unknown[] => {
   if (!item) return [];
   return [
@@ -840,6 +865,19 @@ export function mapApiAppointmentToFrontend(
   const bedAllocation = hasActiveBedAllocation(normalizedBedAllocation) ? normalizedBedAllocation : null;
 
   const docIdStr = rawDocId != null && String(rawDocId).trim() !== '' && String(rawDocId) !== 'undefined' && String(rawDocId) !== 'null' ? String(rawDocId).trim() : (foundDoctor?.id != null ? String(foundDoctor.id) : undefined);
+  const rawTokenStatus =
+    item.token_status ??
+    item.tokenStatus ??
+    item.queue_status ??
+    item.queueStatus ??
+    item.queue?.status ??
+    item.token?.status;
+  const rawAppointmentStatus =
+    item.appointment_status ??
+    item.appointmentStatus ??
+    (rawTokenStatus == null && !isWaitingStatusToken(normalizeStatusToken(item.status))
+      ? item.status
+      : null);
 
   const rawConsultationFee =
     item.consultation_fee ??
@@ -876,6 +914,8 @@ export function mapApiAppointmentToFrontend(
     appointmentNumber: item.appointment_number || undefined,
     departmentId: item.department_id == null ? undefined : String(item.department_id),
     appointmentType: item.appointment_type || categoryType,
+    appointmentStatus: formatStatusLabel(rawAppointmentStatus),
+    tokenStatus: formatStatusLabel(rawTokenStatus),
     tokenNumber: item.token_number ?? null,
     queueToken: item.queue_token ?? null,
     queueStatus: item.queue_status ?? null,

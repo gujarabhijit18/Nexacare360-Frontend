@@ -101,7 +101,7 @@ export function printPatientBarcodeCard(patient: Patient, hospitalName = DEFAULT
   const name = getPatientDisplayName(patient);
   const registered = formatPatientRegistrationDate(patient.created_at);
 
-  const printWindow = window.open('', '_blank', 'noopener,noreferrer,width=720,height=520');
+  const printWindow = window.open('', '_blank', 'width=720,height=520');
   if (!printWindow) {
     throw new Error('Pop-up blocked. Allow pop-ups to print the barcode card.');
   }

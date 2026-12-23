@@ -298,7 +298,7 @@ function runValidation(
   if (mobileErr) errors.mobile = mobileErr;
 
   if (!values.gender) errors.gender = t('bookAppointment.validation.genderRequired');
-  if (values.age === '' || values.age < 0 || values.age > 120)
+  if (values.age !== '' && (values.age < 0 || values.age > 120))
     errors.age = t('bookAppointment.validation.ageRange');
   if (values.symptoms.trim().length < 5)
     errors.symptoms = t('bookAppointment.validation.symptomsMinLength');
@@ -932,15 +932,17 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
             Female: 'female',
             Other: 'other',
           };
-          const createRes = await createPatientApi({
-            first_name,
-            last_name,
-            gender: genderMap[form.gender],
-            dob: deriveDobFromAge(form.age as number),
-            phone: form.mobile,
-            status: 'active',
-            diagnosis: form.symptoms.trim() || '',
-          });
+          const patientPayload = new FormData();
+          patientPayload.append('first_name', first_name);
+          patientPayload.append('last_name', last_name);
+          patientPayload.append('gender', genderMap[form.gender]);
+          if (form.age !== '') {
+            patientPayload.append('dob', deriveDobFromAge(form.age));
+          }
+          patientPayload.append('phone', form.mobile);
+          patientPayload.append('status', 'active');
+          patientPayload.append('diagnosis', form.symptoms.trim());
+          const createRes = await createPatientApi(patientPayload);
           if (!createRes?.data?.id) {
             throw new Error(createRes?.message || t('bookAppointment.errors.createPatientFailed'));
           }
@@ -1244,7 +1246,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('bookAppointment.labels.age')} <span className="text-red-500">{t('common.required')}</span></label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('bookAppointment.labels.age')}</label>
                   <input
                     type="number"
                     min={0}

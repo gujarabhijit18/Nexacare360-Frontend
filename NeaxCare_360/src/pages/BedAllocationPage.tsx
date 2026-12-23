@@ -885,6 +885,9 @@ export function BedAllocationPage() {
   const navigate = useNavigate();
   const { activeRole } = useApp();
   const [floors, setFloors] = useState<Floor[]>([]);
+  const [apiFilteredFloors, setApiFilteredFloors] = useState<Floor[] | null>(null);
+  const [floorFilterRefreshVersion, setFloorFilterRefreshVersion] = useState(0);
+  const floorFilterRequestRef = useRef(0);
   const [patients, setPatients] = useState<PatientInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -977,6 +980,36 @@ export function BedAllocationPage() {
     });
     return items;
   }, []);
+
+  useEffect(() => {
+    const requestId = ++floorFilterRequestRef.current;
+    if (statusFilter === 'All' && roomTypeFilter === 'All') {
+      setApiFilteredFloors(null);
+      return;
+    }
+
+    setApiFilteredFloors(null);
+    const params: Record<string, string> = {};
+    if (statusFilter !== 'All') params.status = statusFilter;
+    if (roomTypeFilter !== 'All') params.room_type = roomTypeFilter;
+
+    void listFloorsApi(params)
+      .then((res) => {
+        if (floorFilterRequestRef.current !== requestId) return;
+        setApiFilteredFloors(unwrapList<BedApiFloor>(res).map(mapApiFloorToFloor));
+      })
+      .catch((error) => {
+        if (floorFilterRequestRef.current !== requestId) return;
+        setApiFilteredFloors(null);
+        showApiError(error, 'Unable to apply bed allocation filters.');
+      });
+
+    return () => {
+      if (floorFilterRequestRef.current === requestId) {
+        floorFilterRequestRef.current += 1;
+      }
+    };
+  }, [statusFilter, roomTypeFilter, floorFilterRefreshVersion]);
 
   const {
     data: logs = [],
@@ -1097,6 +1130,7 @@ export function BedAllocationPage() {
     if (showPageLoading) setLoading(true);
     try {
       const floorList = await refreshFloors();
+      setFloorFilterRefreshVersion((version) => version + 1);
       await Promise.all([
         refreshAnalytics(),
         refreshPatients(floorList),
@@ -1130,6 +1164,7 @@ export function BedAllocationPage() {
   const refreshAfterMutation = useCallback(async () => {
     try {
       const floorList = await refreshFloors();
+      setFloorFilterRefreshVersion((version) => version + 1);
       await Promise.all([
         refreshAnalytics(),
         refreshPatients(floorList),
@@ -1939,7 +1974,7 @@ export function BedAllocationPage() {
 
   // --- FILTERS & HIERARCHY TREE LOGIC ---
   const filteredFloors = useMemo(() => {
-    return floors.map(f => {
+    return (apiFilteredFloors ?? floors).map(f => {
       const floorMatchesQuery = searchQuery.trim()
         ? f.name.toLowerCase().includes(searchQuery.toLowerCase().trim()) ||
         f.type.toLowerCase().includes(searchQuery.toLowerCase().trim())
@@ -1983,7 +2018,7 @@ export function BedAllocationPage() {
       }
       return f.rooms.length > 0 || roomTypeFilter === 'All';
     });
-  }, [floors, searchQuery, statusFilter, roomTypeFilter]);
+  }, [floors, apiFilteredFloors, searchQuery, statusFilter, roomTypeFilter]);
 
   // --- ANALYTICS CHARTS GENERATORS ---
   const occupancyPieData = [

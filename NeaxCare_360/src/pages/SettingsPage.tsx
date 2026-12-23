@@ -59,32 +59,6 @@ function applyCompactMode(enabled: boolean) {
         html.compact-mode table tr {
           height: auto !important;
         }
-        html.compact-mode .py-4 {
-          padding-top: 0.5rem !important;
-          padding-bottom: 0.5rem !important;
-        }
-        html.compact-mode .py-3 {
-          padding-top: 0.375rem !important;
-          padding-bottom: 0.375rem !important;
-        }
-        html.compact-mode .p-6 {
-          padding: 1rem !important;
-        }
-        html.compact-mode .p-5 {
-          padding: 0.75rem !important;
-        }
-        html.compact-mode .space-y-6 > :not([hidden]) ~ :not([hidden]) {
-          margin-top: 0.875rem !important;
-        }
-        html.compact-mode .space-y-4 > :not([hidden]) ~ :not([hidden]) {
-          margin-top: 0.625rem !important;
-        }
-        html.compact-mode .gap-6 {
-          gap: 0.875rem !important;
-        }
-        html.compact-mode .gap-4 {
-          gap: 0.625rem !important;
-        }
       `;
       document.head.appendChild(styleEl);
     }
@@ -142,9 +116,9 @@ const ToggleSwitch: React.FC<{ enabled: boolean; onChange: () => void; disabled?
     onClick={onChange}
     disabled={disabled}
     type="button"
-    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${enabled ? 'bg-indigo-500' : 'bg-neutral-600'} ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${enabled ? 'bg-indigo-500' : 'bg-neutral-600'} ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
   >
-    <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${enabled ? 'translate-x-6' : 'translate-x-1'}`} />
+    <span className={`inline-block h-4 w-4 shrink-0 transform rounded-full bg-white transition-transform ${enabled ? 'translate-x-6' : 'translate-x-1'}`} />
   </button>
 );
 

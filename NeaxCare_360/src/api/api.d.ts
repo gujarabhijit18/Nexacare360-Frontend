@@ -1,4 +1,6 @@
 
+import type { AxiosInstance } from "axios";
+
 export type AvailabilityStatus = 'available' | 'unavailable' | 'on_leave';
 
 export interface Doctor {
@@ -273,6 +275,7 @@ export declare const hasApiAccessToken: () => boolean;
 export declare const setLoggingOutFlag: (val?: boolean) => void;
 export declare const resetSessionExpiredFlag: () => void;
 export declare const handleGlobalSessionExpiration: () => void;
+export declare const installSessionExpiryInterceptor: (client: AxiosInstance) => void;
 export declare const isJwtTokenExpired: (token: string | null | undefined) => boolean;
 
 export declare const getBulkDoctorTemplateApi: () => Promise<Blob>;
@@ -1688,7 +1691,7 @@ export interface BedIcuAnalytics {
   icu_utilization_percentage: number;
 }
 
-export declare const listFloorsApi: () => Promise<ApiResponse<BedApiFloor[]>>;
+export declare const listFloorsApi: (params?: Record<string, unknown>) => Promise<ApiResponse<BedApiFloor[]>>;
 export declare const getFloorApi: (floorId: number | string) => Promise<ApiResponse<BedApiFloor>>;
 export declare const listBedsApi: (params?: Record<string, unknown>) => Promise<ApiResponse<BedApiBed[]>>;
 export declare const getBedApi: (bedId: number | string) => Promise<ApiResponse<BedApiBed>>;

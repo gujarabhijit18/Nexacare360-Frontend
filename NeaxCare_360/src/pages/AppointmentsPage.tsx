@@ -43,6 +43,7 @@ import {
   Appointment,
   AppointmentBedAllocation,
   mapApiAppointmentToFrontend,
+  formatStatusLabel,
   buildAppointmentNameLookups,
   enrichAppointmentsWithNames,
   isScheduledApiAppointment,
@@ -153,6 +154,9 @@ function translateAppointmentStatus(status: string, t: TFunction): string {
   const key = APPOINTMENT_STATUS_I18N_KEY[status];
   return key ? t(key) : status;
 }
+
+const normalizeAdmissionStatusFilter = (status: unknown): string =>
+  String(status ?? '').toLowerCase().replace(/[_-]+/g, ' ').trim();
 
 const WARD_OPTION_I18N_KEY: Record<string, string> = {
   'General Ward': 'appointmentManagement.wards.generalWard',
@@ -296,6 +300,67 @@ export const AppointmentsPage: React.FC = () => {
     (currentUser?.role || activeRole || '').toLowerCase()
   );
   const [appointmentsList, setAppointmentsList] = useState<Appointment[]>([]);
+  const workflowStatusOverridesRef = useRef<Record<string, Appointment['status']>>({});
+  const applyWorkflowStatusOverride = useCallback((appointment: Appointment): Appointment => {
+    const status = workflowStatusOverridesRef.current[String(appointment.id)];
+    return status ? { ...appointment, status } : appointment;
+  }, []);
+  const setWorkflowAppointmentStatus = (
+    appointmentId: string,
+    status: Appointment['status'],
+    response?: unknown
+  ) => {
+    const getRecord = (value: unknown): Record<string, unknown> =>
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? value as Record<string, unknown>
+        : {};
+    const responseRecord = getRecord(response);
+    const responseData = getRecord(responseRecord.data);
+    const nestedResponseData = getRecord(responseData.data);
+    const statusRecords = [
+      responseRecord,
+      responseData,
+      nestedResponseData,
+    ];
+    const appointmentStatus = statusRecords
+      .map((record) => record.appointment_status ?? record.appointmentStatus)
+      .find((value) => value != null && String(value).trim() !== '');
+    const tokenStatus = statusRecords
+      .map((record) =>
+        record.token_status ??
+        record.tokenStatus ??
+        record.queue_status ??
+        record.queueStatus
+      )
+      .find((value) => value != null && String(value).trim() !== '');
+    const statusUpdates: Partial<Appointment> = {
+      ...(appointmentStatus != null
+        ? { appointmentStatus: formatStatusLabel(appointmentStatus) }
+        : {}),
+      ...(tokenStatus != null
+        ? {
+            tokenStatus: formatStatusLabel(tokenStatus),
+            queueStatus: String(tokenStatus),
+          }
+        : {}),
+    };
+    workflowStatusOverridesRef.current = {
+      ...workflowStatusOverridesRef.current,
+      [String(appointmentId)]: status,
+    };
+    setSelectedApptDetails((current) =>
+      current && String(current.id) === String(appointmentId)
+        ? { ...current, status, ...statusUpdates }
+        : current
+    );
+    setAppointmentsList((prev) =>
+      prev.map((appointment) =>
+        String(appointment.id) === String(appointmentId)
+          ? { ...appointment, status, ...statusUpdates }
+          : appointment
+      )
+    );
+  };
   const [offlineCacheNotice, setOfflineCacheNotice] = useState<{ lastSyncedAt: number | null } | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Scheduled' | 'Completed' | 'Cancelled'>('All');
@@ -505,7 +570,7 @@ export const AppointmentsPage: React.FC = () => {
   }, []);
 
   const loadAppointmentDetails = useCallback(async (appt: Appointment) => {
-    const initial = enrichAppointmentWithBed(appt);
+    const initial = applyWorkflowStatusOverride(enrichAppointmentWithBed(appt));
     setSelectedApptDetails(initial);
     setSelectedDateForPopup(null);
 
@@ -517,7 +582,9 @@ export const AppointmentsPage: React.FC = () => {
         if (res?.data || res?.appointment || res?.id) {
           const item = res?.data ?? res?.appointment ?? res;
           const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
-          detailed = mapApiAppointmentToFrontend(item, lookups, { preserveScheduledStatus: true });
+          detailed = applyWorkflowStatusOverride(
+            mapApiAppointmentToFrontend(item, lookups, { preserveScheduledStatus: true })
+          );
           // Keep the list's Waiting status when API still reports pending and
           // the date heuristic would otherwise mark the visit completed.
           if (
@@ -574,7 +641,7 @@ export const AppointmentsPage: React.FC = () => {
     } finally {
       setBedAllocationChecking(false);
     }
-  }, [dbPatients, dbDoctors, enrichAppointmentWithBed, appointmentNeedsBedLookup, resolveAppointmentBedAllocation]);
+  }, [dbPatients, dbDoctors, enrichAppointmentWithBed, appointmentNeedsBedLookup, resolveAppointmentBedAllocation, applyWorkflowStatusOverride]);
 
   const handleOpenAppointmentDetails = (appt: Appointment) => {
     void loadAppointmentDetails(appt);
@@ -674,6 +741,7 @@ export const AppointmentsPage: React.FC = () => {
   const [advDoctorId, setAdvDoctorId] = useState<string>('');
   const [advDepartmentId, setAdvDepartmentId] = useState<string>('');
   const [advStatus, setAdvStatus] = useState<string>('');
+  const [advAdmissionStatus, setAdvAdmissionStatus] = useState<string>('');
   const [advAppointmentDate, setAdvAppointmentDate] = useState<string>('');
   const [advDepartments, setAdvDepartments] = useState<any[]>([]);
 
@@ -683,6 +751,7 @@ export const AppointmentsPage: React.FC = () => {
   const [tempDoctorId, setTempDoctorId] = useState<string>('');
   const [tempDepartmentId, setTempDepartmentId] = useState<string>('');
   const [tempStatus, setTempStatus] = useState<string>('');
+  const [tempAdmissionStatus, setTempAdmissionStatus] = useState<string>('');
   const [tempAppointmentDate, setTempAppointmentDate] = useState<string>('');
   const [tempStartDate, setTempStartDate] = useState('');
   const [tempEndDate, setTempEndDate] = useState('');
@@ -1012,11 +1081,12 @@ export const AppointmentsPage: React.FC = () => {
       setTempDoctorId(advDoctorId);
       setTempDepartmentId(advDepartmentId);
       setTempStatus(advStatus);
+      setTempAdmissionStatus(advAdmissionStatus);
       setTempAppointmentDate(advAppointmentDate);
       setTempStartDate(customStartDate);
       setTempEndDate(customEndDate);
     }
-  }, [showAdvancedFilterModal, advPatientId, advDoctorId, advDepartmentId, advStatus, advAppointmentDate, customStartDate, customEndDate]);
+  }, [showAdvancedFilterModal, advPatientId, advDoctorId, advDepartmentId, advStatus, advAdmissionStatus, advAppointmentDate, customStartDate, customEndDate]);
 
   // Track failed lookup IDs to avoid infinite retry loops
   const failedPatientIdsRef = useRef(new Set<string>());
@@ -1106,6 +1176,10 @@ export const AppointmentsPage: React.FC = () => {
   // Fetch appointments data based on current page / view Type / dates
   const fetchAppointmentsData = async () => {
     setError(null);
+    const matchesSelectedAdmissionStatus = (appointment: Appointment) =>
+      !advAdmissionStatus ||
+      normalizeAdmissionStatusFilter(appointment.admissionStatus) ===
+        normalizeAdmissionStatusFilter(advAdmissionStatus);
 
     const presentFromCache = async (): Promise<boolean> => {
       const cached = await readOfflineAppointments();
@@ -1119,7 +1193,7 @@ export const AppointmentsPage: React.FC = () => {
         return false;
       }
       setOfflineCacheNotice({ lastSyncedAt: meta?.lastSyncedAt ?? null });
-      setAppointmentsList(cached);
+      setAppointmentsList(cached.map(applyWorkflowStatusOverride));
       setTotalItems(cached.length);
       setTotalPages(Math.max(1, Math.ceil(cached.length / pageSize)));
       const [cachedPatients, cachedDoctors] = await Promise.all([
@@ -1289,6 +1363,7 @@ export const AppointmentsPage: React.FC = () => {
                 localAppts
                   .filter(isScheduledApiAppointment)
                   .map((loc: any) => mapApiAppointmentToFrontend(loc, lookups, { preserveScheduledStatus: true }))
+                  .filter(matchesSelectedAdmissionStatus)
               );
             }
           }
@@ -1312,6 +1387,7 @@ export const AppointmentsPage: React.FC = () => {
         if (advPatientId) payload.patient_id = parseInt(advPatientId, 10);
         if (advDoctorId) payload.doctor_id = parseInt(advDoctorId, 10);
         if (advDepartmentId) payload.department_id = parseInt(advDepartmentId, 10);
+        if (advAdmissionStatus) payload.admission_status = advAdmissionStatus;
         if (advAppointmentDate) payload.appointment_date = advAppointmentDate;
         if (customStartDate) payload.start_date = customStartDate;
         if (customEndDate) payload.end_date = customEndDate;
@@ -1585,7 +1661,9 @@ export const AppointmentsPage: React.FC = () => {
             const localAppts = JSON.parse(rawLocal);
             if (Array.isArray(localAppts) && localAppts.length > 0) {
               const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
-              const mappedLocal = localAppts.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
+              const mappedLocal = localAppts
+                .map((item: any) => mapApiAppointmentToFrontend(item, lookups))
+                .filter(matchesSelectedAdmissionStatus);
               const seenIds = new Set(fetched.map((a) => String(a.id)));
               for (const loc of mappedLocal) {
                 if (!seenIds.has(String(loc.id))) {
@@ -1598,9 +1676,10 @@ export const AppointmentsPage: React.FC = () => {
       }
 
       setOfflineCacheNotice(null);
-      setAppointmentsList(fetched);
-      if (fetched.length > 0) {
-        void saveOfflineAppointments(fetched);
+      const appointmentsWithWorkflowStatus = fetched.map(applyWorkflowStatusOverride);
+      setAppointmentsList(appointmentsWithWorkflowStatus);
+      if (appointmentsWithWorkflowStatus.length > 0) {
+        void saveOfflineAppointments(appointmentsWithWorkflowStatus);
       }
     } catch (err: any) {
       if (isNetworkFailureError(err) || isBrowserOffline()) {
@@ -1957,6 +2036,7 @@ export const AppointmentsPage: React.FC = () => {
     advDoctorId,
     advDepartmentId,
     advStatus,
+    advAdmissionStatus,
     advAppointmentDate,
     statusFilter,
     metricCardFilter
@@ -1978,11 +2058,12 @@ export const AppointmentsPage: React.FC = () => {
     const checkDoctor = type === 'doctor' ? value : advDoctorId;
     const checkDept = type === 'department' ? value : advDepartmentId;
     const checkStatus = type === 'status' ? value : advStatus;
+    const checkAdmissionStatus = type === 'admission' ? value : advAdmissionStatus;
     const checkDate = type === 'date' ? value : advAppointmentDate;
     const checkStart = type === 'start' ? value : customStartDate;
     const checkEnd = type === 'end' ? value : customEndDate;
 
-    if (!checkPatient && !checkDoctor && !checkDept && !checkStatus && !checkDate && !checkStart && !checkEnd) {
+    if (!checkPatient && !checkDoctor && !checkDept && !checkStatus && !checkAdmissionStatus && !checkDate && !checkStart && !checkEnd) {
       setIsAdvancedFilterActive(false);
       setPage(1);
     } else {
@@ -1995,6 +2076,7 @@ export const AppointmentsPage: React.FC = () => {
     setAdvDoctorId('');
     setAdvDepartmentId('');
     setAdvStatus('');
+    setAdvAdmissionStatus('');
     setAdvAppointmentDate('');
     setCustomStartDate('');
     setCustomEndDate('');
@@ -2315,25 +2397,8 @@ export const AppointmentsPage: React.FC = () => {
       const targetId = isNaN(apptIdNum) ? apptId : apptIdNum;
       const res = await checkOutAppointmentApi(targetId);
       if (!res?.success) throw new Error(res?.message || 'Unable to check out appointment.');
-      const returnedStatus = String(
-        res?.data?.appointment_status || (res?.data as any)?.status || ''
-      )
-        .toLowerCase()
-        .replace(/[_-]+/g, ' ')
-        .trim();
-      if (returnedStatus === 'completed' || returnedStatus === 'done' || returnedStatus === 'finished') {
-        try {
-          await updateAppointmentApi(targetId, { appointment_status: 'Checked-Out' } as any);
-        } catch {
-          try {
-            await updateAppointmentApi(targetId, { appointment_status: 'checked_out' } as any);
-          } catch {
-            // Keep check-out separated from appointment completion
-          }
-        }
-      }
+      setWorkflowAppointmentStatus(apptId, 'Checked-Out');
       showStatus(t('appointmentManagement.toasts.checkedOut'), 'success');
-      await refreshWorkflowAppointment(apptId);
     } catch (err: any) {
       showStatus(getMutationError(err, t('appointmentManagement.toasts.checkOutFailed')), 'error');
     } finally {
@@ -2350,13 +2415,8 @@ export const AppointmentsPage: React.FC = () => {
       const targetId = isNaN(apptIdNum) ? apptId : apptIdNum;
       const res = await completeQueueTokenApi(targetId);
       if (!res?.success) throw new Error(res?.message || 'Unable to complete queue token.');
-      try {
-        await updateAppointmentApi(targetId, { appointment_status: 'Completed' } as any);
-      } catch (updateErr) {
-        console.warn(`updateAppointmentApi for Completed failed for ${targetId}:`, updateErr);
-      }
+      setWorkflowAppointmentStatus(apptId, 'Completed', res);
       showStatus(t('appointmentManagement.toasts.queueCompleted'), 'success');
-      await refreshWorkflowAppointment(apptId);
     } catch (err: any) {
       showStatus(getMutationError(err, t('appointmentManagement.toasts.queueCompleteFailed')), 'error');
     } finally {
@@ -3161,7 +3221,9 @@ export const AppointmentsPage: React.FC = () => {
         params.status = metricStatusMap[metricCardFilter];
       }
 
-      if (metricCardFilter === 'admitted' || advStatus === 'Admitted') {
+      if (advAdmissionStatus) {
+        params.admission_status = advAdmissionStatus;
+      } else if (metricCardFilter === 'admitted' || advStatus === 'Admitted') {
         params.admission_status = 'admitted';
       }
 
@@ -3190,6 +3252,7 @@ export const AppointmentsPage: React.FC = () => {
     advDepartmentId,
     advPatientId,
     advStatus,
+    advAdmissionStatus,
     statusFilter,
     metricCardFilter,
     toast,
@@ -3553,6 +3616,14 @@ export const AppointmentsPage: React.FC = () => {
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white dark:bg-[#0b0f19]/80 border border-indigo-150 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
               {t('appointmentManagement.activeFilters.status')}: {translateStatus(advStatus)}
               <button onClick={() => { setAdvStatus(''); triggerClearOrUpdateFilter('status', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
+                <X size={10} />
+              </button>
+            </span>
+          )}
+          {advAdmissionStatus && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white dark:bg-[#0b0f19]/80 border border-indigo-150 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+              {t('appointmentManagement.admissionStatus')}: {t(`appointmentManagement.admissionStatuses.${advAdmissionStatus}`)}
+              <button onClick={() => { setAdvAdmissionStatus(''); triggerClearOrUpdateFilter('admission', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
                 <X size={10} />
               </button>
             </span>
@@ -4232,14 +4303,13 @@ export const AppointmentsPage: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className={`text-[8.5px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full border ${(selectedApptDetails.status === 'Completed' || selectedApptDetails.status === 'Checked-Out') ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/20 text-emerald-700' :
-                    selectedApptDetails.status === 'Waiting' ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20 text-amber-700' :
-                      selectedApptDetails.status === 'Admitted' ? 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700' :
-                        selectedApptDetails.status === 'Confirmed' ? 'bg-sky-50 dark:bg-sky-500/10 border-sky-200 dark:border-sky-500/20 text-sky-700' :
-                          selectedApptDetails.status === 'Checked-In' ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20 text-amber-700' :
-                            selectedApptDetails.status === 'Cancelled' ? 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700' :
-                              'bg-indigo-50 dark:bg-indigo-500/10 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300'}`}>
-                    {translateStatus(selectedApptDetails.status)}
+                  <span className={`text-[8.5px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full border ${selectedApptDetails.appointmentStatus === 'Completed' ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/20 text-emerald-700' :
+                    selectedApptDetails.appointmentStatus === 'Confirmed' ? 'bg-sky-50 dark:bg-sky-500/10 border-sky-200 dark:border-sky-500/20 text-sky-700' :
+                      selectedApptDetails.appointmentStatus === 'Cancelled' ? 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700' :
+                        'bg-indigo-50 dark:bg-indigo-500/10 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300'}`}>
+                    {selectedApptDetails.appointmentStatus
+                      ? translateStatus(selectedApptDetails.appointmentStatus)
+                      : t('appointmentManagement.detail.notAvailable')}
                   </span>
                   <button
                     onClick={() => setSelectedApptDetails(null)}
@@ -4276,10 +4346,26 @@ export const AppointmentsPage: React.FC = () => {
                     />
                     <DetailViewField label={t('appointmentManagement.detail.timing')} value={selectedApptDetails.time} variant="mono" />
                     <DetailViewField
-                      label={t('common.status')}
-                      value={translateStatus(selectedApptDetails.status)}
-                      variant="badge"
-                      badgeActive={selectedApptDetails.status === 'Completed'}
+                      label={t('appointmentManagement.detail.appointmentStatus')}
+                      value={
+                        selectedApptDetails.appointmentStatus
+                          ? translateStatus(selectedApptDetails.appointmentStatus)
+                          : t('appointmentManagement.detail.notAvailable')
+                      }
+                      variant={selectedApptDetails.appointmentStatus ? 'badge' : 'default'}
+                      badgeActive={
+                        selectedApptDetails.appointmentStatus !== 'Cancelled'
+                      }
+                    />
+                    <DetailViewField
+                      label={t('appointmentManagement.detail.tokenStatus')}
+                      value={
+                        selectedApptDetails.tokenStatus
+                          ? translateStatus(selectedApptDetails.tokenStatus)
+                          : t('appointmentManagement.detail.notAvailable')
+                      }
+                      variant={selectedApptDetails.tokenStatus ? 'badge' : 'default'}
+                      badgeActive={selectedApptDetails.tokenStatus !== 'Cancelled'}
                     />
                   </DetailViewGrid>
 
@@ -5311,6 +5397,20 @@ export const AppointmentsPage: React.FC = () => {
 
                 {/* Date Filter */}
                 <div className="space-y-1">
+                  <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400">{t('appointmentManagement.admissionStatus')}</label>
+                  <select
+                    value={tempAdmissionStatus}
+                    onChange={(e) => setTempAdmissionStatus(e.target.value)}
+                    className="w-full rounded-xl border border-neutral-200 dark:border-white/10 px-3 py-2 text-xs bg-neutral-50 dark:bg-white/5 text-neutral-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="">{t('appointmentManagement.allAdmissionStatuses')}</option>
+                    <option value="admitted">{t('appointmentManagement.admissionStatuses.admitted')}</option>
+                    <option value="discharged">{t('appointmentManagement.admissionStatuses.discharged')}</option>
+                  </select>
+                </div>
+
+                {/* Date Filter */}
+                <div className="space-y-1">
                   <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400">{t('appointmentManagement.modals.appointmentDate')}</label>
                   <input
                     type="date"
@@ -5352,6 +5452,7 @@ export const AppointmentsPage: React.FC = () => {
                     setTempDoctorId('');
                     setTempDepartmentId('');
                     setTempStatus('');
+                    setTempAdmissionStatus('');
                     setTempAppointmentDate('');
                     setTempStartDate('');
                     setTempEndDate('');
@@ -5375,6 +5476,7 @@ export const AppointmentsPage: React.FC = () => {
                       setAdvDoctorId(tempDoctorId);
                       setAdvDepartmentId(tempDepartmentId);
                       setAdvStatus(tempStatus);
+                      setAdvAdmissionStatus(tempAdmissionStatus);
                       setAdvAppointmentDate(tempAppointmentDate);
                       setCustomStartDate(tempStartDate);
                       setCustomEndDate(tempEndDate);
@@ -5383,6 +5485,7 @@ export const AppointmentsPage: React.FC = () => {
                         tempDoctorId ||
                         tempDepartmentId ||
                         tempStatus ||
+                        tempAdmissionStatus ||
                         tempAppointmentDate ||
                         tempStartDate ||
                         tempEndDate
