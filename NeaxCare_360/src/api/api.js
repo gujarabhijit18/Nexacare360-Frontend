@@ -5498,8 +5498,22 @@ export const getPharmacyDashboardApi = getPharmacyDashboardSummaryApi;
 
 
 // LAB TESTS
-export const listLabTestsApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/lab/tests", { params }));
+export const listLabTestsApi = async (params = {}) => {
+  const hospitalId = resolveTenantHospitalId();
+  const cleanParams = { ...params };
+  if (cleanParams.search && !cleanParams.q) {
+    cleanParams.q = cleanParams.search;
+  } else if (cleanParams.q && !cleanParams.search) {
+    cleanParams.search = cleanParams.q;
+  }
+  const headers = {
+    "Cache-Control": "no-cache",
+    ...(hospitalId != null && Number(hospitalId) > 0
+      ? { "X-Hospital-Id": String(hospitalId) }
+      : {}),
+  };
+  return handleApiRequest(() => api.get("/lab/tests", { params: cleanParams, headers }));
+};
 
 export const getLabTestByIdApi = async (id) =>
   handleApiRequest(() => api.get(`/lab/tests/${id}`));
@@ -5529,15 +5543,27 @@ export const createLabTestApi = async (payload) => {
 
 // LAB ORDERS
 export const listLabOrdersApi = async (params = {}) => {
+  const hospitalId = resolveTenantHospitalId();
   const cleanParams = Object.fromEntries(
     Object.entries(params || {}).filter(
       ([, v]) => v !== undefined && v !== null && v !== ""
     )
   );
+  if (cleanParams.search && !cleanParams.q) {
+    cleanParams.q = cleanParams.search;
+  } else if (cleanParams.q && !cleanParams.search) {
+    cleanParams.search = cleanParams.q;
+  }
+  const headers = {
+    "Cache-Control": "no-cache",
+    ...(hospitalId != null && Number(hospitalId) > 0
+      ? { "X-Hospital-Id": String(hospitalId) }
+      : {}),
+  };
   return handleApiRequest(() =>
     api.get("/lab/orders", {
       params: cleanParams,
-      headers: { "Cache-Control": "no-cache" },
+      headers,
     })
   );
 };
@@ -5703,15 +5729,40 @@ export const collectSampleApi = async (payload) => {
   return result;
 };
 
-export const listLabSamplesApi = async (params = {}) =>
-  handleApiRequest(() =>
-    api.get("/lab/samples", { params, headers: { "Cache-Control": "no-cache" } })
+export const listLabSamplesApi = async (params = {}) => {
+  const hospitalId = resolveTenantHospitalId();
+  const cleanParams = Object.fromEntries(
+    Object.entries(params || {}).filter(
+      ([, v]) => v !== undefined && v !== null && v !== ""
+    )
   );
+  if (cleanParams.search && !cleanParams.q) {
+    cleanParams.q = cleanParams.search;
+  } else if (cleanParams.q && !cleanParams.search) {
+    cleanParams.search = cleanParams.q;
+  }
+  const headers = {
+    "Cache-Control": "no-cache",
+    ...(hospitalId != null && Number(hospitalId) > 0
+      ? { "X-Hospital-Id": String(hospitalId) }
+      : {}),
+  };
+  return handleApiRequest(() =>
+    api.get("/lab/samples", { params: cleanParams, headers })
+  );
+};
 
 export const getLabSampleByIdApi = async (id) => {
   const cleanId = requirePositiveLabId(id, "A valid sample ID is required.");
+  const hospitalId = resolveTenantHospitalId();
+  const headers = {
+    "Cache-Control": "no-cache",
+    ...(hospitalId != null && Number(hospitalId) > 0
+      ? { "X-Hospital-Id": String(hospitalId) }
+      : {}),
+  };
   return handleApiRequest(() =>
-    api.get(`/lab/samples/${cleanId}`, { headers: { "Cache-Control": "no-cache" } })
+    api.get(`/lab/samples/${cleanId}`, { headers })
   );
 };
 
@@ -5785,8 +5836,28 @@ export const enterLabResultApi = async (payload) => {
   return handleApiRequest(() => api.post("/lab/results", body, { headers }));
 };
 
-export const listLabResultsApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/lab/results", { params }));
+export const listLabResultsApi = async (params = {}) => {
+  const hospitalId = resolveTenantHospitalId();
+  const cleanParams = Object.fromEntries(
+    Object.entries(params || {}).filter(
+      ([, v]) => v !== undefined && v !== null && v !== ""
+    )
+  );
+  if (cleanParams.search && !cleanParams.q) {
+    cleanParams.q = cleanParams.search;
+  } else if (cleanParams.q && !cleanParams.search) {
+    cleanParams.search = cleanParams.q;
+  }
+  const headers = {
+    "Cache-Control": "no-cache",
+    ...(hospitalId != null && Number(hospitalId) > 0
+      ? { "X-Hospital-Id": String(hospitalId) }
+      : {}),
+  };
+  return handleApiRequest(() =>
+    api.get("/lab/results", { params: cleanParams, headers })
+  );
+};
 
 export const getLabResultByIdApi = async (id) =>
   handleApiRequest(() => api.get(`/lab/results/${id}`));
@@ -5884,6 +5955,21 @@ export const listLabCriticalAlertsApi = async (params = {}) =>
 
 export const getLabDashboardApi = async (params = {}) =>
   handleApiRequest(() => api.get("/lab/dashboard", { params }));
+
+export const downloadLabDashboardPdfApi = async (params = {}) => {
+  const hospitalId = resolveTenantHospitalId();
+  const headers = {
+    Accept: "application/pdf",
+    ...(hospitalId != null && Number(hospitalId) > 0
+      ? { "X-Hospital-Id": String(hospitalId) }
+      : {}),
+  };
+  return api.get("/lab/dashboard/download/pdf", {
+    params,
+    headers,
+    responseType: "blob",
+  });
+};
 
 export const getLabAnalyticsApi = async (params = {}) =>
   handleApiRequest(async () => {

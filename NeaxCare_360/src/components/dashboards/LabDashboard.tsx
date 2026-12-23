@@ -10,7 +10,9 @@ import {
 import { GlassCard } from '@/components/cards/GlassCard';
 import { StatCard } from '@/components/cards/StatCard';
 import { RefreshButton } from '@/components/ui/RefreshButton';
-import api, { getLabDashboardApi } from '@/api/api';
+import { getLabDashboardApi, getLabAnalyticsApi, downloadLabDashboardPdfApi } from '@/api/api';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 import { resolveLivePatientName, resolveLiveTestName, resolveLiveOrderNumber } from '@/modules/lab/services/labLiveMappers';
 import { OFFLINE_PAGE_IDS, readOfflinePageSnapshot, saveOfflinePageSnapshot } from '@/offline';
 import { isBrowserOffline, isNetworkFailureError } from '@/utils/networkConnectivity';
@@ -93,6 +95,7 @@ function SectionHeader({
 
 export function LabDashboard() {
   const { t, i18n } = useTranslation();
+  const { toast } = useToast();
   const navigate = useNavigate();
   const { role: routeRole } = useParams<{ role: string }>();
   const { activeRole } = useApp();
@@ -161,26 +164,31 @@ export function LabDashboard() {
   const downloadPdf = async (filter: TimeFilter, startDate?: string, endDate?: string) => {
     setIsDownloading(true);
     try {
-      const params: any = { filter };
+      const params: Record<string, string> = { filter, time_filter: filter };
       if (filter === 'custom' && startDate && endDate) {
         params.start_date = startDate;
         params.end_date = endDate;
       }
-      
-      const response = await api.get('/lab/dashboard/download/pdf', {
-        params,
-        responseType: 'blob'
-      });
-      
-      const url = window.URL.createObjectURL(new Blob([response.data]));
+
+      const response = await downloadLabDashboardPdfApi(params);
+      const contentType = response?.headers?.['content-type'] || 'application/pdf';
+      const disposition = String(response?.headers?.['content-disposition'] || '');
+      const filenameMatch = disposition.match(/filename\*?=(?:UTF-8''|")?([^";\n]+)/i);
+      const filename = filenameMatch?.[1]?.replace(/"/g, '').trim() || `lab-dashboard-${filter}.pdf`;
+
+      const blob = new Blob([response.data], { type: contentType });
+      const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', `lab-dashboard-${filter}.pdf`);
+      link.setAttribute('download', filename);
       document.body.appendChild(link);
       link.click();
       link.parentNode?.removeChild(link);
+      window.URL.revokeObjectURL(url);
+      toast.success(t('labDashboard.downloadSuccess', 'Lab dashboard summary downloaded.'));
     } catch (err) {
       console.error('Failed to download PDF', err);
+      showApiError(err, t('labDashboard.errors.downloadFailed', 'Failed to download dashboard PDF. Please try again.'));
     } finally {
       setIsDownloading(false);
     }
@@ -208,35 +216,42 @@ export function LabDashboard() {
       return;
     }
     try {
-      const params: any = { filter };
+      const params: any = { filter, time_filter: filter };
       if (filter === 'custom' && startDate && endDate) {
         params.start_date = startDate;
         params.end_date = endDate;
       }
-      
+
       const [res, analyticsRes] = await Promise.all([
         getLabDashboardApi(params),
-        api.get('/lab/dashboard/analytics', { params }).catch(() => null)
+        getLabAnalyticsApi(params).catch(() => null),
       ]);
-      
-      if (res?.success && res?.data) {
-        setData(res.data);
+
+      const dashboardPayload = (res as any)?.data?.data ?? (res as any)?.data ?? ((res as any)?.total_tests != null || (res as any)?.total_test_orders != null ? res : null);
+      if (dashboardPayload && typeof dashboardPayload === 'object') {
+        setData(dashboardPayload);
       } else {
         setData(null);
         setError(t('labDashboard.errors.unableToLoad', 'Unable to load dashboard data. Please check your connection and try again.'));
       }
 
-      if (analyticsRes?.data?.success && analyticsRes?.data?.data) {
-        setAnalyticsData(analyticsRes.data.data);
+      const rawAnalytics = (analyticsRes as any)?.data?.data ?? (analyticsRes as any)?.data ?? analyticsRes;
+      const analyticsPayload =
+        rawAnalytics && typeof rawAnalytics === 'object' && ('total_approved_reports' in rawAnalytics || 'avg_turnaround_hours' in rawAnalytics || 'revenue_report' in rawAnalytics || 'daily_report_summary' in rawAnalytics)
+          ? rawAnalytics
+          : null;
+
+      if (analyticsPayload) {
+        setAnalyticsData(analyticsPayload);
       } else {
         setAnalyticsData(null);
       }
 
-      if (res?.success && res?.data) {
+      if (dashboardPayload && typeof dashboardPayload === 'object') {
         setLastUpdated(new Date());
         saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.labDashboard, {
-          data: res.data,
-          analyticsData: analyticsRes?.data?.success ? analyticsRes.data.data : null,
+          data: dashboardPayload,
+          analyticsData: analyticsPayload,
         });
       }
     } catch (err) {
@@ -482,17 +497,17 @@ export function LabDashboard() {
           Array.from({ length: 10 }).map((_, i) => <StatSkeleton key={i} />)
         ) : (
           <>
-            <StatCard title={t('labDashboard.kpis.totalTestOrders', 'Total Test Orders')} value={data?.total_test_orders ?? 0} icon={ClipboardList} color="blue" {...cardNavProps('lab-test-orders?status=All')} />
-            <StatCard title={t('labDashboard.kpis.pendingTests', 'Pending Tests')} value={data?.pending_tests ?? 0} icon={Clock} color="amber" {...cardNavProps('lab-test-orders?status=Pending')} />
-            <StatCard title={t('labDashboard.kpis.inProgress', 'In Progress')} value={data?.tests_in_progress ?? 0} icon={Activity} color="cyan" {...cardNavProps('lab-test-orders?status=In%20Progress')} />
-            <StatCard title={t('labDashboard.kpis.completedTests', 'Completed Tests')} value={data?.completed_tests ?? 0} icon={CheckCircle} color="emerald" {...cardNavProps('lab-test-orders?status=Completed')} />
-            <StatCard title={t('labDashboard.kpis.samplesCollected', 'Samples Collected')} value={data?.samples_collected ?? 0} icon={Beaker} color="purple" {...cardNavProps('lab-samples?status=collected')} />
+            <StatCard title={t('labDashboard.kpis.totalTestOrders', 'Total Test Orders')} value={data?.total_test_orders ?? data?.total_tests ?? data?.total_orders ?? 0} icon={ClipboardList} color="blue" {...cardNavProps('lab-test-orders?status=All')} />
+            <StatCard title={t('labDashboard.kpis.pendingTests', 'Pending Tests')} value={data?.pending_tests ?? data?.pending_orders ?? 0} icon={Clock} color="amber" {...cardNavProps('lab-test-orders?status=Pending')} />
+            <StatCard title={t('labDashboard.kpis.inProgress', 'In Progress')} value={data?.tests_in_progress ?? data?.in_progress_tests ?? data?.in_progress ?? 0} icon={Activity} color="cyan" {...cardNavProps('lab-test-orders?status=In%20Progress')} />
+            <StatCard title={t('labDashboard.kpis.completedTests', 'Completed Tests')} value={data?.completed_tests ?? data?.completed_orders ?? 0} icon={CheckCircle} color="emerald" {...cardNavProps('lab-test-orders?status=Completed')} />
+            <StatCard title={t('labDashboard.kpis.samplesCollected', 'Samples Collected')} value={data?.samples_collected ?? data?.collected_samples ?? 0} icon={Beaker} color="purple" {...cardNavProps('lab-samples?status=collected')} />
             
-            <StatCard title={t('labDashboard.kpis.pendingApproval', 'Pending Approval')} value={data?.reports_pending_approval ?? 0} icon={FileText} color="amber" {...cardNavProps('lab-report-approval?status=pending_review')} />
-            <StatCard title={t('labDashboard.kpis.techVerified', 'Tech Verified')} value={data?.technician_verified_reports ?? 0} icon={CheckCircle} color="indigo" {...cardNavProps('lab-report-approval?status=tech_verified')} />
-            <StatCard title={t('labDashboard.kpis.doctorApproved', 'Doctor Approved')} value={data?.doctor_approved_reports ?? 0} icon={CheckCircle} color="teal" {...cardNavProps('lab-report-approval?status=doctor_approved')} />
-            <StatCard title={t('labDashboard.kpis.criticalReports', 'Critical Reports')} value={data?.critical_reports ?? 0} icon={ShieldAlert} color="rose" {...cardNavProps('lab-analytics?tab=critical')} />
-            <StatCard title={t('labDashboard.kpis.reportsDelivered', 'Reports Delivered')} value={data?.reports_delivered ?? 0} icon={Send} color="green" {...cardNavProps('lab-result-sharing?tab=logs')} />
+            <StatCard title={t('labDashboard.kpis.pendingApproval', 'Pending Approval')} value={data?.reports_pending_approval ?? data?.pending_approval_reports ?? data?.pending_approvals ?? 0} icon={FileText} color="amber" {...cardNavProps('lab-report-approval?status=pending_review')} />
+            <StatCard title={t('labDashboard.kpis.techVerified', 'Tech Verified')} value={data?.technician_verified_reports ?? data?.tech_verified_reports ?? data?.tech_verified ?? 0} icon={CheckCircle} color="indigo" {...cardNavProps('lab-report-approval?status=tech_verified')} />
+            <StatCard title={t('labDashboard.kpis.doctorApproved', 'Doctor Approved')} value={data?.doctor_approved_reports ?? data?.approved_reports ?? 0} icon={CheckCircle} color="teal" {...cardNavProps('lab-report-approval?status=doctor_approved')} />
+            <StatCard title={t('labDashboard.kpis.criticalReports', 'Critical Reports')} value={data?.critical_reports ?? data?.critical_alerts_count ?? 0} icon={ShieldAlert} color="rose" {...cardNavProps('lab-analytics?tab=critical')} />
+            <StatCard title={t('labDashboard.kpis.reportsDelivered', 'Reports Delivered')} value={data?.reports_delivered ?? data?.delivered_reports ?? 0} icon={Send} color="green" {...cardNavProps('lab-result-sharing?tab=logs')} />
           </>
         )}
       </div>
@@ -514,11 +529,11 @@ export function LabDashboard() {
                 </tr>
               </thead>
               <tbody>
-                {data?.recent_test_orders?.map((order: any) => (
-                  <tr key={order.id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors text-sm">
+                {data?.recent_test_orders?.map((order: any, idx: number) => (
+                  <tr key={order.id ?? order.order_number ?? idx} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors text-sm">
                     <td className="py-3 px-4 text-white font-medium">{resolveLiveOrderNumber(order) || order.order_number || '—'}</td>
-                    <td className="py-3 px-4 text-neutral-300">{resolveLivePatientName(order) || '—'}</td>
-                    <td className="py-3 px-4 text-neutral-400">{resolveLiveTestName(order) || '—'}</td>
+                    <td className="py-3 px-4 text-neutral-300">{resolveLivePatientName(order) || order.patient_name || '—'}</td>
+                    <td className="py-3 px-4 text-neutral-400">{resolveLiveTestName(order) || order.test_name || '—'}</td>
                     <td className="py-3 px-4 capitalize">
                       <span className={`text-[10px] px-2 py-0.5 rounded-lg font-semibold border ${statusClass(order.status)}`}>
                         {formatStatus(order.status)}
@@ -529,7 +544,7 @@ export function LabDashboard() {
                         {formatPriority(order.priority)}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-neutral-500 text-xs">{formatRelativeTime(order.ordered_at, t, dateLocale)}</td>
+                    <td className="py-3 px-4 text-neutral-500 text-xs">{formatRelativeTime(order.ordered_at || order.created_at, t, dateLocale)}</td>
                   </tr>
                 ))}
                 {!data?.recent_test_orders?.length && !loading && (
@@ -564,32 +579,32 @@ export function LabDashboard() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard 
               title={t('labDashboard.analytics.approvedReports', 'Approved Reports')} 
-              value={analyticsData.total_approved_reports} 
-              hint={analyticsData.approved_reports_subtext}
+              value={analyticsData.total_approved_reports ?? 0} 
+              hint={analyticsData.approved_reports_subtext || ''}
               icon={CheckCircle} 
               color="emerald" 
               {...cardNavProps('lab-report-approval?status=approved')}
             />
             <StatCard 
               title={t('labDashboard.analytics.avgTurnaround', 'Avg Turnaround')} 
-              value={`${analyticsData.avg_turnaround_hours}h`} 
-              hint={analyticsData.turnaround_subtext}
+              value={`${analyticsData.avg_turnaround_hours ?? 0}h`} 
+              hint={analyticsData.turnaround_subtext || ''}
               icon={Clock} 
               color="amber" 
               {...cardNavProps('lab-analytics?tab=analytics')}
             />
             <StatCard 
               title={t('labDashboard.analytics.abnormalDetectRate', 'Abnormal Detect Rate')} 
-              value={`${analyticsData.abnormal_detect_rate}%`} 
-              hint={analyticsData.abnormal_detect_subtext}
+              value={`${analyticsData.abnormal_detect_rate ?? 0}%`} 
+              hint={analyticsData.abnormal_detect_subtext || ''}
               icon={AlertTriangle} 
               color="rose" 
               {...cardNavProps('lab-analytics?tab=critical')}
             />
             <StatCard 
               title={t('labDashboard.analytics.completionRate', 'Completion Rate')} 
-              value={`${analyticsData.completion_rate}%`} 
-              hint={analyticsData.completion_rate_subtext}
+              value={`${analyticsData.completion_rate ?? 0}%`} 
+              hint={analyticsData.completion_rate_subtext || ''}
               icon={Activity} 
               color="blue" 
               {...cardNavProps('lab-analytics?tab=analytics')}
@@ -603,17 +618,25 @@ export function LabDashboard() {
                 {t('labDashboard.analytics.volumeByCategory', 'Volume by Category')}
               </h4>
               <div className="space-y-3 max-h-[300px] overflow-y-auto custom-scrollbar">
-                {analyticsData.volume_by_category?.map((item: any) => (
-                  <div key={item.category} className="flex items-center justify-between p-3 rounded-xl border border-neutral-100 dark:border-white/5 bg-white dark:bg-white/[0.02]">
-                    <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">{item.category}</span>
-                    <div className="flex items-center gap-4">
-                      <span className="text-xs text-neutral-500">
-                        {t('labDashboard.analytics.testsCount', '{{count}} tests', { count: item.count })}
+                {analyticsData.volume_by_category?.length ? (
+                  analyticsData.volume_by_category.map((item: any, idx: number) => (
+                    <div key={`${item.category ?? 'cat'}-${idx}`} className="flex items-center justify-between p-3 rounded-xl border border-neutral-100 dark:border-white/5 bg-white dark:bg-white/[0.02]">
+                      <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+                        {!item.category || item.category === 'string' || String(item.category).toLowerCase() === 'null' ? 'Other' : item.category}
                       </span>
-                      <span className="text-xs font-bold text-cyan-600 dark:text-cyan-400">{item.percentage}%</span>
+                      <div className="flex items-center gap-4">
+                        <span className="text-xs text-neutral-500">
+                          {t('labDashboard.analytics.testsCount', '{{count}} tests', { count: item.count ?? 0 })}
+                        </span>
+                        <span className="text-xs font-bold text-cyan-600 dark:text-cyan-400">{item.percentage ?? 0}%</span>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))
+                ) : (
+                  <p className="text-xs text-neutral-500 py-4 text-center">
+                    {t('labDashboard.analytics.noCategoryVolume', 'No category volume data available')}
+                  </p>
+                )}
               </div>
             </GlassCard>
 
@@ -622,19 +645,25 @@ export function LabDashboard() {
                 {t('labDashboard.analytics.staffPerformanceTracking', 'Staff Performance Tracking')}
               </h4>
               <div className="space-y-3 max-h-[300px] overflow-y-auto custom-scrollbar">
-                {analyticsData.performance_tracking?.metrics?.map((metric: any, idx: number) => (
-                  <div key={idx} className="flex items-center justify-between p-3 rounded-xl border border-neutral-100 dark:border-white/5 bg-white dark:bg-white/[0.02]">
-                    <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">{metric.staff_name}</span>
-                    <div className="flex items-center gap-4 text-xs">
-                      <span className="text-neutral-500">
-                        {t('labDashboard.analytics.samplesCount', '{{count}} samples', { count: metric.samples_collected })}
-                      </span>
-                      <span className="font-bold text-amber-600 dark:text-amber-400">
-                        {t('labDashboard.analytics.hAvg', '{{count}}h avg', { count: metric.avg_turnaround_hours })}
-                      </span>
+                {analyticsData.performance_tracking?.metrics?.length ? (
+                  analyticsData.performance_tracking.metrics.map((metric: any, idx: number) => (
+                    <div key={idx} className="flex items-center justify-between p-3 rounded-xl border border-neutral-100 dark:border-white/5 bg-white dark:bg-white/[0.02]">
+                      <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">{metric.staff_name || metric.name || 'Staff'}</span>
+                      <div className="flex items-center gap-4 text-xs">
+                        <span className="text-neutral-500">
+                          {t('labDashboard.analytics.samplesCount', '{{count}} samples', { count: metric.samples_collected ?? metric.count ?? 0 })}
+                        </span>
+                        <span className="font-bold text-amber-600 dark:text-amber-400">
+                          {t('labDashboard.analytics.hAvg', '{{count}}h avg', { count: metric.avg_turnaround_hours ?? 0 })}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))
+                ) : (
+                  <p className="text-xs text-neutral-500 py-4 text-center">
+                    {t('labDashboard.analytics.noStaffPerformance', 'No staff performance data available')}
+                  </p>
+                )}
               </div>
             </GlassCard>
           </div>
@@ -648,15 +677,15 @@ export function LabDashboard() {
               <div className="space-y-3">
                 <div className="flex justify-between text-xs">
                   <span className="text-neutral-500">{t('labDashboard.analytics.totalReports', 'Total Reports')}</span>
-                  <span className="font-bold text-neutral-800 dark:text-neutral-200">{analyticsData.daily_report_summary?.total_reports || 0}</span>
+                  <span className="font-bold text-neutral-800 dark:text-neutral-200">{analyticsData.daily_report_summary?.total_reports ?? 0}</span>
                 </div>
                 <div className="flex justify-between text-xs">
                   <span className="text-neutral-500">{t('labDashboard.analytics.approved', 'Approved')}</span>
-                  <span className="font-bold text-emerald-600 dark:text-emerald-400">{analyticsData.daily_report_summary?.approved_reports || 0}</span>
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400">{analyticsData.daily_report_summary?.approved_reports ?? 0}</span>
                 </div>
                 <div className="flex justify-between text-xs">
                   <span className="text-neutral-500">{t('labDashboard.analytics.pending', 'Pending')}</span>
-                  <span className="font-bold text-amber-600 dark:text-amber-400">{analyticsData.daily_report_summary?.pending_reports || 0}</span>
+                  <span className="font-bold text-amber-600 dark:text-amber-400">{analyticsData.daily_report_summary?.pending_reports ?? 0}</span>
                 </div>
               </div>
             </GlassCard>
@@ -668,15 +697,15 @@ export function LabDashboard() {
               <div className="space-y-3">
                 <div className="flex justify-between text-xs">
                   <span className="text-neutral-500">{t('labDashboard.analytics.totalReports', 'Total Reports')}</span>
-                  <span className="font-bold text-neutral-800 dark:text-neutral-200">{analyticsData.monthly_report_summary?.total_reports || 0}</span>
+                  <span className="font-bold text-neutral-800 dark:text-neutral-200">{analyticsData.monthly_report_summary?.total_reports ?? 0}</span>
                 </div>
                 <div className="flex justify-between text-xs">
                   <span className="text-neutral-500">{t('labDashboard.analytics.approved', 'Approved')}</span>
-                  <span className="font-bold text-emerald-600 dark:text-emerald-400">{analyticsData.monthly_report_summary?.approved_reports || 0}</span>
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400">{analyticsData.monthly_report_summary?.approved_reports ?? 0}</span>
                 </div>
                 <div className="flex justify-between text-xs">
                   <span className="text-neutral-500">{t('labDashboard.analytics.pending', 'Pending')}</span>
-                  <span className="font-bold text-amber-600 dark:text-amber-400">{analyticsData.monthly_report_summary?.pending_reports || 0}</span>
+                  <span className="font-bold text-amber-600 dark:text-amber-400">{analyticsData.monthly_report_summary?.pending_reports ?? 0}</span>
                 </div>
               </div>
             </GlassCard>
@@ -689,13 +718,13 @@ export function LabDashboard() {
                 <div className="flex justify-between text-xs">
                   <span className="text-neutral-500">{t('labDashboard.analytics.totalRevenue', 'Total Revenue')}</span>
                   <span className="font-bold text-neutral-800 dark:text-neutral-200">
-                    {analyticsData.revenue_report?.total_revenue?.toLocaleString()} {analyticsData.revenue_report?.currency}
+                    {(analyticsData.revenue_report?.total_revenue ?? 0).toLocaleString()} {analyticsData.revenue_report?.currency || ''}
                   </span>
                 </div>
                 <div className="flex justify-between text-xs">
                   <span className="text-neutral-500">{t('labDashboard.analytics.periodRevenue', 'Period Revenue')}</span>
                   <span className="font-bold text-cyan-600 dark:text-cyan-400">
-                    {analyticsData.revenue_report?.period_revenue?.toLocaleString()} {analyticsData.revenue_report?.currency}
+                    {(analyticsData.revenue_report?.period_revenue ?? 0).toLocaleString()} {analyticsData.revenue_report?.currency || ''}
                   </span>
                 </div>
               </div>
@@ -707,26 +736,33 @@ export function LabDashboard() {
             <h4 className="font-bold text-sm text-neutral-800 dark:text-white mb-4">
               {t('labDashboard.analytics.turnaroundTimeTrend', 'Turnaround Time Trend (Avg Hours)')}
             </h4>
-            <div className="flex items-end gap-2 h-36 mt-4 pt-4 border-t border-neutral-100 dark:border-white/5 overflow-x-auto">
-              {analyticsData.turnaround_time_trend?.map((item: any, idx: number) => {
-                const maxHours = Math.max(...(analyticsData.turnaround_time_trend?.map((t: any) => t.avg_hours) || [1]));
-                const heightPercent = maxHours > 0 ? (item.avg_hours / maxHours) * 100 : 0;
-                return (
-                  <div key={idx} className="flex flex-col items-center flex-1 min-w-[40px] group cursor-pointer h-full justify-end">
-                    <span className="text-[10px] text-neutral-500 mb-1 opacity-0 group-hover:opacity-100 transition-opacity font-bold">
-                      {item.avg_hours}h
-                    </span>
-                    <div 
-                      className="w-full bg-cyan-500/20 rounded-t-sm group-hover:bg-cyan-500/40 transition-colors relative"
-                      style={{ height: `${Math.max(heightPercent, 2)}%` }}
-                    >
-                      <div className="absolute top-0 left-0 right-0 h-1 bg-cyan-500 rounded-t-sm" />
+            {analyticsData.turnaround_time_trend?.length ? (
+              <div className="flex items-end gap-2 h-36 mt-4 pt-4 border-t border-neutral-100 dark:border-white/5 overflow-x-auto">
+                {analyticsData.turnaround_time_trend.map((item: any, idx: number) => {
+                  const avgHours = Number(item.avg_hours ?? 0);
+                  const maxHours = Math.max(...(analyticsData.turnaround_time_trend?.map((tItem: any) => Number(tItem.avg_hours ?? 0)) || [1]));
+                  const heightPercent = maxHours > 0 ? (avgHours / maxHours) * 100 : 0;
+                  return (
+                    <div key={idx} className="flex flex-col items-center flex-1 min-w-[40px] group cursor-pointer h-full justify-end">
+                      <span className="text-[10px] text-neutral-500 mb-1 opacity-0 group-hover:opacity-100 transition-opacity font-bold">
+                        {avgHours}h
+                      </span>
+                      <div 
+                        className="w-full bg-cyan-500/20 rounded-t-sm group-hover:bg-cyan-500/40 transition-colors relative"
+                        style={{ height: `${Math.max(heightPercent, 2)}%` }}
+                      >
+                        <div className="absolute top-0 left-0 right-0 h-1 bg-cyan-500 rounded-t-sm" />
+                      </div>
+                      <span className="text-[10px] text-neutral-500 mt-2 font-semibold">{item.label}</span>
                     </div>
-                    <span className="text-[10px] text-neutral-500 mt-2 font-semibold">{item.label}</span>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-xs text-neutral-500 py-6 text-center">
+                {t('labDashboard.analytics.noTurnaroundTrend', 'No turnaround trend data available')}
+              </p>
+            )}
           </GlassCard>
 
           {/* Category Performance Table */}
@@ -751,12 +787,14 @@ export function LabDashboard() {
                 <tbody className="text-sm divide-y divide-neutral-100 dark:divide-white/5">
                   {analyticsData.category_performance_metrics?.map((cat: any, idx: number) => (
                     <tr key={idx} className="hover:bg-neutral-50 dark:hover:bg-white/[0.02] transition-colors">
-                      <td className="py-3 px-4 text-neutral-800 dark:text-neutral-200 font-semibold text-xs">{cat.category}</td>
-                      <td className="py-3 px-4 text-neutral-500 text-xs">{cat.total_tests}</td>
-                      <td className="py-3 px-4 text-emerald-600 dark:text-emerald-400 font-medium text-xs">{cat.approved_reports}</td>
-                      <td className="py-3 px-4 text-amber-600 dark:text-amber-400 font-medium text-xs">{cat.avg_turnaround_hours}h</td>
-                      <td className="py-3 px-4 text-neutral-500 text-xs">{cat.completion_rate}%</td>
-                      <td className="py-3 px-4 text-rose-500 dark:text-rose-400 font-medium text-xs">{cat.abnormal_rate}%</td>
+                      <td className="py-3 px-4 text-neutral-800 dark:text-neutral-200 font-semibold text-xs">
+                        {!cat.category || cat.category === 'string' || String(cat.category).toLowerCase() === 'null' ? 'Other' : cat.category}
+                      </td>
+                      <td className="py-3 px-4 text-neutral-500 text-xs">{cat.total_tests ?? 0}</td>
+                      <td className="py-3 px-4 text-emerald-600 dark:text-emerald-400 font-medium text-xs">{cat.approved_reports ?? 0}</td>
+                      <td className="py-3 px-4 text-amber-600 dark:text-amber-400 font-medium text-xs">{cat.avg_turnaround_hours ?? 0}h</td>
+                      <td className="py-3 px-4 text-neutral-500 text-xs">{cat.completion_rate ?? 0}%</td>
+                      <td className="py-3 px-4 text-rose-500 dark:text-rose-400 font-medium text-xs">{cat.abnormal_rate ?? 0}%</td>
                     </tr>
                   ))}
                   {!analyticsData.category_performance_metrics?.length && (

@@ -426,7 +426,7 @@ export function LabSampleCollectionPage() {
     return {
       id: item.sample_code || `SAM-${item.id}`,
       dbId: item.id,
-      orderId: resolveLiveOrderNumber(nestedOrder || matchedOrder, item.test_order_id),
+      orderId: resolveLiveOrderNumber(nestedOrder || matchedOrder, item.test_order_id) || item.order_number || '',
       testOrderId: item.test_order_id,
       patientName: resolveLivePatientName(item, patients) || names.patientName,
       testType: names.testName || resolveLiveTestName(item) || '',
@@ -492,7 +492,7 @@ export function LabSampleCollectionPage() {
 
       if (hasApiAccessToken() && dbId && Number.isFinite(dbId) && dbId > 0) {
         const res = await getLabSampleByIdApi(dbId);
-        const item: any = (res as any)?.data ?? (res && (res as any).id ? res : null);
+        const item: any = (res as any)?.data?.data ?? (res as any)?.data ?? (res && (res as any).id ? res : null);
         if (item) {
           setFetchedSampleDetails(mapApiSampleDetail(item));
           setShowDetailModal(true);
@@ -741,7 +741,10 @@ Status      : ${sample.status}
       if (item.test_order_id != null) {
         coveredOrderIds.add(String(item.test_order_id));
       }
-      const orderNum = resolveLiveOrderNumber(nestedOrder || matchedOrder, item.test_order_id);
+      const orderNum =
+        resolveLiveOrderNumber(nestedOrder || matchedOrder, item.test_order_id) ||
+        item.order_number ||
+        '';
       if (orderNum) {
         coveredOrderNumbers.add(String(orderNum).toUpperCase());
       }
@@ -768,7 +771,13 @@ Status      : ${sample.status}
         if (cMatch) conditionVal = cMatch[1].trim();
       }
 
-      const sampleTypeVal = normalizeSampleType(item.sample_type);
+      const sampleTypeVal = normalizeSampleType(
+        item.sample_type ||
+          nestedOrder?.lab_test?.sample_type ||
+          matchedOrder?.lab_test?.sample_type ||
+          matchedOrder?.lab_tests?.[0]?.sample_type ||
+          'Blood'
+      );
 
       const rawStatus = String(item.status || '').toLowerCase().replace(/\s+/g, '_');
       let statusVal: any = 'Pending Collection';
@@ -789,6 +798,13 @@ Status      : ${sample.status}
         dbId: item.id,
         orderId: orderNum,
         testOrderId: item.test_order_id,
+        patientId: String(
+          item.patient_id ??
+            nestedOrder?.patient_id ??
+            matchedOrder?.patient_id ??
+            matchedOrder?.patientId ??
+            ''
+        ),
         patientName: resolvedPatientName,
         testType: names.testName || resolveLiveTestName(item),
         sampleType: sampleTypeVal,
@@ -823,7 +839,12 @@ Status      : ${sample.status}
       .map((order: any) => {
         const orderDbId = order.dbId ?? order.id;
         const names = resolveNamesFromOrder(order, [], [], patients);
-        const rawSampleType = order.lab_test?.sample_type || order.sample_type || order.sampleType || 'Blood';
+        const rawSampleType =
+          order.lab_test?.sample_type ||
+          order.lab_tests?.[0]?.sample_type ||
+          order.sample_type ||
+          order.sampleType ||
+          'Blood';
         const sampleTypeVal = normalizeSampleType(rawSampleType);
         const orderNum = resolveLiveOrderNumber(order, orderDbId);
 
@@ -832,6 +853,7 @@ Status      : ${sample.status}
           dbId: orderDbId,
           orderId: orderNum,
           testOrderId: orderDbId,
+          patientId: String(order.patient_id ?? order.patientId ?? ''),
           patientName: resolveLivePatientName(order, patients) || names.patientName || order.patientName || '',
           testType: names.testName || resolveLiveTestName(order) || order.testType || '',
           sampleType: sampleTypeVal,
@@ -871,14 +893,21 @@ Status      : ${sample.status}
 
   const filteredSamples = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
+    const cleanNum = q.replace(/^[#\s]+/, '').replace(/^(smp|sam|ord|lab)-?/i, '');
     return activeSamplesList.filter((s) => {
       if (statusFilter === 'collect' && isRowCollected(s)) return false;
       if (statusFilter === 'collected' && !isRowCollected(s)) return false;
       if (!q) return true;
       return (
         (s.patientName || '').toLowerCase().includes(q) ||
+        (s.patientId ? String(s.patientId).toLowerCase().includes(q) : false) ||
+        (cleanNum && s.patientId ? String(s.patientId) === cleanNum : false) ||
         (s.id || '').toLowerCase().includes(q) ||
+        (s.dbId != null && String(s.dbId).toLowerCase().includes(q)) ||
+        (cleanNum && s.dbId != null && String(s.dbId) === cleanNum) ||
         (s.orderId || '').toLowerCase().includes(q) ||
+        (s.testOrderId != null && String(s.testOrderId).toLowerCase().includes(q)) ||
+        (cleanNum && s.testOrderId != null && String(s.testOrderId) === cleanNum) ||
         (s.testType || '').toLowerCase().includes(q)
       );
     });
@@ -906,7 +935,7 @@ Status      : ${sample.status}
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
             <Input
               className="pl-9 bg-white/5 border-white/10 text-white text-xs placeholder:text-neutral-400"
-              placeholder={t('labSampleCollectionPage.searchPlaceholder', 'Search by patient name...')}
+              placeholder={t('labSampleCollectionPage.searchPlaceholder', 'Search by sample ID, patient name, ID, or order ID...')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />

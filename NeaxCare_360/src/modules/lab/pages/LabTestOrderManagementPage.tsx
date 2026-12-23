@@ -27,6 +27,7 @@ import {
 } from '@/api/api';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { resolveLiveTestName } from '../services/labLiveMappers';
 import type { LabTest, LabOrder } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { Appointment } from '@/data/appointments';
@@ -958,28 +959,117 @@ export function LabTestOrderManagementPage() {
 
       const statusStr = mapApiStatus(item.status);
 
-      let doctorName = item.doctor_name || item.created_by_name;
-      if (!doctorName || doctorName === 'Unknown') {
-        doctorName = resolveDoctorName(item.doctor_id, doctorName);
+      const matchedPatient = (patients || []).find(p => p && String(p.id) === String(item.patient_id));
+      const patientPhone = (matchedPatient as any)?.contact || (matchedPatient as any)?.phone || '';
+
+      const allKnownAppointments = [...appointmentsList, ...appointments];
+      const matchedAppt = item.appointment_id
+        ? allKnownAppointments.find(
+            (a: any) =>
+              a &&
+              (String(a.id) === String(item.appointment_id) ||
+                String(a.appointment_id) === String(item.appointment_id))
+          )
+        : allKnownAppointments.find(
+            (a: any) =>
+              a &&
+              item.patient_id != null &&
+              String(a.patientId ?? a.patient_id ?? '') === String(item.patient_id) &&
+              Boolean(a.doctorName || a.doctor_name || a.doctorId || a.doctor_id)
+          );
+
+      const apptResolvedDoc = matchedAppt
+        ? resolveDoctorFromAppointment(matchedAppt, doctorsList, apiOrders)
+        : { id: '', name: '' };
+
+      const patientDocId =
+        (matchedPatient as any)?.doctor_id ??
+        (matchedPatient as any)?.assigned_doctor_id ??
+        (matchedPatient as any)?.doctorId;
+      const patientDocName =
+        (matchedPatient as any)?.doctor_name ||
+        (matchedPatient as any)?.doctorName ||
+        (matchedPatient as any)?.assignedDoctor ||
+        (patientDocId ? resolveDoctorName(Number(patientDocId)) : '');
+
+      let doctorName =
+        item.doctor_name ||
+        (item as any).referred_doctor ||
+        (item as any).referred_by ||
+        (item as any).doctor?.name ||
+        ((item as any).doctor?.first_name
+          ? `Dr. ${(item as any).doctor.first_name} ${(item as any).doctor.last_name || ''}`.trim()
+          : '') ||
+        '';
+      if (!doctorName || doctorName === 'Unknown' || doctorName === '—') {
+        const fromId = item.doctor_id ? resolveDoctorName(item.doctor_id) : '';
+        doctorName =
+          (fromId && fromId !== '—' ? fromId : '') ||
+          apptResolvedDoc.name ||
+          (patientDocName && patientDocName !== '—' ? patientDocName : '') ||
+          item.created_by_name ||
+          '';
       }
+      if (doctorName && doctorName !== '—' && doctorName !== 'Unknown' && !/^dr\.?\s/i.test(doctorName)) {
+        doctorName = `Dr. ${doctorName}`;
+      }
+
+      const firstNestedTest = Array.isArray(item.lab_tests) && item.lab_tests.length > 0
+        ? item.lab_tests[0]
+        : Array.isArray(item.tests) && item.tests.length > 0
+          ? item.tests[0]
+          : null;
+      const firstTestId = Array.isArray(item.lab_test_ids) && item.lab_test_ids.length > 0
+        ? item.lab_test_ids[0]
+        : null;
 
       const matchedLabTest = (labTests || []).find(lt =>
         lt && (
           lt.id === item.lab_test_id ||
+          (firstTestId != null && Number(lt.id) === Number(firstTestId)) ||
+          (firstNestedTest?.id != null && Number(lt.id) === Number(firstNestedTest.id)) ||
           (item.lab_test && lt.id === item.lab_test.id) ||
           (item.test_name && lt.test_name?.toLowerCase() === item.test_name?.toLowerCase())
         )
       );
 
-      const labTestId = item.lab_test_id ?? item.lab_test?.id ?? matchedLabTest?.id ?? null;
-      const testType = item.test_name || item.lab_test?.test_name || matchedLabTest?.test_name || 'Unknown Test';
-      const category = item.lab_test?.category || matchedLabTest?.category || '';
-      const testCode = item.lab_test?.test_code || matchedLabTest?.test_code || '';
-      const sampleType = item.lab_test?.sample_type || matchedLabTest?.sample_type || '';
-      const department = item.lab_test?.department || matchedLabTest?.department || '';
+      const labTestId = item.lab_test_id ?? firstTestId ?? firstNestedTest?.id ?? item.lab_test?.id ?? matchedLabTest?.id ?? null;
+      const testType = resolveLiveTestName(item, labTests) || firstNestedTest?.test_name || item.lab_test?.test_name || matchedLabTest?.test_name || 'Unknown Test';
+      const category = firstNestedTest?.category || item.lab_test?.category || matchedLabTest?.category || '';
+      const testCode = firstNestedTest?.test_code || item.lab_test?.test_code || matchedLabTest?.test_code || '';
+      const sampleType = firstNestedTest?.sample_type || item.lab_test?.sample_type || matchedLabTest?.sample_type || '';
+      const department = firstNestedTest?.department || item.lab_test?.department || matchedLabTest?.department || '';
 
-      const matchedPatient = (patients || []).find(p => p && String(p.id) === String(item.patient_id));
-      const patientPhone = (matchedPatient as any)?.contact || (matchedPatient as any)?.phone || '';
+      const rawOrderDate =
+        item.ordered_at ||
+        (item as any).created_at ||
+        (item as any).order_date ||
+        (item as any).created_date ||
+        (item as any).ordered_date ||
+        (item as any).ordered_on ||
+        (item as any).date ||
+        (item as any).updated_at ||
+        matchedAppt?.date ||
+        '';
+
+      const formatOrderDateStr = (raw: unknown, orderNum?: string): string => {
+        if (raw) {
+          const s = String(raw).trim();
+          const isoMatch = s.match(/^(\d{4}-\d{2}-\d{2})/);
+          if (isoMatch) return isoMatch[1];
+          const dmyMatch = s.match(/^(\d{2})[-/](\d{2})[-/](\d{4})/);
+          if (dmyMatch) return `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}`;
+          const dt = new Date(s);
+          if (!isNaN(dt.getTime())) return dt.toISOString().split('T')[0];
+        }
+        if (orderNum) {
+          const numMatch = String(orderNum).match(/(?:LAB|ORD)-(\d{4})(\d{2})(\d{2})/i);
+          if (numMatch) return `${numMatch[1]}-${numMatch[2]}-${numMatch[3]}`;
+        }
+        return '—';
+      };
+
+      const orderDate = formatOrderDateStr(rawOrderDate, item.order_number);
 
       return {
         id: item.order_number || `ORD-${item.id}`,
@@ -987,21 +1077,21 @@ export function LabTestOrderManagementPage() {
         patientId: String(item.patient_id),
         patientName,
         patientPhone,
-        doctorName: doctorName || 'Unknown',
+        doctorName: doctorName || '—',
         testType,
         labTestId,
         category,
         testCode,
         sampleType,
         department,
-        orderDate: item.ordered_at ? new Date(item.ordered_at).toISOString().split('T')[0] : '—',
+        orderDate,
         priority: priorityStr,
         status: statusStr,
         notes: item.notes || '',
         apiOriginal: item
       };
     });
-  }, [apiOrders, labTests, patients, resolvePatientName, resolveDoctorName]);
+  }, [apiOrders, labTests, patients, appointmentsList, appointments, doctorsList, resolvePatientName, resolveDoctorName]);
 
   const filteredOrders = useMemo(() => {
     let result: ResolvedLabOrder[] = resolvedOrders;
@@ -1393,17 +1483,7 @@ export function LabTestOrderManagementPage() {
                         <span className="font-semibold text-neutral-900 dark:text-white text-xs sm:text-sm">{order.patientName}</span>
                       </td>
                       <td className="py-3 px-3 sm:px-4 whitespace-nowrap">
-                        <div className="flex flex-col gap-0.5">
-                          <div className="flex items-center gap-1.5">
-                            <TestTube2 size={15} className="text-blue-500 dark:text-blue-400 shrink-0" />
-                            <span className="text-neutral-700 dark:text-neutral-200 text-xs sm:text-sm">{order.testType}</span>
-                          </div>
-                          {order.labTestId != null && (
-                            <span className="text-[11px] font-mono text-neutral-500 dark:text-neutral-400 pl-5">
-                              {t('labTestOrderManagementPage.table.labTestId', 'Lab Test ID: #{{id}}', { id: order.labTestId })}
-                            </span>
-                          )}
-                        </div>
+                        <span className="text-neutral-700 dark:text-neutral-200 text-xs sm:text-sm">{order.testType}</span>
                       </td>
                       <td className="py-3 px-3 sm:px-4 text-neutral-500 dark:text-neutral-400 whitespace-nowrap text-xs sm:text-sm">
                         {order.doctorName}
@@ -2041,13 +2121,6 @@ export function LabTestOrderManagementPage() {
                       {t('labTestOrderManagementPage.detailModal.test', 'Test')}
                     </p>
                     <p className="text-sm font-bold text-neutral-900 dark:text-white">{detailedOrder.listOrder.testType}</p>
-                    {(detailedOrder.api?.lab_test_id ?? detailedOrder.listOrder.labTestId) != null && (
-                      <p className="text-xs font-mono text-neutral-500 dark:text-neutral-400 mt-0.5">
-                        {t('labTestOrderManagementPage.detailModal.labTestIdValue', 'Lab Test ID: #{{id}}', {
-                          id: detailedOrder.api?.lab_test_id ?? detailedOrder.listOrder.labTestId,
-                        })}
-                      </p>
-                    )}
                   </div>
                 )}
 

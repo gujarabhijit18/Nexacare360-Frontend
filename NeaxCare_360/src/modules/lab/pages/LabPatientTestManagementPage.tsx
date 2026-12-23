@@ -537,16 +537,25 @@ export function LabPatientTestManagementPage() {
     }
   };
 
-  // Filter tests by search query
+  // Filter tests by search query (code, name, id, category, sample type)
   const filteredMasterTests = useMemo(() => {
-    return labTests.filter(t => {
-      const q = masterTestSearchQuery.toLowerCase().trim();
-      if (!q) return true;
+    const q = masterTestSearchQuery.toLowerCase().trim();
+    if (!q) return labTests;
+    return labTests.filter((t) => {
+      const anyT = t as any;
+      const idStr = String(t.id ?? anyT.test_id ?? '').toLowerCase();
+      const ltCode = idStr ? `lt-${idStr}` : '';
+      const testCode = String(t.test_code || anyT.code || '').toLowerCase();
+      const testName = String(t.test_name || anyT.name || '').toLowerCase();
+      const category = String(t.category || anyT.test_category || '').toLowerCase();
+      const sampleType = String(t.sample_type || anyT.specimen_type || '').toLowerCase();
       return (
-        (t.test_code && t.test_code.toLowerCase().includes(q)) ||
-        (t.test_name && t.test_name.toLowerCase().includes(q)) ||
-        (t.category && t.category.toLowerCase().includes(q)) ||
-        (t.sample_type && t.sample_type.toLowerCase().includes(q))
+        idStr.includes(q) ||
+        ltCode.includes(q) ||
+        testCode.includes(q) ||
+        testName.includes(q) ||
+        category.includes(q) ||
+        sampleType.includes(q)
       );
     });
   }, [labTests, masterTestSearchQuery]);
@@ -640,43 +649,57 @@ export function LabPatientTestManagementPage() {
                   </td>
                 </tr>
               ) : (
-                paginatedMasterTests.map((test, index) => (
+                paginatedMasterTests.map((test, index) => {
+                  const anyTest = test as any;
+                  const resolvedId = test.id ?? anyTest.test_id;
+                  const resolvedCode = test.test_code || anyTest.code || (resolvedId ? `LT-${resolvedId}` : '—');
+                  const resolvedName = test.test_name || anyTest.name || '—';
+                  const resolvedCategory = test.category || anyTest.test_category || '';
+                  const resolvedSampleType = test.sample_type || anyTest.specimen_type || '';
+                  const resolvedPrice = test.price != null ? Number(test.price).toLocaleString('en-IN') : '0';
+                  const resolvedTurnaround = test.turnaround_hours ?? anyTest.report_time_hours ?? 24;
+                  const isActive =
+                    typeof test.is_active === 'boolean'
+                      ? test.is_active
+                      : String(anyTest.status || 'active').toLowerCase() !== 'inactive';
+
+                  return (
                   <tr
-                    key={test.id}
+                    key={resolvedId ?? index}
                     className="hover:bg-neutral-50/70 transition-colors group cursor-pointer"
-                    onClick={() => handleViewTest(test.id)}
+                    onClick={() => handleViewTest(resolvedId)}
                   >
                     <td className="px-4 py-3 font-medium text-neutral-500 text-xs">
                       {(masterPage - 1) * masterPageSize + index + 1}
                     </td>
                     <td className="px-4 py-3 font-mono font-medium text-blue-600">
-                      {test.test_code || `LT-${test.id}`}
+                      {resolvedCode}
                     </td>
                     <td className="px-4 py-3 font-semibold text-neutral-900">
-                      {test.test_name}
+                      {resolvedName}
                     </td>
                     <td className="px-4 py-3">
                       <span className="px-2 py-0.5 bg-blue-50 border border-blue-100 text-blue-700 rounded-md text-[10px] font-medium">
-                        {getCategoryLabel(test.category)}
+                        {getCategoryLabel(resolvedCategory)}
                       </span>
                     </td>
                     <td className="px-4 py-3 capitalize text-neutral-600">
-                      {getSampleTypeLabel(test.sample_type)}
+                      {getSampleTypeLabel(resolvedSampleType)}
                     </td>
                     <td className="px-4 py-3 font-semibold text-emerald-600">
-                      ₹{test.price}
+                      ₹{resolvedPrice}
                     </td>
                     <td className="px-4 py-3 text-neutral-600">
-                      {test.turnaround_hours || 24} {t('labPatientTestManagementPage.hoursUnit', 'hrs')}
+                      {resolvedTurnaround} {t('labPatientTestManagementPage.hoursUnit', 'hrs')}
                     </td>
                     <td className="px-4 py-3">
                       <span
-                        className={`text-[10px] px-2.5 py-0.5 rounded-full font-semibold border ${test.is_active !== false
+                        className={`text-[10px] px-2.5 py-0.5 rounded-full font-semibold border ${isActive
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                             : 'bg-rose-50 text-rose-700 border-rose-200'
                           }`}
                       >
-                        {test.is_active !== false
+                        {isActive
                           ? t('labPatientTestManagementPage.active', 'Active')
                           : t('labPatientTestManagementPage.inactive', 'Inactive')}
                       </span>
@@ -684,10 +707,10 @@ export function LabPatientTestManagementPage() {
                     <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex justify-end gap-1.5">
                         <ViewActionButton
-                          onClick={() => handleViewTest(test.id)}
+                          onClick={() => handleViewTest(resolvedId)}
                           title={t('labPatientTestManagementPage.tooltips.viewTest', 'View Lab Test')}
                           size={14}
-                          loading={viewingTestId === test.id}
+                          loading={viewingTestId === resolvedId}
                         />
                         <button
                           onClick={() => openEditDrawer(test)}
@@ -697,7 +720,7 @@ export function LabPatientTestManagementPage() {
                           <Edit size={14} />
                         </button>
                         <button
-                          onClick={() => setTestToDelete(test.id)}
+                          onClick={() => setTestToDelete(resolvedId)}
                           className="p-1.5 hover:bg-rose-50 rounded-lg text-rose-500 transition-colors cursor-pointer"
                           title={t('labPatientTestManagementPage.tooltips.deleteTest', 'Delete Lab Test')}
                         >
@@ -706,7 +729,8 @@ export function LabPatientTestManagementPage() {
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>

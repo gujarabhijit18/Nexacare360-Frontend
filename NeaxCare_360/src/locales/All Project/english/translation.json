@@ -4257,7 +4257,7 @@
   "labSampleCollectionPage": {
     "title": "Sample Collection & Tracking",
     "subtitle": "View collected specimen records, labels, and clinical lab tracking details.",
-    "searchPlaceholder": "Search by patient name...",
+    "searchPlaceholder": "Search by sample ID, patient name, ID, or order ID...",
     "table": {
       "srNo": "Sr. No.",
       "sampleId": "Sample ID",

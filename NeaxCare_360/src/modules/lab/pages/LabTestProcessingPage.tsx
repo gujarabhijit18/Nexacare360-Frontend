@@ -1003,8 +1003,8 @@ export function LabTestProcessingPage() {
   const allOrders = useMemo(() => {
     if (!liveOrdersLoaded) return [];
 
-    return liveOrders.filter(Boolean).map((item) => {
-      const dbId = toPositiveIntId(item.id);
+    const orderRows = liveOrders.filter(Boolean).map((item) => {
+      const dbId = toPositiveIntId(item.id ?? item.test_order_id ?? item.order_id);
       const matchedResult = liveResults.find(
         (r) =>
           r &&
@@ -1021,27 +1021,68 @@ export function LabTestProcessingPage() {
 
       return {
         ...item,
-        id: resolveLiveOrderNumber(item) || (dbId ? String(dbId) : ''),
+        id: resolveLiveOrderNumber(item, dbId) || item.order_number || matchedResult?.order_number || (dbId ? `ORD-${dbId}` : ''),
         dbId: dbId ?? undefined,
-        patientId: item.patient_id != null ? String(item.patient_id) : '',
-        patientName: resolveApiPatientName(item),
-        testType: resolveApiTestName(item, liveTests),
-        priority: mapApiPriority(item.priority),
+        testOrderId: dbId ?? toPositiveIntId(matchedResult?.test_order_id ?? matchedResult?.order_id) ?? undefined,
+        patientId: item.patient_id != null ? String(item.patient_id) : (matchedResult?.patient_id != null ? String(matchedResult.patient_id) : ''),
+        patientName: resolveApiPatientName(item) || resolveApiPatientName(matchedResult),
+        testType: resolveApiTestName(item, liveTests) || resolveApiTestName(matchedResult, liveTests),
+        priority: mapApiPriority(item.priority || matchedResult?.priority),
         status: effectiveStatus,
-        notes: item.notes || '',
-        sample_id: item.sample_id,
-        sample_code: item.sample_code,
-        sample_type: item.sample_type,
+        notes: item.notes || matchedResult?.remark || matchedResult?.remarks || '',
+        sample_id: item.sample_id ?? matchedResult?.sample_id,
+        sample_code: item.sample_code || matchedResult?.sample_code,
+        sample_type: item.sample_type || matchedResult?.sample_type,
+        resultId: matchedResult?.id ?? null,
+        parameterName: matchedResult?.parameter_name || '',
       };
-    }).filter((o) => {
+    });
+
+    // Include any /lab/results records whose order is not already in liveOrders
+    const coveredOrderIds = new Set(orderRows.map((o) => o.dbId).filter((id): id is number => id != null));
+    const coveredOrderNums = new Set(orderRows.map((o) => String(o.id || '').toUpperCase()).filter(Boolean));
+    liveResults.filter(Boolean).forEach((r) => {
+      const rOrderId = toPositiveIntId(r.test_order_id ?? r.order_id);
+      const rOrderNum = resolveLiveOrderNumber(r, rOrderId) || r.order_number || (rOrderId ? `ORD-${rOrderId}` : '');
+      if ((rOrderId != null && coveredOrderIds.has(rOrderId)) || (rOrderNum && coveredOrderNums.has(rOrderNum.toUpperCase()))) {
+        return;
+      }
+      orderRows.push({
+        ...r,
+        id: rOrderNum || (r.id != null ? `RES-${r.id}` : ''),
+        dbId: rOrderId ?? undefined,
+        testOrderId: rOrderId ?? undefined,
+        patientId: r.patient_id != null ? String(r.patient_id) : '',
+        patientName: resolveApiPatientName(r),
+        testType: resolveApiTestName(r, liveTests) || r.parameter_name || '',
+        priority: mapApiPriority(r.priority || (r.is_critical ? 'critical' : 'normal')),
+        status: mapApiOrderStatus(r.status || 'completed'),
+        notes: r.remark || r.remarks || '',
+        sample_id: r.sample_id,
+        sample_code: r.sample_code,
+        sample_type: r.sample_type,
+        resultId: r.id ?? null,
+        parameterName: r.parameter_name || '',
+      });
+    });
+
+    return orderRows.filter((o) => {
       const sData = resolveSampleData(o);
       const sampleCodeStr = (sData.code || '').toLowerCase();
-      const q = searchQuery.toLowerCase();
+      const q = searchQuery.toLowerCase().trim();
+      const cleanNum = q.replace(/^[#\s]+/, '').replace(/^(smp|sam|ord|lab|res)-?/i, '');
 
       const matchesSearch =
+        !q ||
         (o.id ? String(o.id).toLowerCase() : '').includes(q) ||
+        (o.dbId != null && String(o.dbId).toLowerCase().includes(q)) ||
+        (cleanNum && o.dbId != null && String(o.dbId) === cleanNum) ||
+        (o.testOrderId != null && String(o.testOrderId).toLowerCase().includes(q)) ||
+        (cleanNum && o.testOrderId != null && String(o.testOrderId) === cleanNum) ||
         (o.patientName ? String(o.patientName).toLowerCase() : '').includes(q) ||
+        (o.patientId ? String(o.patientId).toLowerCase().includes(q) : false) ||
         (o.testType ? String(o.testType).toLowerCase() : '').includes(q) ||
+        (o.parameterName ? String(o.parameterName).toLowerCase() : '').includes(q) ||
         sampleCodeStr.includes(q);
 
       const matchesTestType =
@@ -1071,7 +1112,10 @@ export function LabTestProcessingPage() {
   const allOrdersWithSr = useMemo(() => {
     return allOrders.filter(Boolean).map((order, idx) => {
       const liveMatch = liveSamples.find((s) =>
-        s && order.dbId != null && Number(s.test_order_id) === Number(order.dbId)
+        s &&
+        ((order.dbId != null && Number(s.test_order_id) === Number(order.dbId)) ||
+          (order.sample_id != null && Number(s.id) === Number(order.sample_id)) ||
+          (order.id && s.order_number && String(s.order_number) === String(order.id)))
       );
       const sampleCode = liveMatch?.sample_code || order.sample_code || '';
       return {
