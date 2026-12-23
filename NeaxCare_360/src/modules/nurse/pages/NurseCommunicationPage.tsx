@@ -12,6 +12,7 @@ import {
   RefreshCw,
   FileText,
   AlertCircle,
+  Calendar,
   PlusCircle,
   Stethoscope,
   Zap,
@@ -252,6 +253,40 @@ const normalizeEmergencyAlert = (item: any): EmergencyAlertRecord => {
 
 const formatDoctorNameClean = formatCleanDoctorDisplayName;
 
+const formatAppointmentTimeLabel = (rawTime: unknown): string => {
+  const trimmed = String(rawTime ?? '').trim();
+  if (!trimmed) return '';
+  const ampmMatch = /^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i.exec(trimmed);
+  if (ampmMatch) {
+    const hour = String(Number(ampmMatch[1])).padStart(2, '0');
+    return `${hour}:${ampmMatch[2]} ${ampmMatch[3].toUpperCase()}`;
+  }
+  const match24 = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(trimmed);
+  if (match24) {
+    let h = Number(match24[1]);
+    if (h >= 0 && h <= 23) {
+      const ampm = h >= 12 ? 'PM' : 'AM';
+      h = h % 12 || 12;
+      return `${String(h).padStart(2, '0')}:${match24[2]} ${ampm}`;
+    }
+  }
+  return trimmed;
+};
+
+const formatAppointmentDateTimeLabel = (appt: any): string => {
+  const datePart = String(appt?.appointment_date || appt?.date || '').trim();
+  const timePart = formatAppointmentTimeLabel(
+    appt?.appointment_time ||
+      appt?.time_slot ||
+      appt?.start_time ||
+      appt?.slot_time ||
+      appt?.scheduled_time ||
+      appt?.time
+  );
+  const combined = [datePart, timePart].filter(Boolean).join(' • ');
+  return combined ? ` (${combined})` : '';
+};
+
 const renderStackedCreatedAt = (value?: string) => {
   if (!value) return '—';
   const parsed = new Date(value);
@@ -454,8 +489,10 @@ export function NurseCommunicationPage() {
 
   // Filter & Search states for Emergency Alerts table
   const [alertSearchQuery, setAlertSearchQuery] = useState('');
-  const [alertPatientScope, setAlertPatientScope] = useState<'ALL' | 'SELECTED'>('ALL');
   const [alertStatusFilter, setAlertStatusFilter] = useState<'ALL' | 'Pending' | 'Acknowledged'>('ALL');
+  const [alertDateFilter, setAlertDateFilter] = useState<'' | 'today' | 'yesterday' | 'last_7_days' | 'custom'>('');
+  const [alertStartDate, setAlertStartDate] = useState('');
+  const [alertEndDate, setAlertEndDate] = useState('');
   const [selectedAlertDetail, setSelectedAlertDetail] = useState<EmergencyAlertRecord | null>(null);
   const [loadingAlertDetail, setLoadingAlertDetail] = useState(false);
 
@@ -1199,12 +1236,25 @@ export function NurseCommunicationPage() {
     [hydrateDoctorsForList]
   );
 
+  // Build Swagger query params for GET /api/v1/nurse/emergency-alerts (date_filter, start_date, end_date)
+  const alertDateQueryParams = useMemo(() => {
+    const params: Record<string, string> = {};
+    if (alertDateFilter === 'today' || alertDateFilter === 'yesterday' || alertDateFilter === 'last_7_days') {
+      params.date_filter = alertDateFilter;
+    } else if (alertDateFilter === 'custom' && (alertStartDate || alertEndDate)) {
+      params.date_filter = 'custom';
+      if (alertStartDate) params.start_date = alertStartDate;
+      if (alertEndDate) params.end_date = alertEndDate;
+    }
+    return params;
+  }, [alertDateFilter, alertStartDate, alertEndDate]);
+
   // 3. Fetch Emergency Alerts via GET /api/v1/nurse/emergency-alerts
   const fetchEmergencyAlerts = useCallback(async (showToastFeedback = false) => {
     const seq = ++alertsSeqRef.current;
     setLoadingEmergencyAlerts(true);
     try {
-      const res = await listNurseEmergencyAlertsApi();
+      const res = await listNurseEmergencyAlertsApi(alertDateQueryParams);
       if (seq !== alertsSeqRef.current) return;
       const rawItems = unwrapList(res);
       const normalizedAlerts = rawItems
@@ -1231,7 +1281,7 @@ export function NurseCommunicationPage() {
         setLoadingEmergencyAlerts(false);
       }
     }
-  }, [unwrapList]);
+  }, [unwrapList, alertDateQueryParams]);
 
   // Hydrate missing nurse, patient, doctor, and appointment records for emergency alerts
   useEffect(() => {
@@ -1854,11 +1904,13 @@ export function NurseCommunicationPage() {
     void fetchPatientUpdates(false);
   }, [nurseIdentityReady, nurseId, fetchPatientUpdates]);
 
-  // Load emergency alerts once nurse identity resolves
+  // Load emergency alerts once nurse identity resolves (and re-fetch on date filter changes)
   useEffect(() => {
     if (!nurseIdentityReady || !nurseId || nurseId <= 0) return;
-    fetchEmergencyAlerts(false);
-  }, [nurseIdentityReady, nurseId, fetchEmergencyAlerts]);
+    if (alertDateFilter === 'custom' && !alertStartDate && !alertEndDate) return;
+    if (alertDateFilter === 'custom' && alertStartDate && alertEndDate && alertStartDate > alertEndDate) return;
+    void fetchEmergencyAlerts(false);
+  }, [nurseIdentityReady, nurseId, fetchEmergencyAlerts, alertDateFilter, alertStartDate, alertEndDate]);
 
   // Global refresh
   const handleFullRefresh = async () => {
@@ -2119,16 +2171,7 @@ export function NurseCommunicationPage() {
 
   // Filtered emergency alerts table rows
   const filteredEmergencyAlerts = useMemo(() => {
-    const cleanSelectedId = emergencyTabPatientId
-      ? parsePatientNumericId(emergencyTabPatientId, emergencyTabPatient?.dbId)
-      : (emergencyTabPatient?.dbId || 0);
-
     return assignedEmergencyAlerts.filter(a => {
-      const matchPatient =
-        alertPatientScope === 'ALL' ||
-        !cleanSelectedId ||
-        Number(a.patient_id) === Number(cleanSelectedId);
-
       const patName = resolveEmergencyPatientLabel(a);
       const rowDoctor = resolveEmergencyDoctorLabel(a);
       const nurseName = resolveNurseInfo(a.nurse_id, a.message, a.nurse_name).name;
@@ -2146,9 +2189,9 @@ export function NurseCommunicationPage() {
         String(a.emergency_type || '').toLowerCase().includes(q) ||
         String(a.message || '').toLowerCase().includes(q);
 
-      return matchPatient && matchStatus && matchQuery;
+      return matchStatus && matchQuery;
     });
-  }, [assignedEmergencyAlerts, alertPatientScope, alertStatusFilter, emergencyTabPatientId, emergencyTabPatient?.dbId, alertSearchQuery, resolveEmergencyPatientLabel, resolveEmergencyDoctorLabel, resolveNurseInfo]);
+  }, [assignedEmergencyAlerts, alertStatusFilter, alertSearchQuery, resolveEmergencyPatientLabel, resolveEmergencyDoctorLabel, resolveNurseInfo]);
 
   return (
     <AppThemeProvider>
@@ -2616,41 +2659,85 @@ export function NurseCommunicationPage() {
                   />
                 </div>
 
-                <div className="flex items-center gap-1.5 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap">
                   <select
                     value={alertStatusFilter}
                     onChange={e => setAlertStatusFilter(e.target.value as 'ALL' | 'Pending' | 'Acknowledged')}
-                    className="h-7 px-2.5 rounded-lg text-[10px] font-bold bg-neutral-100 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 text-neutral-700 dark:text-slate-200 focus:outline-none focus:border-cyan-500 cursor-pointer"
+                    className="h-8 px-2.5 rounded-xl text-xs font-semibold bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 text-neutral-700 dark:text-slate-200 focus:outline-none focus:border-cyan-500 cursor-pointer"
                     aria-label="Filter emergency alerts by status"
                   >
                     <option value="ALL">{nt.common.allStatus}</option>
                     <option value="Pending">{nt.common.pending}</option>
                     <option value="Acknowledged">{nt.communication.statusAcknowledged}</option>
                   </select>
-                  <button
-                    type="button"
-                    onClick={() => setAlertPatientScope('ALL')}
-                    className={`px-3 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${
-                      alertPatientScope === 'ALL'
-                        ? 'bg-cyan-600 text-white shadow-xs'
-                        : 'bg-neutral-100 dark:bg-slate-800 text-neutral-600 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
-                    }`}
-                  >
-                    {nt.communication.allPatients} ({assignedEmergencyAlerts.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAlertPatientScope('SELECTED')}
-                    className={`px-3 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${
-                      alertPatientScope === 'SELECTED'
-                        ? 'bg-cyan-600 text-white shadow-xs'
-                        : 'bg-neutral-100 dark:bg-slate-800 text-neutral-600 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
-                    }`}
-                  >
-                    {nt.communication.selectedPatient} (#{emergencyTabPatient?.dbId || emergencyTabPatientId})
-                  </button>
+
+                  <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700">
+                    <Calendar size={13} className="text-neutral-500 dark:text-slate-400 shrink-0" />
+                    <select
+                      value={alertDateFilter}
+                      onChange={e => {
+                        const val = e.target.value as '' | 'today' | 'yesterday' | 'last_7_days' | 'custom';
+                        setAlertDateFilter(val);
+                        if (val !== 'custom') {
+                          setAlertStartDate('');
+                          setAlertEndDate('');
+                        }
+                      }}
+                      className="bg-transparent text-xs font-semibold text-neutral-700 dark:text-slate-200 focus:outline-none cursor-pointer"
+                      aria-label="Filter emergency alerts by date"
+                    >
+                      <option value="" className="dark:bg-slate-800">All Dates</option>
+                      <option value="today" className="dark:bg-slate-800">Today</option>
+                      <option value="yesterday" className="dark:bg-slate-800">Yesterday</option>
+                      <option value="last_7_days" className="dark:bg-slate-800">Last 7 Days</option>
+                      <option value="custom" className="dark:bg-slate-800">Custom Range</option>
+                    </select>
+                  </div>
+
+                  {alertDateFilter === 'custom' && (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <input
+                        type="date"
+                        value={alertStartDate}
+                        max={alertEndDate || undefined}
+                        onChange={e => setAlertStartDate(e.target.value)}
+                        aria-label="Start date"
+                        className="h-8 px-2 rounded-xl text-xs font-medium bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 text-neutral-800 dark:text-slate-100 focus:outline-none focus:border-cyan-500"
+                      />
+                      <span className="text-[11px] font-semibold text-neutral-400 dark:text-slate-500">to</span>
+                      <input
+                        type="date"
+                        value={alertEndDate}
+                        min={alertStartDate || undefined}
+                        onChange={e => setAlertEndDate(e.target.value)}
+                        aria-label="End date"
+                        className="h-8 px-2 rounded-xl text-xs font-medium bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 text-neutral-800 dark:text-slate-100 focus:outline-none focus:border-cyan-500"
+                      />
+                    </div>
+                  )}
+
+                  {(alertDateFilter || alertStartDate || alertEndDate) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAlertDateFilter('');
+                        setAlertStartDate('');
+                        setAlertEndDate('');
+                      }}
+                      className="inline-flex items-center gap-1 h-8 px-2.5 rounded-xl text-xs font-semibold bg-neutral-100 dark:bg-slate-800 text-neutral-600 dark:text-slate-300 border border-neutral-200 dark:border-slate-700 hover:bg-neutral-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                      aria-label="Clear date filter"
+                    >
+                      <X size={12} />
+                      <span>Clear</span>
+                    </button>
+                  )}
                 </div>
               </div>
+              {alertDateFilter === 'custom' && alertStartDate && alertEndDate && alertStartDate > alertEndDate && (
+                <p className="text-[11px] text-rose-600 dark:text-rose-400 font-medium pb-2">
+                  Start date cannot be after end date.
+                </p>
+              )}
 
               {/* Emergency Alerts Table */}
               {loadingEmergencyAlerts && emergencyAlerts.length === 0 ? (
@@ -3374,7 +3461,7 @@ export function NurseCommunicationPage() {
                         return (
                           <option key={optId} value={optId} className="dark:bg-slate-800">
                             Appt #{optId} — {formattedDoc}
-                            {a.appointment_date ? ` (${a.appointment_date})` : ''}
+                            {formatAppointmentDateTimeLabel(a)}
                           </option>
                         );
                       })}
@@ -3525,7 +3612,7 @@ export function NurseCommunicationPage() {
                       return (
                         <option key={optVal} value={optVal} className="dark:bg-slate-800">
                           Appt #{optVal} — {optDoc}
-                          {a.appointment_date ? ` (${a.appointment_date})` : ''}
+                          {formatAppointmentDateTimeLabel(a)}
                         </option>
                       );
                     })}
