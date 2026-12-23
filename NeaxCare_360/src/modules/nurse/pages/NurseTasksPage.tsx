@@ -15,13 +15,14 @@ import {
   Flag,
   Loader2,
   History,
+  User,
+  FileText,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Button } from '@/components/ui/button';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
-import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
 import { showApiError } from '@/utils/showApiError';
 import { type NurseTask, type TaskStatus, type TaskType, type TaskPriority } from '../data';
 import { DataTable, SearchFilterBar } from '@/modules/pharmacy/components';
@@ -615,8 +616,9 @@ export function NurseTasksPage() {
           localStorage.removeItem('nexacare_nurse_tasks');
         } catch (_) {}
 
+        const todayDate = getTodayDateStr();
         const baseParams = buildNurseDailyTasksQueryParams({
-          date: dateFilter || undefined,
+          date: todayDate,
           page: 1,
           size: 20,
           patient_id: patientFilter !== 'All' ? patientFilter : undefined,
@@ -624,7 +626,7 @@ export function NurseTasksPage() {
           search: debouncedSearch || undefined,
         });
 
-        const countScope = `${resolvedNurseId}|${dateFilter}|${priorityFilter}|${patientFilter}|${debouncedSearch}`;
+        const countScope = `${resolvedNurseId}|${todayDate}|${priorityFilter}|${patientFilter}|${debouncedSearch}`;
         const shouldFetchUnfilteredCounts =
           filter !== 'All' && (lastDailyCountScopeRef.current !== countScope || isManual);
 
@@ -708,7 +710,6 @@ export function NurseTasksPage() {
     },
     [
       resolvedNurseId,
-      dateFilter,
       filter,
       patientFilter,
       priorityFilter,
@@ -818,7 +819,7 @@ export function NurseTasksPage() {
   useEffect(() => {
     if (!nursesLoaded || !resolvedNurseId) return;
 
-    const dailyQueryKey = `${resolvedNurseId}|${dateFilter}|${filter}|${patientFilter}|${priorityFilter}|${debouncedSearch}`;
+    const dailyQueryKey = `${resolvedNurseId}|${getTodayDateStr()}|${filter}|${patientFilter}|${priorityFilter}|${debouncedSearch}`;
     const historyQueryKey = `${resolvedNurseId}|${filter}|${patientFilter}|${priorityFilter}|${debouncedSearch}`;
     const isInitialLoad = !lastDailyQueryKeyRef.current && !lastHistoryQueryKeyRef.current;
 
@@ -840,7 +841,6 @@ export function NurseTasksPage() {
     nursesLoaded,
     resolvedNurseId,
     activeTab,
-    dateFilter,
     filter,
     patientFilter,
     priorityFilter,
@@ -852,12 +852,12 @@ export function NurseTasksPage() {
   const handleManualRefresh = useCallback(() => {
     clearApiCache('/nurses');
     clearApiCache('/patients');
-    const dailyQueryKey = `${resolvedNurseId}|${dateFilter}|${filter}|${patientFilter}|${priorityFilter}|${debouncedSearch}`;
+    const dailyQueryKey = `${resolvedNurseId}|${getTodayDateStr()}|${filter}|${patientFilter}|${priorityFilter}|${debouncedSearch}`;
     const historyQueryKey = `${resolvedNurseId}|${filter}|${patientFilter}|${priorityFilter}|${debouncedSearch}`;
     lastDailyQueryKeyRef.current = dailyQueryKey;
     lastHistoryQueryKeyRef.current = historyQueryKey;
     void Promise.all([fetchDailyTasks(true), fetchHistoryTasks(true)]);
-  }, [resolvedNurseId, dateFilter, filter, patientFilter, priorityFilter, debouncedSearch, fetchDailyTasks, fetchHistoryTasks]);
+  }, [resolvedNurseId, filter, patientFilter, priorityFilter, debouncedSearch, fetchDailyTasks, fetchHistoryTasks]);
 
   const applyServerCountStatusTransition = useCallback(
     (
@@ -1156,8 +1156,12 @@ export function NurseTasksPage() {
         priorityFilter === 'All' ||
         String(t.priority || 'Medium').toLowerCase() === priorityFilter.toLowerCase();
       const matchDate =
-        !normalizedDateFilter ||
-        extractIsoDateOnly(t.dueDate) === normalizedDateFilter;
+        activeTab === 'daily'
+          ? (() => {
+              const taskDate = extractIsoDateOnly(t.dueDate);
+              return !taskDate || taskDate === todayIso;
+            })()
+          : !normalizedDateFilter || extractIsoDateOnly(t.dueDate) === normalizedDateFilter;
 
       return matchSearch && matchStatus && matchType && matchPatient && matchPriority && matchDate;
     });
@@ -1172,15 +1176,15 @@ export function NurseTasksPage() {
       const rankB = priorityRank[b.priority || 'Medium'] || 2;
       return rankB - rankA;
     });
-  }, [activeRawTasks, activeTab, search, filter, typeFilter, patientFilter, priorityFilter, dateFilter]);
+  }, [activeRawTasks, activeTab, todayIso, search, filter, typeFilter, patientFilter, priorityFilter, dateFilter]);
 
   const activeAdvanceFilterCount = useMemo(() => {
     let count = 0;
-    if (dateFilter) count += 1;
+    if (activeTab === 'history' && dateFilter) count += 1;
     if (priorityFilter !== 'All') count += 1;
     if (patientFilter !== 'All') count += 1;
     return count;
-  }, [dateFilter, priorityFilter, patientFilter]);
+  }, [activeTab, dateFilter, priorityFilter, patientFilter]);
 
   const activeNurseInfo = availableNurses.find(n => n.id === resolvedNurseId);
   const loggedInNurseName =
@@ -1496,7 +1500,9 @@ export function NurseTasksPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setDateFilter('');
+                  if (activeTab === 'history') {
+                    setDateFilter('');
+                  }
                   setPriorityFilter('All');
                   setPatientFilter('All');
                 }}
@@ -1508,51 +1514,53 @@ export function NurseTasksPage() {
             </div>
 
             <div className="grid grid-cols-[repeat(auto-fit,minmax(210px,1fr))] gap-3.5 text-xs min-w-0">
-              {/* 1. Date Filter (Defaults to All Dates) */}
-              <div className="space-y-1.5 min-w-0">
-                <div className="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
-                  <label
-                    htmlFor="nurse-task-date-filter"
-                    className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider flex items-center gap-1 whitespace-nowrap"
-                  >
-                    <Calendar size={12} className="text-primary-600 dark:text-primary-400 shrink-0" />
-                    <span>{nt.tasks.dateFilter}</span>
-                  </label>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setDateFilter(getTodayDateStr())}
-                      className={cn(
-                        'text-[10px] px-1.5 py-0.5 rounded font-semibold cursor-pointer transition-colors whitespace-nowrap',
-                        dateFilter === getTodayDateStr()
-                          ? 'bg-primary-100 dark:bg-primary-950/60 text-primary-700 dark:text-primary-300'
-                          : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-white'
-                      )}
+              {/* 1. Date Filter (Tasks History only; Daily Tasks displays today's tasks only) */}
+              {activeTab === 'history' && (
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
+                    <label
+                      htmlFor="nurse-task-date-filter"
+                      className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider flex items-center gap-1 whitespace-nowrap"
                     >
-                      {nt.common.today}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDateFilter('')}
-                      className={cn(
-                        'text-[10px] px-1.5 py-0.5 rounded font-semibold cursor-pointer transition-colors whitespace-nowrap',
-                        !dateFilter
-                          ? 'bg-primary-100 dark:bg-primary-950/60 text-primary-700 dark:text-primary-300'
-                          : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-white'
-                      )}
-                    >
-                      {nt.common.allDates}
-                    </button>
+                      <Calendar size={12} className="text-primary-600 dark:text-primary-400 shrink-0" />
+                      <span>{nt.tasks.dateFilter}</span>
+                    </label>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setDateFilter(getTodayDateStr())}
+                        className={cn(
+                          'text-[10px] px-1.5 py-0.5 rounded font-semibold cursor-pointer transition-colors whitespace-nowrap',
+                          dateFilter === getTodayDateStr()
+                            ? 'bg-primary-100 dark:bg-primary-950/60 text-primary-700 dark:text-primary-300'
+                            : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-white'
+                        )}
+                      >
+                        {nt.common.today}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDateFilter('')}
+                        className={cn(
+                          'text-[10px] px-1.5 py-0.5 rounded font-semibold cursor-pointer transition-colors whitespace-nowrap',
+                          !dateFilter
+                            ? 'bg-primary-100 dark:bg-primary-950/60 text-primary-700 dark:text-primary-300'
+                            : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-white'
+                        )}
+                      >
+                        {nt.common.allDates}
+                      </button>
+                    </div>
                   </div>
+                  <input
+                    id="nurse-task-date-filter"
+                    type="date"
+                    value={dateFilter}
+                    onChange={e => setDateFilter(e.target.value)}
+                    className="w-full min-w-0 max-w-full h-9 px-3 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-slate-900 text-xs font-medium text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  />
                 </div>
-                <input
-                  id="nurse-task-date-filter"
-                  type="date"
-                  value={dateFilter}
-                  onChange={e => setDateFilter(e.target.value)}
-                  className="w-full min-w-0 max-w-full h-9 px-3 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-slate-900 text-xs font-medium text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
-                />
-              </div>
+              )}
 
               {/* 2. Priority Filter (High, Medium, Low) */}
               <div className="space-y-1.5 min-w-0">
@@ -1654,30 +1662,44 @@ export function NurseTasksPage() {
               <h3 className="text-base font-bold text-neutral-900 dark:text-white mb-1">
                 {activeTab === 'history' ? 'No Tasks History Found' : 'No Assigned Tasks Found'}
               </h3>
-              <p className="text-xs text-neutral-500 dark:text-neutral-400 max-w-sm mx-auto mb-4">
-                {search || filter !== 'All' || typeFilter !== 'All' || priorityFilter !== 'All' || dateFilter
-                  ? 'No assigned tasks match your active filter criteria. Try resetting filters or switching to All Dates.'
-                  : activeTab === 'history'
-                  ? 'There are no assigned historical or active tasks recorded for this nurse.'
-                  : 'There are currently no active daily tasks assigned to you. Overdue tasks are available in Tasks History.'}
-              </p>
-              {(search || filter !== 'All' || typeFilter !== 'All' || priorityFilter !== 'All' || dateFilter) && (
-                <div className="flex items-center justify-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      setSearch('');
-                      setFilter('All');
-                      setTypeFilter('All');
-                      setPriorityFilter('All');
-                      setDateFilter('');
-                    }}
-                  >
-                    {nt.common.clearFilters}
-                  </Button>
-                </div>
-              )}
+              {(() => {
+                const hasActiveDateFilter = activeTab === 'history' && Boolean(dateFilter);
+                const hasAnyFilter = Boolean(
+                  search || filter !== 'All' || typeFilter !== 'All' || priorityFilter !== 'All' || hasActiveDateFilter
+                );
+                return (
+                  <>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400 max-w-sm mx-auto mb-4">
+                      {hasAnyFilter
+                        ? activeTab === 'history'
+                          ? 'No assigned tasks match your active filter criteria. Try resetting filters or switching to All Dates.'
+                          : 'No today tasks match your active filter criteria. Try clearing filters to view all tasks scheduled for today.'
+                        : activeTab === 'history'
+                        ? 'There are no assigned historical or active tasks recorded for this nurse.'
+                        : 'There are currently no tasks scheduled for today. Overdue or past tasks are available in Tasks History.'}
+                    </p>
+                    {hasAnyFilter && (
+                      <div className="flex items-center justify-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setSearch('');
+                            setFilter('All');
+                            setTypeFilter('All');
+                            setPriorityFilter('All');
+                            if (activeTab === 'history') {
+                              setDateFilter('');
+                            }
+                          }}
+                        >
+                          {nt.common.clearFilters}
+                        </Button>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
           }
           columns={[
@@ -1819,6 +1841,20 @@ export function NurseTasksPage() {
                 );
               },
             },
+            ...(activeTab === 'history'
+              ? [
+                  {
+                    key: 'notes',
+                    header: nt.tasks.thNotes,
+                    className: 'min-w-[160px] max-w-[260px]',
+                    render: (r: NurseTask) => (
+                      <span className="text-xs text-neutral-700 dark:text-neutral-300 line-clamp-2 break-words">
+                        {cleanTaskDescription(r.notes) || '—'}
+                      </span>
+                    ),
+                  },
+                ]
+              : []),
             {
               key: 'actions',
               header: nt.tasks.thActions,
@@ -1840,7 +1876,8 @@ export function NurseTasksPage() {
                         onClick={() => handleUpdateStatus(r.id, 'Completed')}
                         title="Complete Task"
                         aria-label="Complete Task"
-                        className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg border border-emerald-600 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer shrink-0 disabled:opacity-50 whitespace-nowrap"
+                        style={{ color: '#ffffff' }}
+                        className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg border border-emerald-600 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-[#ffffff] text-xs font-semibold shadow-sm transition-colors cursor-pointer shrink-0 disabled:opacity-50 whitespace-nowrap"
                       >
                         {isOperating ? (
                           <Loader2 size={13} className="animate-spin shrink-0" />
@@ -1866,109 +1903,259 @@ export function NurseTasksPage() {
       {/* View Task Details Sheet (GET /api/v1/nurses/{nurse_id}/tasks/{task_id}) */}
       <Sheet open={!!resolvedViewingTask} onOpenChange={(open) => { if (!open) setViewingTask(null); }}>
         <SheetContent side="right" className="w-full sm:max-w-lg p-0 flex flex-col gap-0">
-          <SheetHeader className="px-5 py-4 flex items-center justify-between gap-2">
-            <SheetTitle className="flex items-center gap-2 text-base font-bold">
-              <ClipboardList size={17} className="text-primary-600 dark:text-primary-400 shrink-0" />
-              <span>Task Details</span>
-              {loadingViewTask && (
-                <Loader2 size={14} className="animate-spin text-primary-600 dark:text-primary-400 ml-1" />
-              )}
-            </SheetTitle>
-            <div className="flex items-center gap-2">
-              {resolvedViewingTask && resolvedViewingTask.status !== 'Completed' && (
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={actionTaskId === resolvedViewingTask.id}
-                  onClick={() => handleUpdateStatus(resolvedViewingTask.id, 'Completed')}
-                  className="h-8 px-3 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-600 shadow-xs cursor-pointer"
-                >
-                  {actionTaskId === resolvedViewingTask.id ? (
-                    <Loader2 size={12} className="animate-spin mr-1" />
-                  ) : (
-                    <Check size={13} className="stroke-[2.5] mr-1" />
+          <SheetHeader className="px-5 py-4 border-b border-neutral-200 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/40 shrink-0">
+                <ClipboardList size={18} />
+              </div>
+              <div className="min-w-0">
+                <SheetTitle className="flex items-center gap-2 text-base font-bold">
+                  <span>Task Details</span>
+                  {resolvedViewingTask && (
+                    <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-300 border border-neutral-200 dark:border-white/10">
+                      #{resolvedViewingTask.id}
+                    </span>
                   )}
-                  {nt.tasks.btnComplete}
-                </Button>
-              )}
-              <SheetCloseButton />
+                  {loadingViewTask && (
+                    <Loader2 size={14} className="animate-spin text-primary-600 dark:text-primary-400" />
+                  )}
+                </SheetTitle>
+              </div>
             </div>
+            <SheetCloseButton />
           </SheetHeader>
-          <SheetBody className="px-5 py-4">
-            {resolvedViewingTask && (
-              <DetailViewBody onClose={() => setViewingTask(null)}>
-                <DetailViewGrid>
-                  <DetailViewField label="Task ID" value={`#${resolvedViewingTask.id}`} variant="highlight" />
-                  <DetailViewField
-                    label="Status"
-                    value={
+
+          <SheetBody className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+            {resolvedViewingTask && (() => {
+              const isCompleted = resolvedViewingTask.status === 'Completed';
+              const isDelayed = resolvedViewingTask.status === 'Delayed';
+              const isOverdue = isTaskDueDateOver(resolvedViewingTask.dueDate, todayIso) && !isCompleted;
+              const priorityStr = String(resolvedViewingTask.priority || 'Medium');
+              const priorityLower = priorityStr.toLowerCase();
+              const isHighPriority = priorityLower.includes('high') || priorityLower.includes('urgent');
+              const isLowPriority = priorityLower.includes('low');
+
+              return (
+                <>
+                  {/* Highlight Strip: Status & Priority */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div
+                      className={cn(
+                        'p-3.5 rounded-xl border flex items-center justify-between gap-2',
+                        isCompleted
+                          ? 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/40'
+                          : isDelayed
+                          ? 'bg-rose-50/70 dark:bg-rose-950/20 border-rose-200 dark:border-rose-800/40'
+                          : 'bg-amber-50/70 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800/40'
+                      )}
+                    >
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400">
+                        Status
+                      </span>
                       <span
                         className={cn(
                           'inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border',
-                          resolvedViewingTask.status === 'Completed'
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/40'
-                            : resolvedViewingTask.status === 'Delayed'
-                            ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/40'
-                            : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/40'
+                          isCompleted
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-900/40 dark:text-emerald-300 dark:border-emerald-700'
+                            : isDelayed
+                            ? 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-900/40 dark:text-rose-300 dark:border-rose-700'
+                            : 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-700'
                         )}
                       >
                         {resolvedViewingTask.status}
                       </span>
-                    }
-                  />
-                  <DetailViewField label="Task Title" value={resolvedViewingTask.title || resolvedViewingTask.type} fullWidth />
-                  <DetailViewField
-                    label="Task Type"
-                    value={
-                      <span className="inline-block px-2 py-0.5 rounded-md text-[11px] font-semibold border bg-neutral-100 dark:bg-slate-800 text-neutral-800 dark:text-neutral-200 border-neutral-200 dark:border-white/10">
-                        {resolvedViewingTask.type}
+                    </div>
+
+                    <div
+                      className={cn(
+                        'p-3.5 rounded-xl border flex items-center justify-between gap-2',
+                        isHighPriority
+                          ? 'bg-rose-50/70 dark:bg-rose-950/20 border-rose-200 dark:border-rose-800/40'
+                          : isLowPriority
+                          ? 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/40'
+                          : 'bg-amber-50/70 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800/40'
+                      )}
+                    >
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 flex items-center gap-1">
+                        <Flag size={11} className="shrink-0" />
+                        <span>Priority</span>
                       </span>
-                    }
-                  />
-                  <DetailViewField
-                    label="Priority"
-                    value={
                       <span
                         className={cn(
-                          'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border capitalize',
-                          String(resolvedViewingTask.priority || 'Medium').toLowerCase().includes('high')
-                            ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/40'
-                            : String(resolvedViewingTask.priority || 'Medium').toLowerCase().includes('low')
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/40'
-                            : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/40'
+                          'inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border capitalize',
+                          isHighPriority
+                            ? 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-900/40 dark:text-rose-300 dark:border-rose-700'
+                            : isLowPriority
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-900/40 dark:text-emerald-300 dark:border-emerald-700'
+                            : 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-700'
                         )}
                       >
-                        {resolvedViewingTask.priority || 'Medium'}
+                        {priorityStr}
                       </span>
-                    }
-                  />
-                  <DetailViewField label="Patient Name" value={resolvedViewingTask.patientName} />
-                  <DetailViewField
-                    label="Patient ID"
-                    value={resolvedViewingTask.patientId != null ? `#${resolvedViewingTask.patientId}` : '—'}
-                    variant="mono"
-                  />
-                  <DetailViewField label="Room / Bed" value={resolvedViewingTask.room} />
-                  <DetailViewField
-                    label="Assigned Nurse"
-                    value={`${loggedInNurseName} (${activeNurseInfo?.nurse_code || `ID #${resolvedNurseId}`})`}
-                  />
-                  <DetailViewField label="Due Date" value={resolvedViewingTask.dueDate || '—'} variant="mono" />
-                  <DetailViewField label="Created At" value={formatTaskDateTime(resolvedViewingTask.createdAt)} variant="mono" />
-                  <DetailViewField label="Last Updated" value={formatTaskDateTime(resolvedViewingTask.updatedAt)} variant="mono" fullWidth />
-                </DetailViewGrid>
+                    </div>
+                  </div>
 
-                <div className="space-y-1.5">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">
-                    Description / Notes
-                  </span>
-                  <p className="text-xs text-neutral-700 dark:text-neutral-300 bg-neutral-50 dark:bg-slate-800/60 p-3 rounded-xl border border-neutral-100 dark:border-white/10 leading-relaxed whitespace-pre-wrap">
-                    {cleanTaskDescription(resolvedViewingTask.notes) || '-'}
-                  </p>
-                </div>
-              </DetailViewBody>
-            )}
+                  {/* Section 1: Patient Information */}
+                  <div className="rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/70 dark:bg-slate-800/40 p-4 space-y-3">
+                    <div className="flex items-center gap-2 border-b border-neutral-200 dark:border-white/10 pb-2">
+                      <User size={14} className="text-blue-600 dark:text-blue-400 shrink-0" />
+                      <h4 className="text-[11px] font-bold uppercase tracking-wider text-neutral-900 dark:text-white">
+                        Patient Information
+                      </h4>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
+                      <div>
+                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-0.5">
+                          Patient Name
+                        </span>
+                        <span className="font-bold text-neutral-900 dark:text-white block">
+                          {resolvedViewingTask.patientName || '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-0.5">
+                          Patient ID
+                        </span>
+                        <span className="font-mono font-semibold text-neutral-800 dark:text-slate-200 block">
+                          {resolvedViewingTask.patientId != null ? `#${resolvedViewingTask.patientId}` : '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-0.5">
+                          Room / Bed
+                        </span>
+                        <span className="font-semibold text-neutral-800 dark:text-slate-200 flex items-center gap-1">
+                          <Building2 size={12} className="text-neutral-400 shrink-0" />
+                          <span>{resolvedViewingTask.room && resolvedViewingTask.room !== '-' ? resolvedViewingTask.room : '—'}</span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Section 2: Task Information */}
+                  <div className="rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900/50 p-4 space-y-4 shadow-2xs">
+                    <div className="flex items-center gap-2 border-b border-neutral-200 dark:border-white/10 pb-2">
+                      <ClipboardList size={14} className="text-blue-600 dark:text-blue-400 shrink-0" />
+                      <h4 className="text-[11px] font-bold uppercase tracking-wider text-neutral-900 dark:text-white">
+                        Task Information
+                      </h4>
+                    </div>
+
+                    <div>
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-0.5">
+                        Task Title
+                      </span>
+                      <p className="text-sm font-bold text-neutral-900 dark:text-white">
+                        {resolvedViewingTask.title || resolvedViewingTask.type}
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                      <div>
+                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-0.5">
+                          Task ID
+                        </span>
+                        <span className="font-mono font-bold text-blue-600 dark:text-blue-400 block">
+                          #{resolvedViewingTask.id}
+                        </span>
+                      </div>
+
+                      <div>
+                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-1">
+                          Task Type
+                        </span>
+                        <span className="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-semibold border bg-neutral-100 dark:bg-slate-800 text-neutral-800 dark:text-neutral-200 border-neutral-200 dark:border-white/10">
+                          {resolvedViewingTask.type}
+                        </span>
+                      </div>
+
+                      <div>
+                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-0.5">
+                          Assigned Nurse
+                        </span>
+                        <span className="font-semibold text-neutral-900 dark:text-white block">
+                          {loggedInNurseName}
+                        </span>
+                        <span className="text-[11px] font-mono text-neutral-500 dark:text-slate-400 block">
+                          {activeNurseInfo?.nurse_code || `ID #${resolvedNurseId}`}
+                        </span>
+                      </div>
+
+                      <div>
+                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-0.5">
+                          Due Date / Schedule
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5 font-mono text-neutral-800 dark:text-slate-200">
+                          <Calendar size={12} className="text-neutral-400 shrink-0" />
+                          <span>{resolvedViewingTask.dueDate || '—'}</span>
+                          {isOverdue && (
+                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-sans font-semibold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/40">
+                              Past Due
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div>
+                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-0.5">
+                          Created At
+                        </span>
+                        <span className="font-mono text-neutral-700 dark:text-slate-300 block">
+                          {formatTaskDateTime(resolvedViewingTask.createdAt)}
+                        </span>
+                      </div>
+
+                      <div>
+                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-0.5">
+                          Last Updated
+                        </span>
+                        <span className="font-mono text-neutral-700 dark:text-slate-300 block">
+                          {formatTaskDateTime(resolvedViewingTask.updatedAt)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-neutral-100 dark:border-white/10 space-y-1.5">
+                      <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400">
+                        <FileText size={11} className="shrink-0" />
+                        <span>{nt.tasks.thNotes}</span>
+                      </span>
+                      <p className="text-xs text-neutral-700 dark:text-neutral-300 bg-neutral-50 dark:bg-slate-800/60 p-3 rounded-lg border border-neutral-200/70 dark:border-white/10 leading-relaxed whitespace-pre-wrap">
+                        {cleanTaskDescription(resolvedViewingTask.notes) || '—'}
+                      </p>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
           </SheetBody>
+
+          {/* Sticky Footer Actions */}
+          <div className="px-5 py-3.5 border-t border-neutral-200 dark:border-white/10 bg-neutral-50/80 dark:bg-slate-900/80 flex items-center justify-end gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setViewingTask(null)}
+              className="h-9 px-4 rounded-lg border border-neutral-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-slate-800 text-xs font-semibold transition-colors cursor-pointer"
+            >
+              {nt.common.close}
+            </button>
+            {resolvedViewingTask && resolvedViewingTask.status !== 'Completed' && (
+              <button
+                type="button"
+                disabled={actionTaskId === resolvedViewingTask.id}
+                onClick={() => handleUpdateStatus(resolvedViewingTask.id, 'Completed')}
+                style={{ color: '#ffffff' }}
+                className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-[#ffffff] border border-emerald-600 text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {actionTaskId === resolvedViewingTask.id ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <Check size={14} className="stroke-[2.5]" />
+                )}
+                <span>{nt.tasks.btnComplete}</span>
+              </button>
+            )}
+          </div>
         </SheetContent>
       </Sheet>
     </ResponsiveLayout>

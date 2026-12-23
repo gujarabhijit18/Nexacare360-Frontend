@@ -41,7 +41,6 @@ import {
 } from '@/modules/nurse/services/nurseIdentityRules';
 import {
   getNurseDashboardApi,
-  getBedAnalyticsSummaryApi,
   getNurseByIdApi,
   getNurseShiftDetailsApi,
   getStaffScheduleApi,
@@ -142,7 +141,6 @@ export function NurseDashboard() {
   });
 
   const [dashboardData, setDashboardData] = useState<NurseDashboardResponse | null>(null);
-  const [bedSummary, setBedSummary] = useState<any | null>(null);
   const [liveAssignedPatients, setLiveAssignedPatients] = useState<any[]>([]);
   const [livePatientStatuses, setLivePatientStatuses] = useState<any[]>([]);
   const [liveUpcomingMeds, setLiveUpcomingMeds] = useState<any[]>([]);
@@ -191,7 +189,6 @@ export function NurseDashboard() {
       prevUserIdRef.current = currentUser?.id;
       fetchSeqRef.current += 1;
       setDashboardData(null);
-      setBedSummary(null);
       setLiveAssignedPatients([]);
       setLivePatientStatuses([]);
       setLiveAssignedLoaded(false);
@@ -224,7 +221,6 @@ export function NurseDashboard() {
         clearApiCache('/patients');
         clearApiCache('/doctors');
         clearApiCache('/appointments');
-        clearApiCache('/beds');
         clearApiCache('/staff');
       } else {
         setLoading(true);
@@ -235,7 +231,6 @@ export function NurseDashboard() {
         if (!mountedRef.current || seq !== fetchSeqRef.current) return;
         if (snapshot?.data) {
           if (snapshot.data.dashboardData) setDashboardData(snapshot.data.dashboardData);
-          if (snapshot.data.bedSummary) setBedSummary(snapshot.data.bedSummary);
           if (Array.isArray(snapshot.data.liveAssignedPatients)) {
             setLiveAssignedPatients(snapshot.data.liveAssignedPatients);
             setLiveAssignedLoaded(true);
@@ -263,9 +258,8 @@ export function NurseDashboard() {
         return;
       }
 
-      const [dashRes, bedRes, authNurseId] = await Promise.all([
+      const [dashRes, authNurseId] = await Promise.all([
         getNurseDashboardApi().catch(() => null),
-        getBedAnalyticsSummaryApi().catch(() => null),
         resolveAuthenticatedNurseIdApi(currentUserRef.current, { forceRefresh: isManual }),
       ]);
       if (!mountedRef.current || seq !== fetchSeqRef.current) return;
@@ -280,12 +274,8 @@ export function NurseDashboard() {
         setResolvedNurseId(effectiveNurseId);
       }
 
-      const bedPayload = (bedRes as any)?.data?.data ?? (bedRes as any)?.data ?? bedRes;
       if (dashPayload && typeof dashPayload === 'object') {
         setDashboardData(dashPayload);
-      }
-      if (bedPayload && typeof bedPayload === 'object') {
-        setBedSummary(bedPayload);
       }
 
       const [
@@ -475,7 +465,6 @@ export function NurseDashboard() {
       const prevSnap = readOfflinePageSnapshot<any>(OFFLINE_PAGE_IDS.nurseDashboard)?.data || {};
       saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.nurseDashboard, {
         dashboardData: dashPayload && typeof dashPayload === 'object' ? dashPayload : (prevSnap.dashboardData ?? null),
-        bedSummary: (bedPayload && typeof bedPayload === 'object') ? bedPayload : (prevSnap.bedSummary ?? null),
         liveAssignedPatients: nextAssignedPatientsForSnapshot ?? prevSnap.liveAssignedPatients ?? [],
         livePatientStatuses: nextStatusesForSnapshot ?? prevSnap.livePatientStatuses ?? [],
         liveTasks: nextTasksForSnapshot ?? prevSnap.liveTasks ?? [],
@@ -508,26 +497,36 @@ export function NurseDashboard() {
     fetchAllDashboardData(false);
   }, [fetchAllDashboardData]);
 
-  // Bed census summary strictly from live backend API responses
+  // Bed census summary strictly from Nurse Dashboard API response (GET /api/v1/nurses/dashboard)
   const dashAny = dashboardData as any;
-  const occupiedBedsCount = Number(bedSummary?.occupied_beds ?? dashAny?.occupied_beds ?? 0);
-  const availableBedsCount = Number(bedSummary?.available_beds ?? dashAny?.available_beds ?? 0);
-  const reservedBedsCount = Number(bedSummary?.reserved_beds ?? dashAny?.reserved_beds ?? 0);
-  const rawTotalBeds = bedSummary?.total_beds ?? dashAny?.total_beds;
+  const dashBedSource =
+    (dashAny?.bed_census && typeof dashAny.bed_census === 'object' ? dashAny.bed_census : null) ??
+    (dashAny?.bed_summary && typeof dashAny.bed_summary === 'object' ? dashAny.bed_summary : null) ??
+    (dashAny?.beds && typeof dashAny.beds === 'object' ? dashAny.beds : null) ??
+    dashAny;
+
+  const occupiedBedsCount = Number(dashAny?.occupied_beds ?? dashBedSource?.occupied_beds ?? 0);
+  const availableBedsCount = Number(dashAny?.available_beds ?? dashBedSource?.available_beds ?? 0);
+  const reservedBedsCount = Number(dashAny?.reserved_beds ?? dashBedSource?.reserved_beds ?? 0);
+  const rawTotalBeds = dashAny?.total_beds ?? dashBedSource?.total_beds;
+  const explicitMaintenanceBeds =
+    dashAny?.maintenance_beds ??
+    dashAny?.under_maintenance_beds ??
+    dashAny?.maint_clean_beds ??
+    dashBedSource?.maintenance_beds ??
+    dashBedSource?.under_maintenance_beds ??
+    dashBedSource?.maint_clean_beds;
   const maintenanceBedsCount = Number(
-    bedSummary?.maintenance_beds ??
-      bedSummary?.maint_clean_beds ??
-      dashAny?.maintenance_beds ??
-      dashAny?.maint_clean_beds ??
+    explicitMaintenanceBeds ??
       (rawTotalBeds != null
         ? Math.max(0, Number(rawTotalBeds) - occupiedBedsCount - availableBedsCount - reservedBedsCount)
         : 0)
   );
   const totalBedsDisplay = Number(
-    rawTotalBeds ?? (occupiedBedsCount + availableBedsCount + maintenanceBedsCount)
+    rawTotalBeds ?? (occupiedBedsCount + availableBedsCount + maintenanceBedsCount + reservedBedsCount)
   );
   const totalBedsCount = Math.max(1, totalBedsDisplay);
-  const bedCensusLoading = loading && !bedSummary && !dashboardData;
+  const bedCensusLoading = loading && !dashboardData;
 
   const formatDashboardTime = useCallback((timeVal?: string | null): string => {
     if (!timeVal) return '—';

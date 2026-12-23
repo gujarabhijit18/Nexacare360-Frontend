@@ -199,4 +199,32 @@ test('isPatientActiveForAlert excludes discharged and inactive patients while ke
   assert.equal(isPatientActiveForAlert({ id: 41, is_active: false }), false);
   assert.equal(isPatientActiveForAlert({ id: 42, is_discharged: true }), false);
   assert.equal(isPatientActiveForAlert({ id: 43, discharge_date: '2026-12-10' }), false);
+  assert.equal(isPatientActiveForAlert({ id: 44, is_deleted: true }), false);
+  assert.equal(isPatientActiveForAlert({ id: 45, admit_status: 'Discharged' }), false);
+  assert.equal(isPatientActiveForAlert({ id: 46, patient: { status: 'Discharged' } }), false);
+  assert.equal(
+    isPatientActiveForAlert({
+      id: 47,
+      bed_history: [{ admitted_date: '2026-12-01', discharged_date: '2026-12-05' }],
+    }),
+    false
+  );
+  assert.equal(
+    isPatientActiveForAlert({
+      id: 48,
+      bed_history: [
+        { admitted_date: '2026-12-01', discharged_date: '2026-12-05' },
+        { admitted_date: '2026-12-10', discharged_date: null },
+      ],
+    }),
+    true
+  );
+  assert.equal(
+    isPatientActiveForAlert({
+      id: 49,
+      bed_history: [{ admitted_date: '2026-12-01', discharged_date: '2026-12-05' }],
+      bed_allocation: { bed_id: 5, bed_number: 'B-101' },
+    }),
+    true
+  );
 });

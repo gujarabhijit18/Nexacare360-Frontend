@@ -12,6 +12,7 @@ import {
   matchesLabOrderPriority,
   matchesLabOrderStatus,
   matchesLabOrderFilters,
+  flattenGroupedLabOrderItems,
   mergeLabOrderItems,
 } from '../src/modules/nurse/services/nurseLabStatusRules.ts';
 
@@ -281,4 +282,127 @@ test('selectBestLabReportForOrder resolves matching report by test_order_id, ord
   assert.equal(byNumber?.id, 18);
 
   assert.equal(selectBestLabReportForOrder(reports, { testOrderId: 999, reportNumber: 'NONE' }), undefined);
+});
+
+test('flattenGroupedLabOrderItems expands Swagger PatientLabOrderGroup items into individual test orders', () => {
+  const groupedPayload = [
+    {
+      patient_id: 50,
+      patient_name: 'Rutika Deshmuk',
+      patient_code: 'PAT-2026113047CA4F',
+      total_tests: 2,
+      latest_ordered_at: '2026-12-03T15:27:52+05:30',
+      tests: [
+        {
+          test_order_id: 40,
+          id: 40,
+          order_number: 'LAB-2026120372E15F',
+          lab_test_id: 19,
+          test_name: 'DOOOOOOO',
+          sample_type: 'stool',
+          status: 'in_progress',
+          priority: 'normal',
+          ordered_at: '2026-12-03T15:27:52+05:30',
+        },
+        {
+          test_order_id: 41,
+          id: 41,
+          order_number: 'LAB-20261203ABC123',
+          lab_test_id: 20,
+          test_name: 'CBC',
+          sample_type: 'blood',
+          status: 'ordered',
+          priority: 'urgent',
+        },
+      ],
+    },
+    {
+      patient_id: 51,
+      patient_name: 'Empty Group Patient',
+      patient_code: 'PAT-EMPTY',
+      tests: [],
+    },
+    {
+      id: 99,
+      order_number: 'LAB-FLAT-99',
+      patient_id: 52,
+      sample_type: 'urine',
+      ordered_at: '2026-12-10T10:00:00Z',
+    },
+  ];
+
+  const flattened = flattenGroupedLabOrderItems(groupedPayload);
+  assert.equal(flattened.length, 3);
+  assert.equal(flattened[0].id, 40);
+  assert.equal(flattened[0].patient_id, 50);
+  assert.equal(flattened[0].patient_name, 'Rutika Deshmuk');
+  assert.equal(flattened[0].patient_code, 'PAT-2026113047CA4F');
+  assert.equal(flattened[0].sample_type, 'stool');
+  assert.equal(flattened[0].ordered_at, '2026-12-03T15:27:52+05:30');
+  assert.equal(flattened[1].id, 41);
+  assert.equal(flattened[1].ordered_at, '2026-12-03T15:27:52+05:30');
+  assert.equal(flattened[2].id, 99);
+  assert.equal(flattened[2].sample_type, 'urine');
+});
+
+test('mergeLabOrderItems flattens and deduplicates grouped hospital and per-patient /lab/orders responses', () => {
+  const hospitalGrouped = [
+    {
+      patient_id: 50,
+      patient_name: 'Rutika Deshmuk',
+      patient_code: 'PAT-2026113047CA4F',
+      latest_ordered_at: '2026-12-03T15:27:52+05:30',
+      tests: [
+        {
+          test_order_id: 40,
+          id: 40,
+          order_number: 'LAB-2026120372E15F',
+          sample_type: 'stool',
+          status: 'ordered',
+          ordered_at: '2026-12-03T15:27:52+05:30',
+        },
+        {
+          test_order_id: 41,
+          id: 41,
+          order_number: 'LAB-20261203ABC123',
+          sample_type: 'blood',
+          status: 'ordered',
+          ordered_at: '2026-12-03T15:29:00+05:30',
+        },
+      ],
+    },
+  ];
+  const perPatientGrouped = [
+    {
+      patient_id: 50,
+      patient_name: 'Rutika Deshmuk',
+      patient_code: 'PAT-2026113047CA4F',
+      tests: [
+        {
+          test_order_id: 40,
+          id: 40,
+          order_number: 'LAB-2026120372E15F',
+          sample_type: 'stool',
+          status: 'collected',
+          ordered_at: '2026-12-03T15:27:52+05:30',
+        },
+        {
+          test_order_id: 42,
+          id: 42,
+          order_number: 'LAB-20261203XYZ999',
+          sample_type: 'plasma',
+          status: 'ordered',
+          ordered_at: '2026-12-04T09:00:00+05:30',
+        },
+      ],
+    },
+  ];
+
+  const merged = mergeLabOrderItems([hospitalGrouped, perPatientGrouped]);
+  assert.equal(merged.length, 3);
+  assert.equal(merged[0].test_order_id, 40);
+  assert.equal(merged[0].status, 'collected');
+  assert.equal(merged[0].patient_name, 'Rutika Deshmuk');
+  assert.equal(merged[1].order_number, 'LAB-20261203ABC123');
+  assert.equal(merged[2].sample_type, 'plasma');
 });

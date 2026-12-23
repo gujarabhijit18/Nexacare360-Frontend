@@ -474,23 +474,37 @@ html:not(.dark) {
   }
 
   /* Typography */
-  .text-white:not(.patient-portal-scope *):not(button.bg-indigo-600 *):not(button.bg-rose-600 *):not(.bg-indigo-600 *):not(.bg-rose-600 *) {
+  .text-white:where(:not(.patient-portal-scope *):not(button):not(button *):not(.bg-indigo-600 *):not(.bg-rose-600 *)) {
     color: #0f172a !important;
   }
 
   button.text-white:not(.patient-portal-scope *),
+  button.bg-neutral-900:not(.patient-portal-scope *),
+  button.bg-neutral-800:not(.patient-portal-scope *),
+  button.bg-primary-600:not(.patient-portal-scope *),
+  button.bg-blue-600:not(.patient-portal-scope *),
   .bg-indigo-600:not(.patient-portal-scope *),
   .bg-indigo-500:not(.patient-portal-scope *),
   .bg-rose-600:not(.patient-portal-scope *),
   .bg-rose-500:not(.patient-portal-scope *),
   .bg-\[\#5B2D6E\]:not(.patient-portal-scope *),
   .bg-gradient-to-r.text-white:not(.patient-portal-scope *),
-  .bg-gradient-to-br.text-white:not(.patient-portal-scope *) {
+  .bg-gradient-to-br.text-white:not(.patient-portal-scope *),
+  [class*='from-indigo']:not(.patient-portal-scope *),
+  [class*='from-blue']:not(.patient-portal-scope *),
+  [class*='from-rose']:not(.patient-portal-scope *),
+  [class*='from-emerald']:not(.patient-portal-scope *) {
     color: #ffffff !important;
   }
 
   button.text-white:not(.patient-portal-scope *) *,
-  .bg-indigo-600:not(.patient-portal-scope *) * {
+  button.bg-neutral-900:not(.patient-portal-scope *) *,
+  button.bg-neutral-800:not(.patient-portal-scope *) *,
+  button.bg-primary-600:not(.patient-portal-scope *) *,
+  button.bg-blue-600:not(.patient-portal-scope *) *,
+  .bg-indigo-600:not(.patient-portal-scope *) *,
+  [class*='from-indigo']:not(.patient-portal-scope *) *,
+  [class*='from-blue']:not(.patient-portal-scope *) * {
     color: inherit !important;
   }
 
@@ -1314,4 +1328,4 @@ main::-webkit-scrollbar-thumb:hover {
 
 .slide-in-right {
   animation: slideInFromRight 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
+}
