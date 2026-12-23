@@ -26,7 +26,7 @@ import {
   deleteStaffScheduleSlotApi,
   getApiErrorMessage,
 } from '@/api/api';
-import type { Staff, StaffScheduleSlot } from '@/api/api';
+import type { Staff, StaffScheduleSlot, PaginatedStaff } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import {
@@ -174,84 +174,121 @@ export function StaffScheduleManagement({
     const roleKey = roleKeys[role];
     return roleKey ? t(`staffManagementPage.roles.${roleKey}`) : role;
   };
-  // API fetched staff list state
+  // API-backed staff list and pagination state
   const [apiStaffList, setApiStaffList] = useState<Staff[]>([]);
   const [staffListLoaded, setStaffListLoaded] = useState(false);
-
-  // Fetch complete staff list from API
-  const fetchCompleteStaffList = useCallback(async () => {
-    try {
-      const res = await listStaffApi({ page: 1, size: 500 });
-      const data: any = res?.data || res;
-      const items = (data?.items ?? []) as Staff[];
-      if (items.length > 0) {
-        setApiStaffList(items);
-      }
-      return items;
-    } catch (err) {
-      console.error('Failed to fetch staff list via API', err);
-      return [];
-    } finally {
-      setStaffListLoaded(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchCompleteStaffList();
-  }, [fetchCompleteStaffList]);
-
-  // Effective staff list: prefer API fetched full list, fallback to propStaffList
-  const effectiveStaffList = useMemo(() => {
-    if (apiStaffList.length > 0) return apiStaffList;
-    return propStaffList ?? [];
-  }, [apiStaffList, propStaffList]);
+  const [settledStaffRequestKey, setSettledStaffRequestKey] = useState('');
+  const [staffTotal, setStaffTotal] = useState(0);
+  const [staffPages, setStaffPages] = useState(1);
+  const [staffCounts, setStaffCounts] = useState({ total: 0, active: 0, inactive: 0 });
 
   // Filter & Search State
   const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Inactive'>('All');
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
 
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(defaultPageSize);
 
-  // Filtered Staff List by status and search
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(searchQuery.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
+  const staffRequestKey = JSON.stringify([currentPage, pageSize, debouncedSearch, statusFilter]);
+  const staffListLoading =
+    settledStaffRequestKey !== staffRequestKey || searchQuery.trim() !== debouncedSearch;
+
+  // Search and paginate on the server so filters cover the complete staff directory.
+  useEffect(() => {
+    let active = true;
+
+    const params: { page: number; size: number; q?: string; status?: number } = {
+      page: currentPage,
+      size: pageSize,
+    };
+    if (debouncedSearch) params.q = debouncedSearch;
+    if (statusFilter !== 'All') params.status = statusFilter === 'Active' ? 1 : 0;
+
+    listStaffApi(params)
+      .then((res) => {
+        if (!active) return;
+        const data = (res?.data ?? res) as PaginatedStaff & {
+          total_staff?: number;
+          active_staff?: number;
+          inactive_staff?: number;
+        };
+        const items = Array.isArray(data.items) ? data.items : [];
+        const pages = data.pages ?? Math.max(1, Math.ceil(items.length / pageSize));
+        setApiStaffList(items);
+        setStaffTotal(data.total ?? items.length);
+        setStaffPages(pages);
+        if (currentPage > pages) setCurrentPage(pages);
+        setStaffCounts({
+          total: data.total_staff ?? data.total ?? items.length,
+          active: data.active_staff ?? items.filter((staff) => staff.status === 1).length,
+          inactive: data.inactive_staff ?? items.filter((staff) => staff.status !== 1).length,
+        });
+        setStaffListLoaded(true);
+        setSettledStaffRequestKey(staffRequestKey);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setApiStaffList([]);
+        setStaffTotal(0);
+        setStaffPages(1);
+        setStaffListLoaded(true);
+        setSettledStaffRequestKey(staffRequestKey);
+        showApiError(err, t('staffManagementPage.schedule.loadFailed'));
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [currentPage, pageSize, debouncedSearch, statusFilter, staffRequestKey, t]);
+
+  // Use the provided list while the first API request is loading.
+  const effectiveStaffList = useMemo(
+    () => staffListLoaded ? apiStaffList : propStaffList ?? [],
+    [apiStaffList, propStaffList, staffListLoaded]
+  );
+
+  // Keep the client-side check while search input is debouncing or using fallback props.
   const filteredStaffList = useMemo(() => {
     return effectiveStaffList.filter((staff) => {
-      // Status Filter
       if (statusFilter === 'Active' && staff.status !== 1) return false;
       if (statusFilter === 'Inactive' && staff.status === 1) return false;
 
-      // Search Query Filter
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase().trim();
-        const matchName = staff.full_name?.toLowerCase().includes(query);
-        const matchCode = staff.staff_code?.toLowerCase().includes(query);
-        const matchRole = staff.role_name?.toLowerCase().includes(query);
-        if (!matchName && !matchCode && !matchRole) return false;
+        const searchableFields = [staff.full_name, staff.staff_code, staff.role_name, staff.email, staff.phone];
+        const matchesQuery = searchableFields.some((value) =>
+          String(value ?? '').toLowerCase().includes(query)
+        );
+        if (!matchesQuery) return false;
       }
 
       return true;
     });
   }, [effectiveStaffList, statusFilter, searchQuery]);
 
-  // Reset page when filter changes
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [statusFilter, searchQuery]);
-
-  const totalItems = filteredStaffList.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-
-  useEffect(() => {
-    if (currentPage > totalPages && totalPages > 0) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, totalPages]);
+  const totalItems = staffListLoaded ? staffTotal : filteredStaffList.length;
+  const totalPages = staffListLoaded
+    ? Math.max(1, staffPages)
+    : Math.max(1, Math.ceil(totalItems / pageSize));
+  const activeStaffCount = staffListLoaded
+    ? staffCounts.active
+    : effectiveStaffList.filter((staff) => staff.status === 1).length;
+  const inactiveStaffCount = staffListLoaded
+    ? staffCounts.inactive
+    : effectiveStaffList.filter((staff) => staff.status !== 1).length;
 
   const paginatedStaffList = useMemo(() => {
+    if (staffListLoaded) return filteredStaffList;
     const start = (currentPage - 1) * pageSize;
     return filteredStaffList.slice(start, start + pageSize);
-  }, [filteredStaffList, currentPage, pageSize]);
+  }, [filteredStaffList, currentPage, pageSize, staffListLoaded]);
 
   const [activeStaffId, setActiveStaffId] = useState<number | null>(
     initialStaffId ?? (effectiveStaffList.length > 0 ? effectiveStaffList[0].id : null)
@@ -290,9 +327,13 @@ export function StaffScheduleManagement({
   useEffect(() => {
     if (initialStaffId !== undefined && initialStaffId !== null) {
       Promise.resolve().then(() => setActiveStaffId(initialStaffId));
-    } else if (effectiveStaffList.length > 0) {
+    } else {
       Promise.resolve().then(() => {
-        setActiveStaffId((prev) => (prev === null ? effectiveStaffList[0].id : prev));
+        setActiveStaffId((prev) =>
+          effectiveStaffList.some((staff) => staff.id === prev)
+            ? prev
+            : effectiveStaffList[0]?.id ?? null
+        );
       });
     }
   }, [initialStaffId, effectiveStaffList]);
@@ -576,7 +617,10 @@ export function StaffScheduleManagement({
               className="pl-10 bg-neutral-50 border-neutral-200 text-neutral-800 placeholder:text-neutral-400 focus-visible:ring-emerald-500 text-xs rounded-xl"
               placeholder={t('staffManagementPage.schedule.search')}
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCurrentPage(1);
+              }}
             />
           </div>
 
@@ -586,11 +630,14 @@ export function StaffScheduleManagement({
             <select
               className="min-w-0 max-w-full flex-1 sm:flex-none rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-700 focus:outline-none focus:border-emerald-500 cursor-pointer"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as 'All' | 'Active' | 'Inactive')}
+              onChange={(e) => {
+                setStatusFilter(e.target.value as 'All' | 'Active' | 'Inactive');
+                setCurrentPage(1);
+              }}
             >
-              <option value="All">{t('staffManagementPage.schedule.allStatusesCount', { count: effectiveStaffList.length })}</option>
-              <option value="Active">{t('staffManagementPage.schedule.activeCount', { count: effectiveStaffList.filter(s => s.status === 1).length })}</option>
-              <option value="Inactive">{t('staffManagementPage.schedule.inactiveCount', { count: effectiveStaffList.filter(s => s.status !== 1).length })}</option>
+              <option value="All">{t('staffManagementPage.schedule.allStatusesCount', { count: staffCounts.total || effectiveStaffList.length })}</option>
+              <option value="Active">{t('staffManagementPage.schedule.activeCount', { count: activeStaffCount })}</option>
+              <option value="Inactive">{t('staffManagementPage.schedule.inactiveCount', { count: inactiveStaffCount })}</option>
             </select>
           </div>
 
@@ -599,6 +646,7 @@ export function StaffScheduleManagement({
               onClick={() => {
                 setSearchQuery('');
                 setStatusFilter('All');
+                setCurrentPage(1);
               }}
               className="text-xs text-emerald-600 hover:text-emerald-700 font-semibold flex items-center gap-1 cursor-pointer"
             >
@@ -610,10 +658,10 @@ export function StaffScheduleManagement({
         {/* Quick Count Badges */}
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
-            {t('staffManagementPage.schedule.activeCountLabel', { count: effectiveStaffList.filter(s => s.status === 1).length })}
+            {t('staffManagementPage.schedule.activeCountLabel', { count: activeStaffCount })}
           </span>
           <span className="px-2.5 py-1 rounded-lg bg-neutral-100 text-neutral-600 font-bold border border-neutral-200">
-            {t('staffManagementPage.schedule.inactiveCountLabel', { count: effectiveStaffList.filter(s => s.status !== 1).length })}
+            {t('staffManagementPage.schedule.inactiveCountLabel', { count: inactiveStaffCount })}
           </span>
         </div>
       </div>
@@ -629,7 +677,7 @@ export function StaffScheduleManagement({
           </div>
         </div>
 
-        {loading ? (
+        {loading || staffListLoading ? (
           <MatrixSkeleton />
         ) : (
           <div className="max-w-full overflow-x-auto overscroll-x-contain">
@@ -788,7 +836,7 @@ export function StaffScheduleManagement({
         )}
 
         {/* Pagination Controls */}
-        {totalPages > 1 && (
+        {!staffListLoading && totalItems > 0 && (
           <div className="pt-4 border-t border-neutral-100 flex flex-wrap items-center justify-between gap-4">
             <div className="text-xs text-neutral-500 font-medium">
               {t('staffManagementPage.schedule.showing', {
@@ -802,6 +850,7 @@ export function StaffScheduleManagement({
               totalPages={totalPages}
               totalItems={totalItems}
               pageSize={pageSize}
+              alwaysShow
               pageSizeOptions={[10, 20, 50, 100]}
               onPageChange={(p) => setCurrentPage(p)}
               onPageSizeChange={(s) => {
