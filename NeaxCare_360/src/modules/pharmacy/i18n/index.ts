@@ -125,7 +125,13 @@ export const pharmacyEn = {
       delivered: "Delivered",
       deliveredHint: "Received stock",
       pending: "Pending",
-      pendingHint: "Awaiting approval"
+      pendingHint: "Awaiting approval",
+      pendingOrders: "Pending Orders",
+      pendingOrdersHint: "Awaiting delivery",
+      completedOrders: "Completed Orders",
+      completedOrdersHint: "Stock received",
+      totalSpend: "Total Spend",
+      totalSpendHint: "Cumulative order cost"
     },
     filters: {
       searchPlaceholder: "Search purchase order, supplier...",
@@ -181,7 +187,17 @@ export const pharmacyEn = {
       pendingPurchases: "Pending Purchases",
       pendingPurchasesHint: "Awaiting completion",
       totalSuppliers: "Total Suppliers",
-      totalSuppliersHint: "Active vendor network"
+      totalSuppliersHint: "Active vendor network",
+      todayRevenue: "Today Revenue",
+      sevenDaysRevenue: "7-Day Revenue",
+      monthlyRevenue: "Monthly Revenue",
+      customRevenue: "Custom Range Revenue",
+      totalRevenue: "Total Revenue",
+      selectedFilterRevenue: "Selected filter revenue",
+      pendingPrescriptions: "Pending Prescriptions",
+      pendingPrescriptionsHint: "Today and backlog queue",
+      lowStockAlerts: "Low Stock Alerts",
+      lowStockAlertsHint: "Needs reorder attention"
     },
     alerts: {
       expiredTitle: "EXPIRED MEDICINES (CRITICAL)",
@@ -593,7 +609,13 @@ export const pharmacyHi = {
       delivered: "वितरित",
       deliveredHint: "प्राप्त स्टॉक",
       pending: "लंबित",
-      pendingHint: "स्वीकृति की प्रतीक्षा है"
+      pendingHint: "स्वीकृति की प्रतीक्षा है",
+      pendingOrders: "लंबित ऑर्डर",
+      pendingOrdersHint: "डिलीवरी की प्रतीक्षा है",
+      completedOrders: "पूर्ण ऑर्डर",
+      completedOrdersHint: "प्राप्त स्टॉक",
+      totalSpend: "कुल खर्च",
+      totalSpendHint: "संचयी ऑर्डर लागत"
     },
     filters: {
       searchPlaceholder: "खरीद आदेश, आपूर्तिकर्ता खोजें...",
@@ -649,7 +671,17 @@ export const pharmacyHi = {
       pendingPurchases: "लंबित खरीद",
       pendingPurchasesHint: "पूर्णता की प्रतीक्षा",
       totalSuppliers: "कुल आपूर्तिकर्ता",
-      totalSuppliersHint: "सक्रिय विक्रेता नेटवर्क"
+      totalSuppliersHint: "सक्रिय विक्रेता नेटवर्क",
+      todayRevenue: "आज का राजस्व",
+      sevenDaysRevenue: "7-दिन का राजस्व",
+      monthlyRevenue: "मासिक राजस्व",
+      customRevenue: "कस्टम रेंज राजस्व",
+      totalRevenue: "कुल राजस्व",
+      selectedFilterRevenue: "चयनित फ़िल्टर राजस्व",
+      pendingPrescriptions: "लंबित प्रिस्क्रिप्शन",
+      pendingPrescriptionsHint: "आज और बैकलॉग कतार",
+      lowStockAlerts: "कम स्टॉक अलर्ट",
+      lowStockAlertsHint: "पुनः ऑर्डर पर ध्यान आवश्यक"
     },
     alerts: {
       expiredTitle: "समाप्त दवाएं (गंभीर)",
@@ -1061,7 +1093,13 @@ export const pharmacyMr = {
       delivered: "वितरित",
       deliveredHint: "प्राप्त स्टॉक",
       pending: "प्रलंबित",
-      pendingHint: "मंजुरीची प्रतीक्षा आहे"
+      pendingHint: "मंजुरीची प्रतीक्षा आहे",
+      pendingOrders: "प्रलंबित ऑर्डर",
+      pendingOrdersHint: "डिलिव्हरीची प्रतीक्षा आहे",
+      completedOrders: "पूर्ण ऑर्डर",
+      completedOrdersHint: "प्राप्त स्टॉक",
+      totalSpend: "एकूण खर्च",
+      totalSpendHint: "एकूण ऑर्डर खर्च"
     },
     filters: {
       searchPlaceholder: "खरेदी ऑर्डर, पुरवठादार शोधा...",
@@ -1117,7 +1155,17 @@ export const pharmacyMr = {
       pendingPurchases: "प्रलंबित खरेदी",
       pendingPurchasesHint: "पूर्णतेची प्रतीक्षा",
       totalSuppliers: "एकूण पुरवठादार",
-      totalSuppliersHint: "सक्रिय पुरवठादार नेटवर्क"
+      totalSuppliersHint: "सक्रिय पुरवठादार नेटवर्क",
+      todayRevenue: "आजचा महसूल",
+      sevenDaysRevenue: "7 दिवसांचा महसूल",
+      monthlyRevenue: "मासिक महसूल",
+      customRevenue: "सानुकूल कालावधी महसूल",
+      totalRevenue: "एकूण महसूल",
+      selectedFilterRevenue: "निवडलेल्या फिल्टरचा महसूल",
+      pendingPrescriptions: "प्रलंबित प्रिस्क्रिप्शन",
+      pendingPrescriptionsHint: "आजची आणि प्रलंबित रांग",
+      lowStockAlerts: "कमी स्टॉक सूचना",
+      lowStockAlertsHint: "पुन्हा ऑर्डरकडे लक्ष आवश्यक"
     },
     alerts: {
       expiredTitle: "कालबाह्य औषधे (गंभीर)",

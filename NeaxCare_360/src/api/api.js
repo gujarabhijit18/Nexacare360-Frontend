@@ -1,5 +1,4 @@
 import axios from "axios";
-import { toast } from "../hooks/useToast";
 import {
   initNetworkConnectivity,
   isBrowserOffline,
@@ -114,6 +113,7 @@ export const clearApiTokens = () => {
   localStorage.removeItem("token");
   localStorage.removeItem("auth_token");
   localStorage.removeItem("jwt");
+  delete api.defaults.headers.common.Authorization;
 };
 
 export const isJwtTokenExpired = (token) => {
@@ -168,7 +168,7 @@ export const getApiAccessToken = () => {
       if (isBrowserOffline()) {
         return rawToken.trim();
       }
-      clearApiTokens();
+      handleGlobalSessionExpiration();
       return "";
     }
   }
@@ -180,7 +180,7 @@ export const hasApiAccessToken = () => Boolean(getApiAccessToken());
 
 let isRefreshing = false;
 let failedQueue = [];
-let isSessionExpiredToastShown = false;
+let isSessionExpirationHandled = false;
 let isLoggingOut = false;
 
 export const setLoggingOutFlag = (val = true) => {
@@ -188,14 +188,14 @@ export const setLoggingOutFlag = (val = true) => {
 };
 
 export const resetSessionExpiredFlag = () => {
-  isSessionExpiredToastShown = false;
+  isSessionExpirationHandled = false;
   isLoggingOut = false;
 };
 
 /** Authenticated patient portal (`/patient/dashboard`, …) — not public `/patients` AI site. */
-const isPatientPortalPath = (pathname) => /^\/patient\//.test(pathname);
+const isPatientPortalPath = (pathname) => /^\/patient(?:\/|$)/.test(pathname);
 
-/** Public pages where stale staff tokens must not redirect or show staff login toasts. */
+/** Public browsing routes where stale staff credentials should not interrupt access. */
 const isPublicBrowsePath = (pathname) =>
   pathname === "/patients" ||
   pathname.startsWith("/patients/") ||
@@ -204,8 +204,15 @@ const isPublicBrowsePath = (pathname) =>
 export const handleGlobalSessionExpiration = () => {
   const path = window.location.pathname;
 
+  if (isLoggingOut || isSessionExpirationHandled) return;
+
   clearApiTokens();
+  clearApiCache();
   localStorage.removeItem("nexacare_session");
+  localStorage.removeItem("nexacare_current_nurse_id");
+  localStorage.removeItem("nexacare_current_nurse_db_id");
+  localStorage.removeItem("nexacare_current_nurse_numeric_id");
+  localStorage.removeItem("nexacare_current_staff_db_id");
   setStoredAuthSource(null);
   markOfflineVerifiedMode(false);
 
@@ -214,24 +221,34 @@ export const handleGlobalSessionExpiration = () => {
     return;
   }
 
-  if (!isLoggingOut && !isSessionExpiredToastShown) {
-    isSessionExpiredToastShown = true;
-    toast.error("Your session has expired. Please log in again.", { duration: 5000 });
+  isSessionExpirationHandled = true;
+  if (isPatientPortalPath(path)) {
+    sessionStorage.removeItem("nexacare_patient_portal_session");
+    sessionStorage.removeItem("nexacare_patient_auth");
+    sessionStorage.removeItem("nexacare_patient_booked_appts");
   }
 
   const loginPath = isPatientPortalPath(path) ? "/patient/login" : "/login";
+
+  window.dispatchEvent(new CustomEvent("nexacare-session-cleared"));
 
   if (path.includes("/login")) {
     return;
   }
 
-  // Offline: SPA clear only. A full reload cannot fetch /login with no network.
   if (isBrowserOffline()) {
-    window.dispatchEvent(new CustomEvent("nexacare-session-cleared"));
     return;
   }
 
   window.location.replace(loginPath);
+};
+
+const rejectAfterSessionExpiration = (error) => {
+  if (error && typeof error === "object") {
+    error.sessionExpired = true;
+  }
+  handleGlobalSessionExpiration();
+  return Promise.reject(error);
 };
 
 const processQueue = (error, token = null) => {
@@ -296,107 +313,111 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-api.interceptors.response.use(
-  (response) => response,
-  async (error) => {
-    const originalRequest = error.config;
+const isPublicAuthUrl = (url = "") =>
+  url.includes("/auth/login") ||
+  url.includes("/auth/register") ||
+  url.includes("/auth/roles") ||
+  url.includes("/auth/send-otp") ||
+  url.includes("/auth/verify-otp") ||
+  url.includes("/auth/activate") ||
+  url.includes("/auth/forgot-password") ||
+  url.includes("/auth/reset-password") ||
+  url.includes("/auth/refresh-token") ||
+  url.includes("/auth/pin/set") ||
+  url.includes("/auth/pin/forgot") ||
+  url.includes("/auth/pin/reset");
 
-    if (!originalRequest) {
-      return Promise.reject(error);
-    }
+export const installSessionExpiryInterceptor = (client) => {
+  client.interceptors.response.use(
+    (response) => response,
+    async (error) => {
+      const originalRequest = error.config;
 
-    const isPublicUrl =
-      originalRequest.url?.includes("/auth/login") ||
-      originalRequest.url?.includes("/auth/register") ||
-      originalRequest.url?.includes("/auth/roles") ||
-      originalRequest.url?.includes("/auth/send-otp") ||
-      originalRequest.url?.includes("/auth/verify-otp") ||
-      originalRequest.url?.includes("/auth/activate") ||
-      originalRequest.url?.includes("/auth/forgot-password") ||
-      originalRequest.url?.includes("/auth/reset-password") ||
-      originalRequest.url?.includes("/auth/refresh-token") ||
-      originalRequest.url?.includes("/auth/pin/set") ||
-      originalRequest.url?.includes("/auth/pin/forgot") ||
-      originalRequest.url?.includes("/auth/pin/reset");
-
-    if (
-      error.response?.status === 401 &&
-      !originalRequest._retry &&
-      !isPublicUrl
-    ) {
-      if (isRefreshing) {
-        return new Promise(function (resolve, reject) {
-          failedQueue.push({ resolve, reject });
-        })
-          .then((token) => {
-            originalRequest._retry = true;
-            originalRequest.headers.Authorization = `Bearer ${token}`;
-            return api(originalRequest);
-          })
-          .catch((err) => {
-            return Promise.reject(err);
-          });
-      }
-
-      originalRequest._retry = true;
-      isRefreshing = true;
-
-      const refreshToken = localStorage.getItem("refresh_token");
-
-      if (!refreshToken || isJwtTokenExpired(refreshToken)) {
-        isRefreshing = false;
-        processQueue(error, null);
-        // 401 with no usable refresh token is confirmed expiration — not a network drop.
-        handleGlobalSessionExpiration();
+      if (!originalRequest) {
         return Promise.reject(error);
       }
 
-      try {
-        const response = await axios.post(`${BASE_URL}/auth/refresh-token`, {
-          refresh_token: refreshToken,
-        });
+      const isAuthenticationFailure =
+        error.response?.status === 401 && !isPublicAuthUrl(originalRequest.url);
 
-        const newAccessToken =
-          response.data?.data?.access_token ||
-          response.data?.access_token ||
-          response.data?.data?.token ||
-          response.data?.token;
+      if (isAuthenticationFailure && originalRequest._retry) {
+        return rejectAfterSessionExpiration(error);
+      }
 
-        if (newAccessToken) {
-          localStorage.setItem("access_token", newAccessToken);
-          const newRefreshToken =
-            response.data?.data?.refresh_token || response.data?.refresh_token;
-          if (newRefreshToken) {
-            localStorage.setItem("refresh_token", newRefreshToken);
+      if (isAuthenticationFailure) {
+        if (isRefreshing) {
+          return new Promise(function (resolve, reject) {
+            failedQueue.push({ resolve, reject });
+          })
+            .then((token) => {
+              originalRequest._retry = true;
+              originalRequest.headers = originalRequest.headers || {};
+              originalRequest.headers.Authorization = `Bearer ${token}`;
+              return client(originalRequest);
+            })
+            .catch((err) => Promise.reject(err));
+        }
+
+        originalRequest._retry = true;
+        isRefreshing = true;
+
+        const refreshToken = localStorage.getItem("refresh_token");
+
+        if (!refreshToken || isJwtTokenExpired(refreshToken)) {
+          isRefreshing = false;
+          processQueue(error, null);
+          return rejectAfterSessionExpiration(error);
+        }
+
+        try {
+          const response = await axios.post(`${BASE_URL}/auth/refresh-token`, {
+            refresh_token: refreshToken,
+          });
+
+          const newAccessToken =
+            response.data?.data?.access_token ||
+            response.data?.access_token ||
+            response.data?.data?.token ||
+            response.data?.token;
+
+          if (newAccessToken) {
+            localStorage.setItem("access_token", newAccessToken);
+            const newRefreshToken =
+              response.data?.data?.refresh_token || response.data?.refresh_token;
+            if (newRefreshToken) {
+              localStorage.setItem("refresh_token", newRefreshToken);
+            }
+
+            api.defaults.headers.common["Authorization"] = `Bearer ${newAccessToken}`;
+            client.defaults.headers.common["Authorization"] = `Bearer ${newAccessToken}`;
+            originalRequest.headers = originalRequest.headers || {};
+            originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+
+            processQueue(null, newAccessToken);
+            isRefreshing = false;
+            return client(originalRequest);
           }
 
-          api.defaults.headers.common["Authorization"] = `Bearer ${newAccessToken}`;
-          originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
-
-          processQueue(null, newAccessToken);
-          isRefreshing = false;
-          return api(originalRequest);
-        } else {
           throw new Error("No access token in refresh response");
+        } catch (refreshError) {
+          isRefreshing = false;
+          processQueue(refreshError, null);
+          if (isNetworkFailureError(refreshError)) {
+            console.warn("Token refresh failed due to network; session preserved.");
+            return Promise.reject(refreshError);
+          }
+          return rejectAfterSessionExpiration(refreshError);
         }
-      } catch (refreshError) {
-        isRefreshing = false;
-        processQueue(refreshError, null);
-        if (isNetworkFailureError(refreshError)) {
-          console.warn("Token refresh failed due to network; session preserved.");
-          return Promise.reject(refreshError);
-        }
-        console.error("Refresh token expired or invalid", refreshError);
-        handleGlobalSessionExpiration();
-        return Promise.reject(refreshError);
       }
+      if (error.response && error.response.data && typeof error.response.data === 'object') {
+        error.response.data.message = getApiErrorMessage(error);
+      }
+      return Promise.reject(error);
     }
-    if (error.response && error.response.data && typeof error.response.data === 'object') {
-      error.response.data.message = getApiErrorMessage(error);
-    }
-    return Promise.reject(error);
-  }
-);
+  );
+};
+
+installSessionExpiryInterceptor(api);
 
 export function getApiErrorMessage(error) {
   if (error?.code === "ECONNABORTED" || error?.message?.toLowerCase().includes("timeout")) {
@@ -462,6 +483,7 @@ const handleApiRequest = async (requestFn) => {
       throw {
         message: data.replace(/^['"]+|['"]+$/g, "").trim(),
         status: error.response?.status,
+        sessionExpired: error.sessionExpired === true,
       };
     }
     if (data && typeof data === "object") {
@@ -469,9 +491,14 @@ const handleApiRequest = async (requestFn) => {
         ...data,
         message: (typeof data.message === "string" && data.message) || getApiErrorMessage(error),
         status: error.response?.status,
+        sessionExpired: error.sessionExpired === true,
       };
     }
-    throw { message: getApiErrorMessage(error), status: error.response?.status || error.status };
+    throw {
+      message: getApiErrorMessage(error),
+      status: error.response?.status || error.status,
+      sessionExpired: error.sessionExpired === true,
+    };
   }
 };
 
@@ -2211,27 +2238,19 @@ const bedApi = axios.create({
 });
 
 bedApi.interceptors.request.use((config) => {
-  const token = localStorage.getItem("access_token");
+  const token = getApiAccessToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
 });
 
-bedApi.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response && error.response.data && typeof error.response.data === 'object') {
-      error.response.data.message = getApiErrorMessage(error);
-    }
-    return Promise.reject(error);
-  }
-);
+installSessionExpiryInterceptor(bedApi);
 
 const handleBedRequest = handleApiRequest;
 
-export const listFloorsApi = async () =>
-  handleBedRequest(() => bedApi.get("/floors"));
+export const listFloorsApi = async (params = {}) =>
+  handleBedRequest(() => bedApi.get("/floors", { params }));
 
 export const getFloorApi = async (floorId) =>
   handleBedRequest(() => bedApi.get(`/floors/${floorId}`));

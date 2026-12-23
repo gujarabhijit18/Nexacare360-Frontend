@@ -1200,14 +1200,14 @@ return (
       )}
 
       {/* Summary KPI Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 w-full min-w-0 auto-rows-fr items-stretch py-0.5">
         <StatCard
           title={t('pharmacyMedicines.stats.total', 'Total Medicines')}
           value={totalMedsCount}
           hint={t('pharmacyMedicines.stats.totalHint', 'Current catalog count')}
           icon={Layers}
           color="indigo"
-          className="h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all"
+          className="w-full h-full min-w-0 cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all"
           onClick={() => setAlertFilter('All')}
         />
         <StatCard
@@ -1216,7 +1216,7 @@ return (
           hint={t('pharmacyMedicines.stats.inStockHint', 'Available for dispensing')}
           icon={CheckCircle}
           color="emerald"
-          className="h-full"
+          className="w-full h-full min-w-0"
         />
         <StatCard
           title={t('pharmacyMedicines.stats.lowStock', 'Low Stock Alerts')}
@@ -1224,7 +1224,7 @@ return (
           hint={t('pharmacyMedicines.stats.lowStockHint', 'Needs reorder attention')}
           icon={AlertTriangle}
           color="amber"
-          className={`h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all ${alertFilter === 'Low Stock' ? 'ring-2 ring-amber-500 shadow-md' : ''}`}
+          className={`w-full h-full min-w-0 cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all ${alertFilter === 'Low Stock' ? 'ring-2 ring-inset ring-amber-500 shadow-md' : ''}`}
           onClick={() => setAlertFilter((prev) => (prev === 'Low Stock' ? 'All' : 'Low Stock'))}
         />
         <StatCard
@@ -1233,7 +1233,7 @@ return (
           hint={t('pharmacyMedicines.stats.expiredHint', 'Check batch expiry dates')}
           icon={Clock}
           color="rose"
-          className={`h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all ${alertFilter === 'Expiry Alerts' ? 'ring-2 ring-rose-500 shadow-md' : ''}`}
+          className={`w-full h-full min-w-0 cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all ${alertFilter === 'Expiry Alerts' ? 'ring-2 ring-inset ring-rose-500 shadow-md' : ''}`}
           onClick={() => setAlertFilter((prev) => (prev === 'Expiry Alerts' ? 'All' : 'Expiry Alerts'))}
         />
       </div>
@@ -1391,19 +1391,27 @@ return (
         </span>
         <button
           type="button"
-          onClick={() => setAlertFilter('All')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${alertFilter === 'All'
-            ? 'bg-neutral-800 dark:bg-white text-white dark:text-neutral-900 shadow-2xs'
-            : 'bg-neutral-100 dark:bg-white/5 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-white/10'
+          aria-pressed={alertFilter === 'All'}
+          onClick={() => {
+            setAlertFilter('All');
+            setCategoryFilter('All');
+            setSearch('');
+          }}
+          style={alertFilter === 'All' ? { color: '#ffffff' } : undefined}
+          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${alertFilter === 'All'
+            ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs ring-2 ring-indigo-600/25'
+            : 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 hover:bg-indigo-100 dark:hover:bg-indigo-500/20'
             }`}
         >
           {t('pharmacyMedicines.filters.allMedicines', 'All Medicines')} ({totalMedsCount})
         </button>
         <button
           type="button"
+          aria-pressed={alertFilter === 'Low Stock'}
           onClick={() => setAlertFilter((prev) => (prev === 'Low Stock' ? 'All' : 'Low Stock'))}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${alertFilter === 'Low Stock'
-            ? 'bg-amber-500 text-white shadow-2xs ring-2 ring-amber-500/30'
+          style={alertFilter === 'Low Stock' ? { color: '#ffffff' } : undefined}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer active:scale-[0.98] ${alertFilter === 'Low Stock'
+            ? 'bg-amber-500 hover:bg-amber-600 text-white shadow-2xs ring-2 ring-amber-500/30'
             : 'bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 hover:bg-amber-100 dark:hover:bg-amber-500/20'
             }`}
         >
@@ -1412,9 +1420,11 @@ return (
         </button>
         <button
           type="button"
+          aria-pressed={alertFilter === 'Expiry Alerts'}
           onClick={() => setAlertFilter((prev) => (prev === 'Expiry Alerts' ? 'All' : 'Expiry Alerts'))}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${alertFilter === 'Expiry Alerts'
-            ? 'bg-rose-600 text-white shadow-2xs ring-2 ring-rose-600/30'
+          style={alertFilter === 'Expiry Alerts' ? { color: '#ffffff' } : undefined}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer active:scale-[0.98] ${alertFilter === 'Expiry Alerts'
+            ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-2xs ring-2 ring-rose-600/30'
             : 'bg-rose-50 dark:bg-rose-500/10 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 hover:bg-rose-100 dark:hover:bg-rose-500/20'
             }`}
         >

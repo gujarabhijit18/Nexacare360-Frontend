@@ -1711,7 +1711,10 @@ export function NurseVitalsPage() {
                       );
                     }
                     return isVitalRecordAbnormal(latest) ? (
-                      <StatusBadge status="Critical" label={nt.vitals.statusAbnormal} />
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-700/80 text-rose-700 dark:text-rose-300 shadow-xs whitespace-nowrap">
+                        <AlertTriangle size={12} className="shrink-0" />
+                        <span>{nt.vitals.statusAbnormal}</span>
+                      </span>
                     ) : (
                       <StatusBadge status="Completed" label={nt.vitals.statusNormal} />
                     );
@@ -1911,7 +1914,10 @@ export function NurseVitalsPage() {
                   header: nt.vitals.thStatus,
                   render: r => {
                     return isVitalRecordAbnormal(r) ? (
-                      <StatusBadge status="Critical" label={nt.vitals.statusAbnormal} />
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-700/80 text-rose-700 dark:text-rose-300 shadow-xs whitespace-nowrap">
+                        <AlertTriangle size={12} className="shrink-0" />
+                        <span>{nt.vitals.statusAbnormal}</span>
+                      </span>
                     ) : (
                       <StatusBadge status="Completed" label={nt.vitals.statusNormal} />
                     );

@@ -200,7 +200,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
                   value={<span className="font-mono font-semibold text-neutral-800 dark:text-neutral-200 break-all">{cleanPatientId}</span>}
                 />
                 <DetailViewField
-                  label={t('receptionBilling.table.billNumber', 'Bill ID')}
+                  label={t('receptionBilling.table.billId', 'Bill ID')}
                   value={<span className="font-mono font-bold text-neutral-800 dark:text-neutral-200 break-all">{bill.id != null ? `#${bill.id}` : (bill.billId && /^\d+$/.test(bill.billId) ? `#${bill.billId}` : (bill.billNumber || bill.billId))}</span>}
                 />
                 {bill.billNumber && (bill.id == null || bill.billNumber !== String(bill.id)) && (
@@ -370,7 +370,8 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
               <button
                 type="button"
                 onClick={() => onDownloadInvoice(bill)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all cursor-pointer shadow-sm active:scale-95"
+                style={{ color: '#ffffff' }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-[#ffffff] font-bold text-xs transition-all cursor-pointer shadow-sm active:scale-95"
               >
                 <Download size={14} />
                 <span>{t('receptionBilling.actions.downloadInvoice', 'Download Invoice')}</span>
@@ -380,7 +381,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-white font-bold text-xs transition-all cursor-pointer shadow-sm active:scale-95"
+            className="px-5 py-2 rounded-xl border border-neutral-300 dark:border-slate-600 bg-white dark:bg-slate-800 hover:bg-neutral-100 dark:hover:bg-slate-700 text-neutral-800 dark:text-neutral-100 font-bold text-xs transition-all cursor-pointer shadow-xs active:scale-95"
           >
             {t('receptionBilling.modals.close', 'Close')}
           </button>

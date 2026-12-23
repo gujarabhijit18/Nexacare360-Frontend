@@ -70,6 +70,12 @@
     "title": "Appointment Management",
     "subtitle": "AI-optimized scheduling & physician slots",
     "advancedFilter": "Advanced Filter",
+    "admissionStatus": "Admission Status",
+    "allAdmissionStatuses": "All Admission Statuses",
+    "admissionStatuses": {
+      "admitted": "Admitted",
+      "discharged": "Discharged"
+    },
     "confirmVisitList": "Confirm Visit List",
     "bookAppointment": "Book Appointment",
     "download": "Download",
@@ -176,6 +182,8 @@
     "detail": {
       "todayBadge": "Today",
       "visitType": "Visit Type",
+      "appointmentStatus": "Appointment Status",
+      "tokenStatus": "Token Status",
       "physician": "Physician",
       "timing": "Timing",
       "journeyTitle": "Appointment Journey",
@@ -1903,6 +1911,7 @@
     },
     "table": {
       "srNo": "Sr. No.",
+      "billId": "Bill ID",
       "billNumber": "Bill Number",
       "patientName": "Patient Name",
       "apptId": "APPT ID",
@@ -3162,7 +3171,13 @@
       "delivered": "Delivered",
       "deliveredHint": "Received stock",
       "pending": "Pending",
-      "pendingHint": "Awaiting approval"
+      "pendingHint": "Awaiting approval",
+      "pendingOrders": "Pending Orders",
+      "pendingOrdersHint": "Awaiting delivery",
+      "completedOrders": "Completed Orders",
+      "completedOrdersHint": "Stock received",
+      "totalSpend": "Total Spend",
+      "totalSpendHint": "Cumulative order cost"
     },
     "filters": {
       "searchPlaceholder": "Search purchase order, supplier...",
@@ -3218,7 +3233,17 @@
       "pendingPurchases": "Pending Purchases",
       "pendingPurchasesHint": "Awaiting completion",
       "totalSuppliers": "Total Suppliers",
-      "totalSuppliersHint": "Active vendor network"
+      "totalSuppliersHint": "Active vendor network",
+      "todayRevenue": "Today Revenue",
+      "sevenDaysRevenue": "7-Day Revenue",
+      "monthlyRevenue": "Monthly Revenue",
+      "customRevenue": "Custom Range Revenue",
+      "totalRevenue": "Total Revenue",
+      "selectedFilterRevenue": "Selected filter revenue",
+      "pendingPrescriptions": "Pending Prescriptions",
+      "pendingPrescriptionsHint": "Today and backlog queue",
+      "lowStockAlerts": "Low Stock Alerts",
+      "lowStockAlertsHint": "Needs reorder attention"
     },
     "alerts": {
       "expiredTitle": "EXPIRED MEDICINES (CRITICAL)",

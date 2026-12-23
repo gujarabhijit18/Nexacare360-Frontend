@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { getApiAccessToken, getApiErrorMessage } from '@/api/api';
+import { getApiAccessToken, getApiErrorMessage, installSessionExpiryInterceptor } from '@/api/api';
 import {
   NotificationListResponse,
   NotificationCategoryCountsResponse,
@@ -36,6 +36,7 @@ const createNotificationApi = () => {
     return config;
   });
 
+  installSessionExpiryInterceptor(instance);
   return instance;
 };
 
@@ -58,6 +59,7 @@ const handleApiResponse = async <T>(
       message,
       status: error.response?.status,
       detail: data?.detail,
+      sessionExpired: error.sessionExpired === true,
     };
   }
 };

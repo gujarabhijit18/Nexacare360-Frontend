@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { getApiAccessToken, getApiErrorMessage } from './api';
+import { getApiAccessToken, getApiErrorMessage, installSessionExpiryInterceptor } from './api';
 import {
   ApiResponse,
   ActiveDischarge,
@@ -44,6 +44,7 @@ const createDischargeApi = () => {
     return config;
   });
 
+  installSessionExpiryInterceptor(instance);
   return instance;
 };
 
@@ -70,6 +71,7 @@ const handleApiResponse = async <T>(
         success: false,
         message,
         status,
+        sessionExpired: error.sessionExpired === true,
       };
     }
 
@@ -77,6 +79,7 @@ const handleApiResponse = async <T>(
       success: false,
       message: getApiErrorMessage(error),
       status,
+      sessionExpired: error.sessionExpired === true,
     };
   }
 };

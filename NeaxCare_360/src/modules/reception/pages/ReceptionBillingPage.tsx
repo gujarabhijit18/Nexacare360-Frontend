@@ -1354,27 +1354,88 @@ export function ReceptionBillingPage() {
   const patientOptions = useMemo(() => {
     const map = new Map<string, { value: string; label: string; subLabel?: string; details?: string; badge?: string }>();
 
-    // 1. Add active patients from registry
-    allActivePatients.forEach((p: any) => {
-      const pid = String(p.id || p.patient_id || p.patientId || p.dbId || '').trim();
-      if (pid) {
-        const name = p.name || `${p.first_name || ''} ${p.last_name || ''}`.trim() || `Patient #${pid}`;
-        const patientCode = p.patient_id || p.patient_code || p.patientCode || (String(pid).startsWith('P-') ? pid : `P-${pid}`);
-        const phone = p.phone || p.contact_number || p.mobile || '';
-        const badge = p.patient_type || p.status || p.admission_status || 'Outpatient';
+    // Collect identifiers for patients who have at least one Completed appointment
+    const completedIdSet = new Set<string>();
+    const completedDigitSet = new Set<string>();
+    const completedNameSet = new Set<string>();
 
-        map.set(pid, {
-          value: pid,
-          label: name,
-          subLabel: patientCode,
-          details: phone ? `Phone: ${phone}` : undefined,
-          badge: String(badge),
-        });
+    const completedAppts = appointments.filter(
+      (a: any) => !a?.is_deleted && isAppointmentCompleted(a)
+    );
+
+    completedAppts.forEach((a: any) => {
+      const aPid = String(a.patientId || a.patient_id || '').trim();
+      if (aPid) {
+        completedIdSet.add(aPid.toLowerCase());
+        const digits = aPid.replace(/\D/g, '');
+        if (digits) completedDigitSet.add(digits);
+      }
+      const aName = String(a.patientName || a.patient_name || '').trim().toLowerCase();
+      if (aName && aName !== 'unknown patient' && !aName.startsWith('patient #')) {
+        completedNameSet.add(aName);
       }
     });
 
+    const hasCompletedMatch = (pid: string, name: string, code: string) => {
+      const pidLower = pid.toLowerCase();
+      const pidDigits = pid.replace(/\D/g, '');
+      const codeLower = code.toLowerCase();
+      const codeDigits = code.replace(/\D/g, '');
+      const nameLower = name.trim().toLowerCase();
+
+      return (
+        (pidLower && completedIdSet.has(pidLower)) ||
+        (pidDigits && completedDigitSet.has(pidDigits)) ||
+        (codeLower && completedIdSet.has(codeLower)) ||
+        (codeDigits && completedDigitSet.has(codeDigits)) ||
+        (nameLower && nameLower !== 'unknown patient' && completedNameSet.has(nameLower))
+      );
+    };
+
+    // 1. Add active patients from registry who have at least one completed appointment
+    allActivePatients.forEach((p: any) => {
+      const pid = String(p.id || p.patient_id || p.patientId || p.dbId || '').trim();
+      if (!pid) return;
+      const name = p.name || `${p.first_name || ''} ${p.last_name || ''}`.trim() || `Patient #${pid}`;
+      const patientCode = p.patient_id || p.patient_code || p.patientCode || (String(pid).startsWith('P-') ? pid : `P-${pid}`);
+      if (!hasCompletedMatch(pid, name, String(patientCode))) return;
+
+      const phone = p.phone || p.contact_number || p.mobile || '';
+      const badge = p.patient_type || p.status || p.admission_status || 'Outpatient';
+
+      map.set(pid, {
+        value: pid,
+        label: name,
+        subLabel: String(patientCode),
+        details: phone ? `Phone: ${phone}` : undefined,
+        badge: String(badge),
+      });
+    });
+
+    // 2. Fallback: include any non-deleted patient present in completed appointments even if not in the active patients page
+    completedAppts.forEach((a: any) => {
+      const pid = String(a.patientId || a.patient_id || '').trim();
+      if (!pid) return;
+      const pidLower = pid.toLowerCase();
+      const pidDigits = pid.replace(/\D/g, '');
+      if (deletedPatientIds.has(pidLower) || (pidDigits && deletedPatientIds.has(pidDigits))) return;
+      const alreadyMatched = Array.from(map.values()).some((opt) => {
+        const optDigits = String(opt.value).replace(/\D/g, '');
+        return opt.value.toLowerCase() === pidLower || (pidDigits && optDigits && optDigits === pidDigits);
+      });
+      if (alreadyMatched) return;
+
+      const name = String(a.patientName || a.patient_name || '').trim() || `Patient #${pid}`;
+      map.set(pid, {
+        value: pid,
+        label: name,
+        subLabel: pid.startsWith('P-') ? pid : `P-${pid}`,
+        badge: 'Completed',
+      });
+    });
+
     return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
-  }, [allActivePatients]);
+  }, [allActivePatients, appointments, deletedPatientIds]);
 
   const getTodayDateStr = () => {
     const now = new Date();
@@ -3133,7 +3194,7 @@ export function ReceptionBillingPage() {
 
       {generateOpen && (
         <>
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-40 transition-opacity" onClick={handleCloseGenerateModal} />
+          <div className="fixed inset-0 bg-black/40 z-40 transition-opacity" onClick={handleCloseGenerateModal} />
           <div className="fixed inset-y-0 right-0 z-50 w-full sm:w-[500px] h-full bg-white dark:bg-[#0b0f19] shadow-2xl border-l border-neutral-200 dark:border-white/10 p-5 sm:p-6 text-neutral-800 dark:text-neutral-200 flex flex-col overflow-hidden slide-in-right">
             <div className="flex items-center justify-between pb-3.5 border-b border-neutral-100 dark:border-white/10 shrink-0 mb-3.5">
               <h3 className="text-sm font-bold text-neutral-900 dark:text-white uppercase tracking-wider">{t('receptionBilling.modals.generateTitle', 'Generate Bill Summary')}</h3>
@@ -3155,7 +3216,7 @@ export function ReceptionBillingPage() {
                   onChange={handlePatientChange}
                   placeholder={t('receptionBilling.modals.selectPatientPlaceholder', 'Select a patient...')}
                   searchPlaceholder={t('billingPage.modals.selectPatient', 'Search patient by name, ID or phone...')}
-                  emptyText={t('billingPage.noInvoicesFound', 'No matching patients found')}
+                  emptyText={t('receptionBilling.modals.noCompletedPatients', 'No patients with completed appointments found')}
                 />
               </div>
               <div>
