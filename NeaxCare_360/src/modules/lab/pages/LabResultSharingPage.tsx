@@ -18,6 +18,9 @@ import {
   hasApiAccessToken,
   listLabReportsApi,
   listLabOrdersApi,
+  listPatientsApi,
+  getPatientByIdApi,
+  extractPatientRecord,
   getLabReportShareHistoryApi,
   type LabReportShareHistoryItem,
 } from '@/api/api';
@@ -179,6 +182,7 @@ export function LabResultSharingPage() {
   const { toast } = useToast();
   const [liveReports, setLiveReports] = useState<any[]>([]);
   const [liveOrders, setLiveOrders] = useState<any[]>([]);
+  const [livePatients, setLivePatients] = useState<any[]>([]);
   const [liveLoaded, setLiveLoaded] = useState(false);
   const [backendShareLogs, setBackendShareLogs] = useState<NormalizedShareLog[]>([]);
   const [selectedHistoryReportId, setSelectedHistoryReportId] = useState<number | null>(null);
@@ -219,17 +223,20 @@ export function LabResultSharingPage() {
     if (!hasApiAccessToken()) {
       setLiveReports([]);
       setLiveOrders([]);
+      setLivePatients([]);
       setBackendShareLogs([]);
       setLiveLoaded(true);
       return;
     }
     try {
-      const [safeReports, safeOrders] = await Promise.all([
+      const [safeReports, safeOrders, safePatients] = await Promise.all([
         fetchAllPaginatedItems((p) => listLabReportsApi(p)),
         fetchAllPaginatedItems((p) => listLabOrdersApi(p)).catch(() => [] as any[]),
+        fetchAllPaginatedItems((p) => listPatientsApi(p)).catch(() => [] as any[]),
       ]);
       setLiveReports(safeReports);
       setLiveOrders(safeOrders);
+      setLivePatients(safePatients);
 
       const reportsWithId = safeReports.filter((item: any) => Number(item?.id) > 0);
       if (reportsWithId.length > 0) {
@@ -261,6 +268,7 @@ export function LabResultSharingPage() {
     } catch {
       setLiveReports([]);
       setLiveOrders([]);
+      setLivePatients([]);
       setBackendShareLogs([]);
     } finally {
       setLiveLoaded(true);
@@ -308,6 +316,24 @@ export function LabResultSharingPage() {
     setEmailMessage('');
     setMobileNumber(report.patientContact || '');
     setShowShareModal(true);
+
+    if ((!report.patientContact || !report.patientEmail) && hasApiAccessToken() && report.patientId) {
+      void getPatientByIdApi(report.patientId)
+        .then((res) => {
+          const patient = extractPatientRecord(res) as any;
+          if (!patient) return;
+          const phone = String(
+            patient.phone || patient.mobile || patient.mobile_number || patient.phone_number || patient.contact || ''
+          ).trim();
+          const email = String(patient.email || '').trim();
+          if (phone) setMobileNumber((prev) => prev || phone);
+          if (email) setEmailAddress((prev) => prev || email);
+        })
+        .catch(() => {
+          // Keep existing form values if patient detail lookup fails
+        });
+    }
+
     const reportDbId = Number(report.dbId ?? report.id);
     if (hasApiAccessToken() && Number.isFinite(reportDbId) && reportDbId > 0) {
       void fetchShareHistoryForReport(reportDbId, report);
@@ -385,16 +411,57 @@ export function LabResultSharingPage() {
     const source = liveLoaded
       ? liveReports.map((item) => {
           const matchedOrder = findLiveOrder(liveOrders, item.test_order_id);
+          const resolvedName = resolveLivePatientName(item) || resolveLivePatientName(matchedOrder);
+          const rawPatientId = item.patient_id ?? item.patient?.id ?? matchedOrder?.patient_id ?? matchedOrder?.patient?.id;
+          const rawPatientCode = item.patient_code ?? item.patient?.patient_code ?? matchedOrder?.patient_code;
+          const matchedPatient = livePatients.find((p) => {
+            if (!p) return false;
+            if (rawPatientId != null && Number(p.id) === Number(rawPatientId)) return true;
+            if (rawPatientCode && p.patient_code && String(p.patient_code) === String(rawPatientCode)) return true;
+            if (resolvedName) {
+              const fullName = `${p.first_name || ''} ${p.last_name || ''}`.trim().toLowerCase();
+              const altName = String(p.name || p.full_name || '').trim().toLowerCase();
+              const target = resolvedName.trim().toLowerCase();
+              if (fullName === target || altName === target) return true;
+            }
+            return false;
+          });
+          const resolvedPhone = String(
+            item.patient_phone ||
+              item.patient_contact ||
+              item.phone ||
+              item.mobile_number ||
+              item.patient?.phone ||
+              matchedOrder?.patient_phone ||
+              matchedOrder?.patient_contact ||
+              matchedOrder?.patient?.phone ||
+              matchedPatient?.phone ||
+              matchedPatient?.mobile ||
+              matchedPatient?.mobile_number ||
+              matchedPatient?.phone_number ||
+              matchedPatient?.contact ||
+              ''
+          ).trim();
+          const resolvedEmail = String(
+            item.patient_email ||
+              item.patient?.email ||
+              matchedOrder?.patient_email ||
+              matchedOrder?.patient?.email ||
+              matchedPatient?.email ||
+              ''
+          ).trim();
+
           return {
             id: item.report_number || `REP-${item.id}`,
             dbId: item.id,
-            patientName: resolveLivePatientName(item) || resolveLivePatientName(matchedOrder),
+            patientId: rawPatientId ?? matchedPatient?.id,
+            patientName: resolvedName,
             testName: resolveLiveTestName(item) || resolveLiveTestName(matchedOrder),
             orderId: resolveLiveOrderNumber(matchedOrder, item.test_order_id),
             approvalDate: item.approved_at ? String(item.approved_at).split('T')[0] : '',
             approvedBy: item.approved_by_name || '',
-            patientContact: item.patient_phone || item.patient_contact || matchedOrder?.patient_phone || '',
-            patientEmail: item.patient_email || matchedOrder?.patient_email || '',
+            patientContact: resolvedPhone,
+            patientEmail: resolvedEmail,
             status: item.status,
           };
         })
@@ -404,7 +471,7 @@ export function LabResultSharingPage() {
         }));
 
     return source.filter((r) => String(r.status || '').toLowerCase().includes('approved'));
-  }, [liveLoaded, liveReports, liveOrders, reports]);
+  }, [liveLoaded, liveReports, liveOrders, livePatients, reports]);
 
   const approvedReports = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
@@ -590,7 +657,7 @@ export function LabResultSharingPage() {
               className="pl-9 bg-white/5 border-white/10 text-white text-xs placeholder:text-neutral-400"
               placeholder={
                 activeTab === 'approved'
-                  ? t('labResultSharingPage.search.approvedPlaceholder', 'Search approved reports...')
+                  ? t('labResultSharingPage.search.approvedPlaceholder', 'Name or Report ID')
                   : t('labResultSharingPage.search.logsPlaceholder', 'Search sharing logs...')
               }
               value={searchQuery}
@@ -735,33 +802,18 @@ export function LabResultSharingPage() {
                 {
                   key: 'actions',
                   label: t('labResultSharingPage.table.actions', 'Actions'),
-                  render: (row) => {
-                    const matchedReport = allApprovedReports.find(
-                      (r) => r.id === row.reportId || (row.reportDbId && Number(r.dbId) === row.reportDbId)
-                    );
-                    return (
-                      <div className="flex items-center gap-1.5">
-                        {row.isUnsentPlaceholder && matchedReport && (
-                          <Button
-                            size="sm"
-                            onClick={() => handleOpenShare(matchedReport)}
-                            className="bg-cyan-500 hover:bg-cyan-600 text-white text-[9px] h-6 px-2.5 font-bold cursor-pointer"
-                          >
-                            <Send size={10} className="mr-1" />
-                            {t('labResultSharingPage.table.send', 'Send')}
-                          </Button>
-                        )}
-                        <Button
-                          size="sm"
-                          onClick={() => { void handleOpenLogDetail(row); }}
-                          className="bg-[#0096B4] hover:bg-[#00829c] text-white text-[9px] h-6 px-2.5 font-bold cursor-pointer"
-                        >
-                          <Eye size={10} className="mr-1.5" />
-                          {t('labResultSharingPage.table.view', 'View')}
-                        </Button>
-                      </div>
-                    );
-                  }
+                  render: (row) => (
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        onClick={() => { void handleOpenLogDetail(row); }}
+                        className="bg-[#0096B4] hover:bg-[#00829c] text-white text-[9px] h-6 px-2.5 font-bold cursor-pointer"
+                      >
+                        <Eye size={10} className="mr-1.5" />
+                        {t('labResultSharingPage.table.view', 'View')}
+                      </Button>
+                    </div>
+                  )
                 }
               ]}
               data={filteredLogsWithSr}

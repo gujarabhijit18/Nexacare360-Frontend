@@ -102,6 +102,39 @@ function formatListedDoctorName(doc: any): string {
 
 export function resolveLiveTestName(item: any, tests: any[] = []): string {
   if (!item) return '';
+
+  const multiTests = Array.isArray(item.lab_tests)
+    ? item.lab_tests
+    : Array.isArray(item.tests)
+      ? item.tests
+      : null;
+
+  if (multiTests && multiTests.length > 0) {
+    const names = multiTests
+      .map((entry: any) => {
+        if (typeof entry === 'string') return entry.trim();
+        const entryId = entry?.id ?? entry?.lab_test_id;
+        const catalogMatch = entryId != null
+          ? (tests || []).find((t) => t && Number(t.id) === Number(entryId))
+          : undefined;
+        return String(
+          entry?.test_name || entry?.name || catalogMatch?.test_name || ''
+        ).trim();
+      })
+      .filter((name: string) => name && !isPlaceholderName(name));
+    if (names.length > 0) return Array.from(new Set(names)).join(', ');
+  }
+
+  if (Array.isArray(item.lab_test_ids) && item.lab_test_ids.length > 0) {
+    const names = item.lab_test_ids
+      .map((id: any) => {
+        const catalogMatch = (tests || []).find((t) => t && Number(t.id) === Number(id));
+        return String(catalogMatch?.test_name || '').trim();
+      })
+      .filter((name: string) => name && !isPlaceholderName(name));
+    if (names.length > 0) return Array.from(new Set(names)).join(', ');
+  }
+
   const matched = (tests || []).find(
     (t) =>
       t &&

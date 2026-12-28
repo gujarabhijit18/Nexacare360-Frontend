@@ -2948,7 +2948,7 @@
       "sharingLogs": "Sharing Logs ({{count}})"
     },
     "search": {
-      "approvedPlaceholder": "Search approved reports...",
+      "approvedPlaceholder": "Name or Report ID",
       "logsPlaceholder": "Search sharing logs..."
     },
     "states": {
@@ -4282,7 +4282,7 @@
   "labSampleCollectionPage": {
     "title": "Sample Collection & Tracking",
     "subtitle": "View collected specimen records, labels, and clinical lab tracking details.",
-    "searchPlaceholder": "Search by patient name...",
+    "searchPlaceholder": "Search by sample ID, patient name, ID, or order ID...",
     "table": {
       "srNo": "Sr. No.",
       "sampleId": "Sample ID",
@@ -4352,7 +4352,7 @@
         "collectionDateTime": "Collection Date & Time",
         "status": "Status",
         "volume": "Volume",
-        "volumePlaceholder": "E.g., 5 mL or 2 tubes",
+        "volumePlaceholder": "5 mL",
         "vialCondition": "Vial Condition",
         "notes": "Notes",
         "notesPlaceholder": "E.g., Fasting specimen, collected by staff"
@@ -5286,6 +5286,12 @@
     "title": "Test Processing",
     "subtitle": "Analyze patient specimens, record diagnostic values, and submit for clinical sign-off.",
     "searchPlaceholder": "Search by Sample ID, patient, order...",
+    "filters": {
+      "testTypeLabel": "Test Type",
+      "allTestTypes": "All Test Types",
+      "statusLabel": "Status",
+      "allStatuses": "All Statuses"
+    },
     "totalTests": "Total: {{count}} tests",
     "totalTest": "Total: {{count}} test",
     "loadFailed": "Failed to load lab tests",
@@ -5304,6 +5310,7 @@
     },
     "pending": "Pending",
     "enterResult": "Enter Test Result",
+    "saveResult": "Save Result",
     "viewResult": "View Test Result",
     "updateResult": "Update Test Result",
     "viewDiagnostic": "View Diagnostic Results",
@@ -5319,6 +5326,11 @@
     "unitOfMeasurement": "Unit of Measurement",
     "normalRange": "Normal / Reference Range",
     "referenceRange": "Reference / Normal Range",
+    "validation": {
+      "unitRequired": "Unit of Measurement is required.",
+      "rangeRequired": "Reference / Normal Range is required.",
+      "unitAndRangeRequired": "Unit of Measurement and Reference / Normal Range are required."
+    },
     "abnormalIndicator": "Abnormal Indicator",
     "technicalRemarks": "Technical Remarks",
     "recordedTimestamp": "Recorded Timestamp",

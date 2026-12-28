@@ -81,7 +81,7 @@ function mapApiOrderStatus(raw?: string): string {
   if (s.includes('progress') || s.includes('collected') || s.includes('sent_to_lab')) {
     return 'In Progress';
   }
-  return s ? 'Pending' : '';
+  return 'Pending';
 }
 
 function toBackendStatus(displayStatus?: string): string {
@@ -155,6 +155,8 @@ export function LabTestProcessingPage() {
 
   // State
   const [searchQuery, setSearchQuery] = useState('');
+  const [testTypeFilter, setTestTypeFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState('All');
   const [liveOrders, setLiveOrders] = useState<any[]>([]);
   const [liveTests, setLiveTests] = useState<any[]>([]);
   const [liveSamples, setLiveSamples] = useState<any[]>([]);
@@ -165,7 +167,7 @@ export function LabTestProcessingPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [searchQuery]);
+  }, [searchQuery, testTypeFilter, statusFilter]);
 
   // Modals & Action Modes: 'enter' (POST) | 'view' (GET) | 'update' (PUT)
   const [showResultForm, setShowResultForm] = useState(false);
@@ -190,6 +192,13 @@ export function LabTestProcessingPage() {
   const [remarks, setRemarks] = useState('');
   const [resultStatus, setResultStatus] = useState('Pending');
   const [enteredAt, setEnteredAt] = useState('');
+  const [formErrors, setFormErrors] = useState<{ unit?: string; normalRange?: string }>({});
+
+  useEffect(() => {
+    if (!showResultForm) {
+      setFormErrors({});
+    }
+  }, [showResultForm]);
 
   // Attachment state & file upload
   const [uploadedFiles, setUploadedFiles] = useState<Array<{ name: string; type: 'pdf' | 'image' | 'scan'; url: string }>>([]);
@@ -758,6 +767,23 @@ export function LabTestProcessingPage() {
       toast.error(t('labTestProcessingPage.toasts.resultRequired'));
       return;
     }
+    const nextErrors: { unit?: string; normalRange?: string } = {};
+    if (!unit.trim()) {
+      nextErrors.unit = t('labTestProcessingPage.validation.unitRequired', 'Unit of Measurement is required.');
+    }
+    if (!normalRange.trim()) {
+      nextErrors.normalRange = t('labTestProcessingPage.validation.rangeRequired', 'Reference / Normal Range is required.');
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setFormErrors(nextErrors);
+      toast.error(
+        nextErrors.unit && nextErrors.normalRange
+          ? t('labTestProcessingPage.validation.unitAndRangeRequired', 'Unit of Measurement and Reference / Normal Range are required.')
+          : nextErrors.unit || nextErrors.normalRange!
+      );
+      return;
+    }
+    setFormErrors({});
     if (!remarks.trim()) {
       toast.error(t('labTestProcessingPage.toasts.remarkRequired'));
       return;
@@ -955,11 +981,30 @@ export function LabTestProcessingPage() {
     }
   };
 
+  const testTypeOptions = useMemo(() => {
+    const uniqueTypes = new Set<string>();
+    liveTests.filter(Boolean).forEach((test) => {
+      const name = String(test.test_name || test.name || test.testName || test.title || '').trim();
+      if (name && name !== '—') {
+        uniqueTypes.add(name);
+      }
+    });
+    if (liveOrdersLoaded) {
+      liveOrders.filter(Boolean).forEach((item) => {
+        const testName = resolveApiTestName(item, liveTests);
+        if (testName && testName !== '—') {
+          uniqueTypes.add(testName);
+        }
+      });
+    }
+    return Array.from(uniqueTypes).sort((a, b) => a.localeCompare(b));
+  }, [liveTests, liveOrders, liveOrdersLoaded]);
+
   const allOrders = useMemo(() => {
     if (!liveOrdersLoaded) return [];
 
-    return liveOrders.filter(Boolean).map((item) => {
-      const dbId = toPositiveIntId(item.id);
+    const orderRows = liveOrders.filter(Boolean).map((item) => {
+      const dbId = toPositiveIntId(item.id ?? item.test_order_id ?? item.order_id);
       const matchedResult = liveResults.find(
         (r) =>
           r &&
@@ -976,36 +1021,101 @@ export function LabTestProcessingPage() {
 
       return {
         ...item,
-        id: resolveLiveOrderNumber(item) || (dbId ? String(dbId) : ''),
+        id: resolveLiveOrderNumber(item, dbId) || item.order_number || matchedResult?.order_number || (dbId ? `ORD-${dbId}` : ''),
         dbId: dbId ?? undefined,
-        patientId: item.patient_id != null ? String(item.patient_id) : '',
-        patientName: resolveApiPatientName(item),
-        testType: resolveApiTestName(item, liveTests),
-        priority: mapApiPriority(item.priority),
+        testOrderId: dbId ?? toPositiveIntId(matchedResult?.test_order_id ?? matchedResult?.order_id) ?? undefined,
+        patientId: item.patient_id != null ? String(item.patient_id) : (matchedResult?.patient_id != null ? String(matchedResult.patient_id) : ''),
+        patientName: resolveApiPatientName(item) || resolveApiPatientName(matchedResult),
+        testType: resolveApiTestName(item, liveTests) || resolveApiTestName(matchedResult, liveTests),
+        priority: mapApiPriority(item.priority || matchedResult?.priority),
         status: effectiveStatus,
-        notes: item.notes || '',
-        sample_id: item.sample_id,
-        sample_code: item.sample_code,
-        sample_type: item.sample_type,
+        notes: item.notes || matchedResult?.remark || matchedResult?.remarks || '',
+        sample_id: item.sample_id ?? matchedResult?.sample_id,
+        sample_code: item.sample_code || matchedResult?.sample_code,
+        sample_type: item.sample_type || matchedResult?.sample_type,
+        resultId: matchedResult?.id ?? null,
+        parameterName: matchedResult?.parameter_name || '',
       };
-    }).filter((o) => {
+    });
+
+    // Include any /lab/results records whose order is not already in liveOrders
+    const coveredOrderIds = new Set(orderRows.map((o) => o.dbId).filter((id): id is number => id != null));
+    const coveredOrderNums = new Set(orderRows.map((o) => String(o.id || '').toUpperCase()).filter(Boolean));
+    liveResults.filter(Boolean).forEach((r) => {
+      const rOrderId = toPositiveIntId(r.test_order_id ?? r.order_id);
+      const rOrderNum = resolveLiveOrderNumber(r, rOrderId) || r.order_number || (rOrderId ? `ORD-${rOrderId}` : '');
+      if ((rOrderId != null && coveredOrderIds.has(rOrderId)) || (rOrderNum && coveredOrderNums.has(rOrderNum.toUpperCase()))) {
+        return;
+      }
+      orderRows.push({
+        ...r,
+        id: rOrderNum || (r.id != null ? `RES-${r.id}` : ''),
+        dbId: rOrderId ?? undefined,
+        testOrderId: rOrderId ?? undefined,
+        patientId: r.patient_id != null ? String(r.patient_id) : '',
+        patientName: resolveApiPatientName(r),
+        testType: resolveApiTestName(r, liveTests) || r.parameter_name || '',
+        priority: mapApiPriority(r.priority || (r.is_critical ? 'critical' : 'normal')),
+        status: mapApiOrderStatus(r.status || 'completed'),
+        notes: r.remark || r.remarks || '',
+        sample_id: r.sample_id,
+        sample_code: r.sample_code,
+        sample_type: r.sample_type,
+        resultId: r.id ?? null,
+        parameterName: r.parameter_name || '',
+      });
+    });
+
+    return orderRows.filter((o) => {
       const sData = resolveSampleData(o);
       const sampleCodeStr = (sData.code || '').toLowerCase();
-      const q = searchQuery.toLowerCase();
+      const q = searchQuery.toLowerCase().trim();
+      const cleanNum = q.replace(/^[#\s]+/, '').replace(/^(smp|sam|ord|lab|res)-?/i, '');
 
-      return (
+      const matchesSearch =
+        !q ||
         (o.id ? String(o.id).toLowerCase() : '').includes(q) ||
+        (o.dbId != null && String(o.dbId).toLowerCase().includes(q)) ||
+        (cleanNum && o.dbId != null && String(o.dbId) === cleanNum) ||
+        (o.testOrderId != null && String(o.testOrderId).toLowerCase().includes(q)) ||
+        (cleanNum && o.testOrderId != null && String(o.testOrderId) === cleanNum) ||
         (o.patientName ? String(o.patientName).toLowerCase() : '').includes(q) ||
+        (o.patientId ? String(o.patientId).toLowerCase().includes(q) : false) ||
         (o.testType ? String(o.testType).toLowerCase() : '').includes(q) ||
-        sampleCodeStr.includes(q)
-      );
+        (o.parameterName ? String(o.parameterName).toLowerCase() : '').includes(q) ||
+        sampleCodeStr.includes(q);
+
+      const matchesTestType =
+        testTypeFilter === 'All' ||
+        String(o.testType || '').toLowerCase() === testTypeFilter.toLowerCase();
+
+      const normalizedStatus = String(o.status || 'Pending')
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, '_');
+
+      const matchesStatus =
+        statusFilter === 'All' ||
+        (statusFilter === 'Pending'
+          ? normalizedStatus === 'pending' ||
+            normalizedStatus === '' ||
+            normalizedStatus.includes('pending_collection') ||
+            normalizedStatus === 'ordered'
+          : statusFilter === 'In Progress'
+            ? normalizedStatus === 'in_progress' || normalizedStatus === 'processing'
+            : normalizedStatus === statusFilter.toLowerCase().replace(/\s+/g, '_'));
+
+      return matchesSearch && matchesTestType && matchesStatus;
     });
-  }, [liveOrders, liveOrdersLoaded, liveTests, liveResults, searchQuery, liveSamples, samples]);
+  }, [liveOrders, liveOrdersLoaded, liveTests, liveResults, searchQuery, testTypeFilter, statusFilter, liveSamples, samples]);
 
   const allOrdersWithSr = useMemo(() => {
     return allOrders.filter(Boolean).map((order, idx) => {
       const liveMatch = liveSamples.find((s) =>
-        s && order.dbId != null && Number(s.test_order_id) === Number(order.dbId)
+        s &&
+        ((order.dbId != null && Number(s.test_order_id) === Number(order.dbId)) ||
+          (order.sample_id != null && Number(s.id) === Number(order.sample_id)) ||
+          (order.id && s.order_number && String(s.order_number) === String(order.id)))
       );
       const sampleCode = liveMatch?.sample_code || order.sample_code || '';
       return {
@@ -1119,17 +1229,58 @@ export function LabTestProcessingPage() {
 
       <div className="bg-white dark:bg-[#0b0f19] rounded-xl border border-neutral-200 dark:border-white/10 shadow-sm overflow-hidden flex flex-col transition-colors">
         {/* Search & Filter */}
-        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 p-4 border-b border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/60">
-          <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400 dark:text-neutral-500" />
-            <Input
-              className="pl-9 bg-white dark:bg-slate-900/80 border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white text-xs placeholder:text-neutral-400 dark:placeholder:text-neutral-500 rounded-lg shadow-sm h-9 focus:ring-1 focus:ring-cyan-500 focus:border-cyan-500"
-              placeholder={t('labTestProcessingPage.searchPlaceholder')}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
+        <div className="flex flex-col lg:flex-row justify-between lg:items-center gap-3 p-4 border-b border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/60">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
+            <div className="relative flex-1 max-w-md">
+              <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400 dark:text-neutral-500" />
+              <Input
+                className="pl-9 bg-white dark:bg-slate-900/80 border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white text-xs placeholder:text-neutral-400 dark:placeholder:text-neutral-500 rounded-lg shadow-sm h-9 focus:ring-1 focus:ring-cyan-500 focus:border-cyan-500"
+                placeholder={t('labTestProcessingPage.searchPlaceholder')}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label={t('labTestProcessingPage.filters.testTypeLabel', 'Test Type')}
+                value={testTypeFilter}
+                onChange={(e) => setTestTypeFilter(e.target.value)}
+                className="h-9 min-w-[160px] max-w-[220px] rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900/80 px-3 text-xs text-neutral-700 dark:text-neutral-200 shadow-sm focus:outline-none focus:ring-1 focus:ring-cyan-500 focus:border-cyan-500"
+              >
+                <option value="All" className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white">
+                  {t('labTestProcessingPage.filters.allTestTypes', 'All Test Types')}
+                </option>
+                {testTypeOptions.map((typeName) => (
+                  <option key={typeName} value={typeName} className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white">
+                    {typeName}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label={t('labTestProcessingPage.filters.statusLabel', 'Status')}
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="h-9 min-w-[140px] rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900/80 px-3 text-xs text-neutral-700 dark:text-neutral-200 shadow-sm focus:outline-none focus:ring-1 focus:ring-cyan-500 focus:border-cyan-500"
+              >
+                <option value="All" className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white">
+                  {t('labTestProcessingPage.filters.allStatuses', 'All Statuses')}
+                </option>
+                <option value="Completed" className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white">
+                  {t('labTestProcessingPage.status.completed', 'Completed')}
+                </option>
+                <option value="Pending" className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white">
+                  {t('labTestProcessingPage.status.pending', 'Pending')}
+                </option>
+                <option value="In Progress" className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white">
+                  {t('labTestProcessingPage.status.inProgress', 'In Progress')}
+                </option>
+              </select>
+            </div>
           </div>
-          <div className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">
+
+          <div className="text-xs text-neutral-500 dark:text-neutral-400 font-medium whitespace-nowrap">
             {allOrdersWithSr.length === 1
               ? t('labTestProcessingPage.totalTest', { count: allOrdersWithSr.length })
               : t('labTestProcessingPage.totalTests', { count: allOrdersWithSr.length })}
@@ -1150,7 +1301,11 @@ export function LabTestProcessingPage() {
             <EmptyDataState
               icon={<Beaker className="h-8 w-8 text-neutral-400 dark:text-neutral-500" />}
               title={t('labTestProcessingPage.noTestsTitle')}
-              description={searchQuery ? t('labTestProcessingPage.noTestsSearch') : t('labTestProcessingPage.noTestsEmpty')}
+              description={
+                searchQuery || testTypeFilter !== 'All' || statusFilter !== 'All'
+                  ? t('labTestProcessingPage.noTestsSearch')
+                  : t('labTestProcessingPage.noTestsEmpty')
+              }
             />
           ) : (
             <div className="overflow-x-auto min-w-0 bg-white dark:bg-[#0b0f19]">
@@ -1250,12 +1405,7 @@ export function LabTestProcessingPage() {
               <SheetHeader className="p-4 sm:p-5 border-b border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/60 text-left">
                 <SheetTitle className="font-bold text-sm text-neutral-900 dark:text-white flex items-center gap-2">
                   {formMode === 'enter' ? (
-                    <>
-                      <span className="p-1 rounded-md bg-emerald-500/10 text-emerald-500 dark:text-emerald-400">
-                        <Plus size={16} />
-                      </span>
-                      <span>{t('labTestProcessingPage.enterResult')}</span>
-                    </>
+                    <span>{t('labTestProcessingPage.enterResult')}</span>
                   ) : formMode === 'view' ? (
                     <>
                       <span className="p-1 rounded-md bg-cyan-500/10 text-cyan-500 dark:text-cyan-400">
@@ -1484,22 +1634,54 @@ export function LabTestProcessingPage() {
 
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
-                        <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">{t('labTestProcessingPage.unitOfMeasurement')}</label>
+                        <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">
+                          {t('labTestProcessingPage.unitOfMeasurement')} *
+                        </label>
                         <Input
-                          className="h-8 text-xs bg-white dark:bg-white/5 border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white"
+                          className={`h-8 text-xs bg-white dark:bg-white/5 text-neutral-900 dark:text-white ${
+                            formErrors.unit
+                              ? 'border-rose-500 dark:border-rose-500 focus-visible:ring-rose-500'
+                              : 'border-neutral-200 dark:border-white/10'
+                          }`}
                           placeholder={t('labTestProcessingPage.unitPlaceholder')}
                           value={unit}
-                          onChange={(e) => setUnit(e.target.value)}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setUnit(val);
+                            if (val.trim() && formErrors.unit) {
+                              setFormErrors((prev) => ({ ...prev, unit: undefined }));
+                            }
+                          }}
+                          required
                         />
+                        {formErrors.unit && (
+                          <p className="text-[10px] text-rose-500 font-medium">{formErrors.unit}</p>
+                        )}
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">{t('labTestProcessingPage.referenceRange')}</label>
+                        <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">
+                          {t('labTestProcessingPage.referenceRange')} *
+                        </label>
                         <Input
-                          className="h-8 text-xs bg-white dark:bg-white/5 border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white"
+                          className={`h-8 text-xs bg-white dark:bg-white/5 text-neutral-900 dark:text-white ${
+                            formErrors.normalRange
+                              ? 'border-rose-500 dark:border-rose-500 focus-visible:ring-rose-500'
+                              : 'border-neutral-200 dark:border-white/10'
+                          }`}
                           placeholder={t('labTestProcessingPage.rangePlaceholder')}
                           value={normalRange}
-                          onChange={(e) => setNormalRange(e.target.value)}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setNormalRange(val);
+                            if (val.trim() && formErrors.normalRange) {
+                              setFormErrors((prev) => ({ ...prev, normalRange: undefined }));
+                            }
+                          }}
+                          required
                         />
+                        {formErrors.normalRange && (
+                          <p className="text-[10px] text-rose-500 font-medium">{formErrors.normalRange}</p>
+                        )}
                       </div>
                     </div>
 
@@ -1609,12 +1791,10 @@ export function LabTestProcessingPage() {
                         disabled={isSubmitting}
                         className="text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10 cursor-pointer"
                       >
-                        {isSubmitting ? (
+                        {isSubmitting && (
                           <Loader2 size={13} className="mr-1 animate-spin" />
-                        ) : (
-                          <Plus size={13} className="mr-1" />
                         )}
-                        {t('labTestProcessingPage.enterResult')}
+                        {t('labTestProcessingPage.saveResult', 'Save Result')}
                       </Button>
                     )}
                     {formMode === 'update' && selectedOrder?.status !== 'Approved' && (

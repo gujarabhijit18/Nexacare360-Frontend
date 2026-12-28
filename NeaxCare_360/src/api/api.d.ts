@@ -2076,6 +2076,7 @@ export declare const listLabTestsApi: (params?: {
   sort_by?: string;
   sort_order?: string;
   q?: string;
+  search?: string;
   category?: string;
 }) => Promise<ApiResponse<{
   items: LabTest[];
@@ -2150,11 +2151,13 @@ export declare const listLabOrdersApi: (params?: {
 
 export declare const createLabOrderApi: (payload: {
   patient_id: number;
-  lab_test_id: number;
+  lab_test_id?: number;
+  lab_test_ids?: number[];
   priority: string;
   notes?: string;
   doctor_id?: number | null;
   appointment_id?: number | null;
+  hospital_id?: number | null;
 }) => Promise<ApiResponse<LabOrder>>;
 
 export declare const getLabOrderByIdApi: (
@@ -2515,6 +2518,7 @@ export interface LabDashboardPendingApproval {
 }
 
 export interface LabDashboardData {
+  total_test_orders?: number;
   total_tests: number;
   pending_tests: number;
   tests_in_progress: number;
@@ -2532,7 +2536,8 @@ export interface LabDashboardData {
   pending_report_approvals: LabDashboardPendingApproval[];
 }
 
-export declare const getLabDashboardApi: (params?: { filter?: string }) => Promise<ApiResponse<LabDashboardData>>;
+export declare const getLabDashboardApi: (params?: { filter?: string; start_date?: string; end_date?: string }) => Promise<ApiResponse<LabDashboardData>>;
+export declare const downloadLabDashboardPdfApi: (params?: { filter?: string; time_filter?: string; start_date?: string; end_date?: string }) => Promise<any>;
 export declare const getLabAnalyticsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 
 export interface VitalsPayload {
