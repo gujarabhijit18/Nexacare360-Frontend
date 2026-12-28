@@ -2438,6 +2438,15 @@ export const processRefundApi = async (id, payload) => {
   return handleApiRequest(() => api.post(`/billing/${cleanId}/refund`, payload));
 };
 
+// POST /api/v1/billing/{billing_id}/cancel (Swagger: Cancel Billing)
+export const cancelBillApi = async (id) => {
+  const cleanId = sanitizeBillingId(id);
+  if (cleanId == null) {
+    return { success: false, message: "Invalid billing ID", data: null };
+  }
+  return handleApiRequest(() => api.post(`/billing/${cleanId}/cancel`));
+};
+
 export const getInvoicePdfApi = async (id, params = {}) => {
   const cleanId = sanitizeBillingId(id);
   const hasParams = params && typeof params === "object" && Object.keys(params).length > 0;

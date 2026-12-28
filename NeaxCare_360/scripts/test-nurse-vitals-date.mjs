@@ -6,6 +6,7 @@ import {
   isVitalRecordedToday,
   buildTodayLatestVitalsMap,
   partitionVitalsByDay,
+  getAbnormalVitalFlags,
 } from '../src/modules/nurse/services/nurseVitalsDateRules.ts';
 
 test('getLocalDateKey formats local YYYY-MM-DD', () => {
@@ -77,5 +78,24 @@ test('partitionVitalsByDay separates today vitals from historical past-date vita
   assert.deepEqual(
     pastVitals.map((v) => v.id),
     [11, 12]
+  );
+});
+
+test('getAbnormalVitalFlags identifies each out-of-range vital parameter accurately', () => {
+  assert.deepEqual(
+    getAbnormalVitalFlags({ temperatureC: 37.0, bloodPressure: '120/80', heartRate: 72, oxygenLevel: 98 }),
+    { temperature: false, bloodPressure: false, heartRate: false, oxygenLevel: false, hasAny: false }
+  );
+  assert.deepEqual(
+    getAbnormalVitalFlags({ temperatureC: 38.8, bloodPressure: '130/85', heartRate: 98, oxygenLevel: 96 }),
+    { temperature: true, bloodPressure: false, heartRate: false, oxygenLevel: false, hasAny: true }
+  );
+  assert.deepEqual(
+    getAbnormalVitalFlags({ temperatureC: 37.0, bloodPressure: '120/80', heartRate: 72, oxygenLevel: 94 }),
+    { temperature: false, bloodPressure: false, heartRate: false, oxygenLevel: true, hasAny: true }
+  );
+  assert.deepEqual(
+    getAbnormalVitalFlags({ temperatureC: 35.5, bloodPressure: '145/95', heartRate: 118, oxygenLevel: 89 }),
+    { temperature: true, bloodPressure: true, heartRate: true, oxygenLevel: true, hasAny: true }
   );
 });

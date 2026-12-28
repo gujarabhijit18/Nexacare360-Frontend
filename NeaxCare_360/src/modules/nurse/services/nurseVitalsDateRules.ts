@@ -131,3 +131,61 @@ export function partitionVitalsByDay<T extends Pick<VitalDateLike, 'recordedAt' 
 
   return { todayVitals, pastVitals };
 }
+
+export interface VitalParameterFlags {
+  temperature: boolean;
+  bloodPressure: boolean;
+  heartRate: boolean;
+  oxygenLevel: boolean;
+  hasAny: boolean;
+}
+
+/**
+ * Flags each individual vital sign that falls outside normal clinical reference bounds
+ * (Temp 36.0–37.5°C, BP 90–139 / 60–89 mmHg, HR 60–100 bpm, SpO2 ≥95%) so tables can
+ * highlight the exact abnormal reading(s) in each row.
+ */
+export function getAbnormalVitalFlags(reading: {
+  temperatureC?: number | null;
+  temperatureF?: number | null;
+  bloodPressure?: string | null;
+  heartRate?: number | null;
+  oxygenLevel?: number | null;
+}): VitalParameterFlags {
+  const tempC =
+    reading.temperatureC != null && Number.isFinite(Number(reading.temperatureC)) && Number(reading.temperatureC) > 0
+      ? Number(reading.temperatureC)
+      : reading.temperatureF != null && Number.isFinite(Number(reading.temperatureF)) && Number(reading.temperatureF) > 0
+      ? ((Number(reading.temperatureF) - 32) * 5) / 9
+      : null;
+  const temperature = tempC !== null && (tempC > 37.5 || tempC < 36.0);
+
+  const bpParts = String(reading.bloodPressure || '')
+    .split('/')
+    .map((p) => Number(p.trim()));
+  const sys = bpParts.length >= 1 && Number.isFinite(bpParts[0]) && bpParts[0] > 0 ? bpParts[0] : null;
+  const dia = bpParts.length >= 2 && Number.isFinite(bpParts[1]) && bpParts[1] > 0 ? bpParts[1] : null;
+  const bloodPressure =
+    (sys !== null && (sys >= 140 || sys < 90)) ||
+    (dia !== null && (dia >= 90 || dia < 60));
+
+  const hr =
+    reading.heartRate != null && Number.isFinite(Number(reading.heartRate)) && Number(reading.heartRate) > 0
+      ? Number(reading.heartRate)
+      : null;
+  const heartRate = hr !== null && (hr > 100 || hr < 60);
+
+  const spo2 =
+    reading.oxygenLevel != null && Number.isFinite(Number(reading.oxygenLevel)) && Number(reading.oxygenLevel) > 0
+      ? Number(reading.oxygenLevel)
+      : null;
+  const oxygenLevel = spo2 !== null && spo2 < 95;
+
+  return {
+    temperature,
+    bloodPressure,
+    heartRate,
+    oxygenLevel,
+    hasAny: temperature || bloodPressure || heartRate || oxygenLevel,
+  };
+}

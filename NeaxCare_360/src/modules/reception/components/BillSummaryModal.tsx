@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Download, Loader2 } from 'lucide-react';
+import { Ban, CreditCard, Download, Loader2, RotateCcw } from 'lucide-react';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import type { BillSummaryDetail } from '../types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -21,6 +21,9 @@ interface BillSummaryModalProps {
   onClose: () => void;
   onSendToBilling?: (billId: string) => void;
   onDownloadInvoice?: (bill: BillSummaryDetail) => void;
+  onCollectPayment?: (bill: BillSummaryDetail) => void;
+  onProcessRefund?: (bill: BillSummaryDetail) => void;
+  onCancelBill?: (bill: BillSummaryDetail) => void;
 }
 
 function cleanItemDescription(desc: string): string {
@@ -64,7 +67,16 @@ function isPharmacyOrMedicineItem(itemType?: string, description?: string): bool
   );
 }
 
-export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoice }: BillSummaryModalProps) {
+export function BillSummaryModal({
+  open,
+  loading,
+  bill,
+  onClose,
+  onDownloadInvoice,
+  onCollectPayment,
+  onProcessRefund,
+  onCancelBill,
+}: BillSummaryModalProps) {
   const { t } = useTranslation();
   const additionalCharges = bill?.additionalCharges || [];
   const discountCharge = additionalCharges.find((c) => c.description.toLowerCase() === 'discount');
@@ -171,6 +183,14 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
     : consultationFee;
 
   const gstAmount = bill && gstRate > 0 ? (itemsSubtotal * gstRate) / 100 : 0;
+
+  const billStatusLower = String(bill?.paymentStatus || '').toLowerCase().trim();
+  const isBillCancelled = billStatusLower === 'cancelled' || billStatusLower === 'canceled' || billStatusLower === 'void' || billStatusLower === 'voided';
+  const existingRefundAmt = Number(bill?.refundAmount || 0);
+  const isBillRefunded = billStatusLower === 'refunded' || (existingRefundAmt > 0 && effectivePaidAmount > 0 && existingRefundAmt >= effectivePaidAmount);
+  const canCollectPayment = Boolean(bill && effectiveBalanceAmount > 0 && billStatusLower !== 'paid' && !isBillCancelled && !isBillRefunded);
+  const canProcessRefund = Boolean(bill && effectivePaidAmount > 0 && !isBillCancelled && !isBillRefunded);
+  const canCancelBill = Boolean(bill && billStatusLower !== 'paid' && !isBillCancelled && !isBillRefunded);
 
   return (
     <Dialog open={open} onOpenChange={(val) => { if (!val) onClose(); }}>
@@ -364,14 +384,46 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
         </div>
 
         {/* Pinned Fixed Footer */}
-        <div className="px-6 py-3.5 border-t border-neutral-100 dark:border-white/10 bg-white dark:bg-[#0b0f19] flex items-center justify-between shrink-0 sticky bottom-0 z-20">
-          <div className="flex items-center gap-2">
+        <div className="px-5 py-3.5 border-t border-neutral-100 dark:border-white/10 bg-white dark:bg-[#0b0f19] flex flex-wrap items-center justify-between gap-2 shrink-0 sticky bottom-0 z-20">
+          <div className="flex flex-wrap items-center gap-2">
+            {bill && onCollectPayment && canCollectPayment && (
+              <button
+                type="button"
+                onClick={() => onCollectPayment(bill)}
+                style={{ color: '#ffffff' }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-[#ffffff] font-bold text-xs transition-all cursor-pointer shadow-sm active:scale-95"
+              >
+                <CreditCard size={14} />
+                <span>{t('billingPage.actions.collectPayment', 'Collect Payment')}</span>
+              </button>
+            )}
+            {bill && onProcessRefund && canProcessRefund && (
+              <button
+                type="button"
+                onClick={() => onProcessRefund(bill)}
+                style={{ color: '#ffffff' }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-[#ffffff] font-bold text-xs transition-all cursor-pointer shadow-sm active:scale-95"
+              >
+                <RotateCcw size={14} />
+                <span>{t('billingPage.actions.processRefund', 'Process Refund')}</span>
+              </button>
+            )}
+            {bill && onCancelBill && canCancelBill && (
+              <button
+                type="button"
+                onClick={() => onCancelBill(bill)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 font-bold text-xs transition-all cursor-pointer shadow-2xs active:scale-95"
+              >
+                <Ban size={14} />
+                <span>{t('receptionBilling.actions.cancelBill', 'Cancel Bill')}</span>
+              </button>
+            )}
             {bill && onDownloadInvoice && (
               <button
                 type="button"
                 onClick={() => onDownloadInvoice(bill)}
                 style={{ color: '#ffffff' }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-[#ffffff] font-bold text-xs transition-all cursor-pointer shadow-sm active:scale-95"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-[#ffffff] font-bold text-xs transition-all cursor-pointer shadow-sm active:scale-95"
               >
                 <Download size={14} />
                 <span>{t('receptionBilling.actions.downloadInvoice', 'Download Invoice')}</span>
@@ -381,7 +433,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2 rounded-xl border border-neutral-300 dark:border-slate-600 bg-white dark:bg-slate-800 hover:bg-neutral-100 dark:hover:bg-slate-700 text-neutral-800 dark:text-neutral-100 font-bold text-xs transition-all cursor-pointer shadow-xs active:scale-95"
+            className="px-4 py-2 rounded-xl border border-neutral-300 dark:border-slate-600 bg-white dark:bg-slate-800 hover:bg-neutral-100 dark:hover:bg-slate-700 text-neutral-800 dark:text-neutral-100 font-bold text-xs transition-all cursor-pointer shadow-xs active:scale-95 ml-auto"
           >
             {t('receptionBilling.modals.close', 'Close')}
           </button>

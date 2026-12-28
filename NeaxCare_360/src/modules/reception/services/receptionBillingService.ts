@@ -7,6 +7,7 @@ import {
   getDailyReportApi,
   collectPaymentApi,
   processRefundApi,
+  cancelBillApi,
   hasApiAccessToken,
   clearApiCache,
 } from '@/api/api';
@@ -1779,21 +1780,18 @@ export async function collectReceptionPayment(
     throw new Error('Unable to resolve bill ID on the server.');
   }
 
+  const trimmedRef = payload.transactionReference?.trim() || null;
+
   try {
+    // Matches Swagger PaymentCreate: { amount, payment_method, transaction_ref }
     const collectRes: any = await collectPaymentApi(finalId, {
       amount: amt,
-      payment_amount: amt,
-      paid_amount: amt,
       payment_method: paymentMode,
-      payment_mode: paymentMode,
-      transaction_reference: payload.transactionReference,
-      transactionReference: payload.transactionReference,
-      notes: payload.notes || `Payment of Rs. ${amt} collected for bill #${finalId}`,
+      transaction_ref: trimmedRef,
     });
     if (collectRes && collectRes.success === false) {
-      const error: any = new Error(collectRes.message || 'Payment collection failed due to missing billing permission.');
-      error.status = 403;
-      error.response = { data: collectRes, status: 403 };
+      const error: any = new Error(collectRes.message || 'Payment collection failed.');
+      error.response = { data: collectRes, status: collectRes.status || 400 };
       throw error;
     }
     if (!syncBillFromPayload(collectRes, existingBill)) {
@@ -1819,37 +1817,78 @@ export async function processReceptionRefund(
     refundMode?: string;
   }
 ): Promise<boolean> {
-  const billIdStr = typeof bill === 'object' && bill !== null ? (bill.billNumber || bill.billId || String(bill.id || '')) : String(bill);
+  const billObj = typeof bill === 'object' && bill !== null ? bill : undefined;
+  const billIdStr = billObj ? (billObj.billNumber || billObj.billId || String(billObj.id || '')) : String(bill);
   const existingBill = getStoredLocalBills().find(
     (b) => b.billId === billIdStr || b.billNumber === billIdStr || String(b.id) === billIdStr
-  );
+  ) || billObj;
 
-  const amt = payload.amount;
-  const reason = payload.reason || 'Refund processed';
-  const refundMode = payload.refundMode || existingBill?.refundMode || 'Cash';
+  const amt = Number(payload.amount);
+  if (isNaN(amt) || amt <= 0) {
+    throw new Error('Refund amount must be greater than 0');
+  }
+  const reason = (payload.reason || '').trim();
+  if (!reason) {
+    throw new Error('Refund reason is required');
+  }
 
-  const finalId = await resolveNumericBillId(bill);
+  const finalId = await resolveNumericBillId(existingBill || bill);
   if (finalId == null) {
     throw new Error('Unable to resolve bill ID on the server.');
   }
 
   try {
-    const res = await processRefundApi(finalId, {
+    // Matches Swagger RefundCreate: { amount, refund_reason }
+    const res: any = await processRefundApi(finalId, {
       amount: amt,
-      refund_amount: amt,
-      refundAmount: amt,
-      reason: reason,
       refund_reason: reason,
-      refundReason: reason,
-      refund_mode: refundMode,
-      refundMode: refundMode,
-      payment_mode: refundMode,
     });
+    if (res && res.success === false) {
+      const error: any = new Error(res.message || 'Refund processing failed.');
+      error.response = { data: res, status: res.status || 400 };
+      throw error;
+    }
     if (!syncBillFromPayload(res, existingBill)) {
       await syncBillFromBackend(finalId, existingBill);
     }
     clearApiCache('/billing');
-    return Boolean(res?.success || res?.data || true);
+    return true;
+  } catch (err: any) {
+    const stuckBill = await syncBillFromBackend(finalId, existingBill);
+    if (err && typeof err === 'object' && stuckBill) {
+      err.partialBill = stuckBill;
+    }
+    throw err;
+  }
+}
+
+export async function cancelReceptionBill(
+  bill: ReceptionBill | string | number
+): Promise<boolean> {
+  const billObj = typeof bill === 'object' && bill !== null ? bill : undefined;
+  const billIdStr = billObj ? (billObj.billNumber || billObj.billId || String(billObj.id || '')) : String(bill);
+  const existingBill = getStoredLocalBills().find(
+    (b) => b.billId === billIdStr || b.billNumber === billIdStr || String(b.id) === billIdStr
+  ) || billObj;
+
+  const finalId = await resolveNumericBillId(existingBill || bill);
+  if (finalId == null) {
+    throw new Error('Unable to resolve bill ID on the server.');
+  }
+
+  try {
+    // Matches Swagger POST /api/v1/billing/{billing_id}/cancel
+    const res: any = await cancelBillApi(finalId);
+    if (res && res.success === false) {
+      const error: any = new Error(res.message || 'Failed to cancel bill.');
+      error.response = { data: res, status: res.status || 400 };
+      throw error;
+    }
+    if (!syncBillFromPayload(res, existingBill)) {
+      await syncBillFromBackend(finalId, existingBill);
+    }
+    clearApiCache('/billing');
+    return true;
   } catch (err: any) {
     const stuckBill = await syncBillFromBackend(finalId, existingBill);
     if (err && typeof err === 'object' && stuckBill) {

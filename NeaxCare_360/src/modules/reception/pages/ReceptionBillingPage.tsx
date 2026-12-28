@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { normalizeAppLanguage } from '@/i18n';
 import { AppTheme } from '@/theme/AppTheme';
 import { AppThemeProvider } from '@/theme/AppThemeProvider';
-import { AlertCircle, Calendar, CheckCircle2, ChevronDown, Clock, Download, FileDown, FileSpreadsheet, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Plus, Receipt, Search, Send, Trash2, Upload, User, Wallet, X, XCircle } from 'lucide-react';
+import { AlertCircle, Ban, Calendar, CheckCircle2, ChevronDown, Clock, CreditCard, Download, FileDown, FileSpreadsheet, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Plus, Receipt, RotateCcw, Search, Send, Trash2, Upload, User, Wallet, X, XCircle } from 'lucide-react';
 import {
   Sheet,
   SheetContent,
@@ -21,7 +21,8 @@ import { StatCard } from '@/components/cards/StatCard';
 import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
-import { getApiErrorMessage, getInvoicePdfApi, listPatientsApi, listDoctorsApi, getDailyReportApi, getDoctorByIdApi, getAppointmentByIdApi, downloadBillingBulkTemplateApi, exportBillingsApi, uploadBillingBulkApi, clearApiCache } from '@/api/api';
+import { getApiErrorMessage, getInvoicePdfApi, listPatientsApi, listDoctorsApi, listAppointmentsApi, getTodayAppointmentsApi, fetchAllPaginatedApi, getDailyReportApi, getDoctorByIdApi, getAppointmentByIdApi, downloadBillingBulkTemplateApi, exportBillingsApi, uploadBillingBulkApi, clearApiCache } from '@/api/api';
+import { mapApiAppointmentToFrontend, buildAppointmentNameLookups } from '@/data/appointments';
 import { showApiError } from '@/utils/showApiError';
 import * as XLSX from 'xlsx';
 import { demoDoctors } from '@/data/doctors';
@@ -32,6 +33,8 @@ import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { parseApiDate } from '@/components/ui/detail-view';
 import {
   buildBillingDateParams,
+  cancelReceptionBill,
+  collectReceptionPayment,
   computeBillingStatsFromBills,
   deleteReceptionBill,
   fetchBillSummary,
@@ -45,12 +48,14 @@ import {
   matchesReceptionDateFilter,
   matchesReceptionStatusFilter,
   normalizePaymentStatus,
+  processReceptionRefund,
   saveStoredLocalBill,
   sendBillToBillingDepartment,
   updateReceptionBill,
 } from '../services/receptionBillingService';
 
 import { getVisitStatusOverride } from '../data/mockVisits';
+import { isAppointmentCompleted as isTokenAppointmentCompleted } from '../services/tokenService';
 import { toast } from '@/hooks/useToast';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -67,6 +72,30 @@ import {
 const PAYMENT_FILTERS = ['All', 'Pending', 'Paid', 'Partial', 'Cancelled', 'Overdue', 'Refunded'];
 const DATE_FILTERS = ['All', 'Today', 'Yesterday', 'Last 1 Month', 'Last 3 Months', 'Quarterly', 'Yearly', 'Custom range'];
 
+const COMPLETED_STATUS_TOKENS = new Set([
+  'completed',
+  'complete',
+  'checked_out',
+  'checked out',
+  'checked-out',
+  'done',
+  'finished',
+  'fulfilled',
+  'served',
+  'attended',
+  'visited',
+]);
+
+const CANCELLED_STATUS_TOKENS = new Set([
+  'cancelled',
+  'canceled',
+  'cancel',
+  'no show',
+  'noshow',
+  'no_show',
+  'absent',
+]);
+
 const isAppointmentCompleted = (appt: any): boolean => {
   if (!appt) return false;
   const override = appt.id ? getVisitStatusOverride(String(appt.id)) : null;
@@ -81,18 +110,30 @@ const isAppointmentCompleted = (appt: any): boolean => {
       '')
   ).trim().toLowerCase();
 
-  return (
-    rawStatus === 'completed' ||
-    rawStatus === 'checked_out' ||
-    rawStatus === 'checked out' ||
-    rawStatus === 'checked-out' ||
-    rawStatus === 'done' ||
-    rawStatus === 'finished' ||
-    rawStatus === 'fulfilled' ||
-    rawStatus === 'served' ||
-    rawStatus === 'attended' ||
-    rawStatus === 'visited'
-  );
+  if (CANCELLED_STATUS_TOKENS.has(rawStatus)) {
+    return false;
+  }
+
+  if (COMPLETED_STATUS_TOKENS.has(rawStatus)) {
+    return true;
+  }
+
+  // Match Token / Queue Management: queue_status='completed' or locally completed token
+  const queueStatus = String(appt.queue_status ?? appt.queueStatus ?? appt.token_status ?? appt.tokenStatus ?? '').trim().toLowerCase();
+  if (
+    queueStatus === 'completed' ||
+    queueStatus === 'complete' ||
+    queueStatus === 'done' ||
+    queueStatus === 'finished'
+  ) {
+    return true;
+  }
+
+  if (appt.id && isTokenAppointmentCompleted(String(appt.id))) {
+    return true;
+  }
+
+  return false;
 };
 
 export function ReceptionBillingPage() {
@@ -129,7 +170,9 @@ export function ReceptionBillingPage() {
 
   const { role } = useRoleNav();
   const location = useLocation();
-  const { appointments, patients, refreshAppointments } = useApp();
+  const { appointments: contextAppointments, patients, refreshAppointments } = useApp();
+  const [apiAppointments, setApiAppointments] = useState<any[]>([]);
+  const [loadingCompletedAppts, setLoadingCompletedAppts] = useState(false);
   const [bills, setBills] = useState<ReceptionBill[]>([]);
   const [billsLoaded, setBillsLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -234,6 +277,101 @@ export function ReceptionBillingPage() {
   useEffect(() => {
     loadPatients();
   }, [loadPatients]);
+
+  const doctorsRef = useRef<any[]>([]);
+  doctorsRef.current = doctors;
+  const apiPatientsRef = useRef<any[]>([]);
+  apiPatientsRef.current = apiPatients;
+  const patientsRef = useRef<any[]>([]);
+  patientsRef.current = patients;
+
+  const loadFreshAppointments = useCallback(async () => {
+    setLoadingCompletedAppts(true);
+    try {
+      clearApiCache('/appointments');
+      const [completedRes, todayRes] = await Promise.allSettled([
+        fetchAllPaginatedApi((params) => listAppointmentsApi(params), { status: 'completed' }, 25),
+        getTodayAppointmentsApi(),
+      ]);
+
+      const rawItems: any[] = [];
+      if (completedRes.status === 'fulfilled' && Array.isArray(completedRes.value)) {
+        rawItems.push(...completedRes.value);
+      }
+      if (todayRes.status === 'fulfilled' && todayRes.value) {
+        const rawToday = (todayRes.value as any)?.data ?? todayRes.value;
+        const todayItems = Array.isArray(rawToday)
+          ? rawToday
+          : Array.isArray(rawToday?.items)
+          ? rawToday.items
+          : Array.isArray(rawToday?.data)
+          ? rawToday.data
+          : [];
+        rawItems.push(...todayItems);
+      }
+
+      if (rawItems.length === 0) return;
+
+      const lookupPatients = apiPatientsRef.current.length > 0 ? apiPatientsRef.current : patientsRef.current;
+      const lookups = buildAppointmentNameLookups(lookupPatients, doctorsRef.current);
+
+      const byId = new Map<string, any>();
+      rawItems.forEach((raw: any) => {
+        if (!raw || raw.is_deleted || raw.deleted) return;
+        const mapped = mapApiAppointmentToFrontend(raw, lookups);
+        const enriched = {
+          ...mapped,
+          patient_id: raw.patient_id ?? raw.patientId ?? mapped.patientId,
+          patient_name: raw.patient_name ?? raw.patient_full_name ?? mapped.patientName,
+          doctor_id: raw.doctor_id ?? raw.doctorId ?? mapped.doctorId,
+          doctor_name: raw.doctor_name ?? mapped.doctorName,
+          appointment_status: raw.appointment_status ?? raw.appointmentStatus ?? raw.status,
+          queue_status: raw.queue_status ?? raw.queueStatus ?? raw.token_status ?? raw.tokenStatus,
+          visit_status: raw.visit_status ?? raw.visitStatus,
+          appointment_date: raw.appointment_date ?? raw.date ?? mapped.date,
+          appointment_time: raw.appointment_time ?? raw.time ?? mapped.time,
+          consultation_fee: raw.consultation_fee ?? raw.consultationFee ?? raw.fee ?? raw.doctor?.consultation_fee,
+          is_deleted: Boolean(raw.is_deleted || raw.deleted),
+        };
+        const key = String(enriched.id || '').trim();
+        if (!key) return;
+        const prev = byId.get(key);
+        if (!prev || (!isAppointmentCompleted(prev) && isAppointmentCompleted(enriched))) {
+          byId.set(key, enriched);
+        }
+      });
+
+      setApiAppointments(Array.from(byId.values()));
+    } catch (err) {
+      console.warn('Failed to fetch fresh completed appointments for billing:', err);
+    } finally {
+      setLoadingCompletedAppts(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadFreshAppointments();
+  }, [loadFreshAppointments]);
+
+  const appointments = useMemo(() => {
+    const byId = new Map<string, any>();
+    const addRecord = (rec: any, preferNew: boolean) => {
+      if (!rec) return;
+      const key = String(rec.id || '').trim();
+      if (!key) return;
+      const prev = byId.get(key);
+      if (!prev) {
+        byId.set(key, rec);
+        return;
+      }
+      if (preferNew || (!isAppointmentCompleted(prev) && isAppointmentCompleted(rec))) {
+        byId.set(key, { ...prev, ...rec });
+      }
+    };
+    contextAppointments.forEach((a: any) => addRecord(a, false));
+    apiAppointments.forEach((a: any) => addRecord(a, true));
+    return Array.from(byId.values());
+  }, [contextAppointments, apiAppointments]);
 
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -343,8 +481,10 @@ export function ReceptionBillingPage() {
 
   const handleOpenGenerateModal = () => {
     resetGenerateForm();
+    clearApiCache('/appointments');
     loadPatients();
     loadDoctors();
+    void loadFreshAppointments();
     refreshAppointments?.();
     setGenerateOpen(true);
   };
@@ -451,7 +591,223 @@ export function ReceptionBillingPage() {
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
 
-  useOverlayScrollLockAny(generateOpen, deleteModalOpen);
+  // Collect Payment, Process Refund, and Cancel Billing modal states
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [billForPayment, setBillForPayment] = useState<ReceptionBill | null>(null);
+  const [collectAmount, setCollectAmount] = useState('');
+  const [collectMethod, setCollectMethod] = useState('Cash');
+  const [collectTransactionRef, setCollectTransactionRef] = useState('');
+  const [submittingPayment, setSubmittingPayment] = useState(false);
+
+  const [refundModalOpen, setRefundModalOpen] = useState(false);
+  const [billForRefund, setBillForRefund] = useState<ReceptionBill | null>(null);
+  const [refundAmount, setRefundAmount] = useState('');
+  const [refundReason, setRefundReason] = useState('');
+  const [submittingRefund, setSubmittingRefund] = useState(false);
+
+  const [cancelModalOpen, setCancelModalOpen] = useState(false);
+  const [billToCancel, setBillToCancel] = useState<ReceptionBill | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+
+  useOverlayScrollLockAny(generateOpen, deleteModalOpen, paymentModalOpen, refundModalOpen, cancelModalOpen);
+
+  const getBillActionEligibility = (bill: ReceptionBill) => {
+    const status = getEffectiveReceptionBillStatus(bill);
+    const statusLower = String(status || '').toLowerCase();
+    const total = Number(bill.totalAmount || 0);
+    const paid = Number(bill.paidAmount || 0);
+    const rawBalance = bill.balanceAmount;
+    const balance =
+      statusLower === 'paid' || statusLower === 'cancelled' || statusLower === 'canceled'
+        ? 0
+        : rawBalance !== undefined && rawBalance !== null
+          ? Math.max(0, Number(rawBalance))
+          : Math.max(0, total - paid);
+    const isCancelled = statusLower === 'cancelled' || statusLower === 'canceled' || statusLower === 'void' || statusLower === 'voided';
+    const existingRefund = Number(bill.refundAmount || 0);
+    const isRefunded = statusLower === 'refunded' || (existingRefund > 0 && paid > 0 && existingRefund >= paid);
+    const isPaid = statusLower === 'paid';
+    return {
+      total,
+      paid,
+      balance,
+      status,
+      isCancelled,
+      isRefunded,
+      isPaid,
+      canCollect: balance > 0 && !isPaid && !isCancelled && !isRefunded,
+      canRefund: paid > 0 && !isCancelled && !isRefunded,
+      canCancel: !isPaid && !isCancelled && !isRefunded,
+    };
+  };
+
+  const handleOpenCollectPayment = (bill: ReceptionBill) => {
+    const { balance, canCollect } = getBillActionEligibility(bill);
+    if (!canCollect) {
+      toast.info('Payment collection is not available for this bill.');
+      return;
+    }
+    setBillForPayment(bill);
+    setCollectAmount(balance > 0 ? String(balance) : '');
+    setCollectMethod(bill.paymentMode || 'Cash');
+    setCollectTransactionRef('');
+    setPaymentModalOpen(true);
+  };
+
+  const handleConfirmCollectPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!billForPayment) return;
+    const { balance, canCollect } = getBillActionEligibility(billForPayment);
+    if (!canCollect) {
+      toast.error('Payment collection is not allowed for this bill.');
+      return;
+    }
+    const amt = Number(collectAmount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      toast.error('Payment amount must be greater than 0.');
+      return;
+    }
+    if (amt > balance + 0.01) {
+      toast.error(`Amount cannot exceed the balance of Rs. ${balance.toLocaleString()}.`);
+      return;
+    }
+    const method = collectMethod.trim();
+    if (!method) {
+      toast.error('Please select a payment method.');
+      return;
+    }
+
+    setSubmittingPayment(true);
+    setError(null);
+    try {
+      await collectReceptionPayment(billForPayment, {
+        amount: amt,
+        paymentMode: method,
+        transactionReference: collectTransactionRef.trim() || undefined,
+      });
+      const label = billForPayment.billNumber || billForPayment.billId;
+      showSuccess(`Payment of Rs. ${amt.toLocaleString()} collected for Bill #${label}`);
+      toast.success(`Payment of Rs. ${amt.toLocaleString()} collected successfully.`);
+      setPaymentModalOpen(false);
+      setBillForPayment(null);
+      await loadBills(false);
+      loadDailyReport(dailyReportDate);
+      if (summaryOpen && summaryBill) {
+        const refreshed = await fetchBillSummary(summaryBill);
+        if (refreshed) {
+          refreshed.patientName = resolvePatientName(refreshed);
+          setSummaryBill(refreshed);
+        }
+      }
+    } catch (err: any) {
+      showApiError(err, 'Failed to collect payment.');
+      setError(getApiErrorMessage(err) || 'Failed to collect payment.');
+    } finally {
+      setSubmittingPayment(false);
+    }
+  };
+
+  const handleOpenProcessRefund = (bill: ReceptionBill) => {
+    const { paid, canRefund } = getBillActionEligibility(bill);
+    if (!canRefund) {
+      toast.info('Refund processing is not available for this bill.');
+      return;
+    }
+    setBillForRefund(bill);
+    setRefundAmount(paid > 0 ? String(paid) : '');
+    setRefundReason('');
+    setRefundModalOpen(true);
+  };
+
+  const handleConfirmProcessRefund = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!billForRefund) return;
+    const { paid, canRefund } = getBillActionEligibility(billForRefund);
+    if (!canRefund) {
+      toast.error('Refund processing is not allowed for this bill.');
+      return;
+    }
+    const amt = Number(refundAmount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      toast.error('Refund amount must be greater than 0.');
+      return;
+    }
+    if (amt > paid + 0.01) {
+      toast.error(`Refund amount cannot exceed paid amount of Rs. ${paid.toLocaleString()}.`);
+      return;
+    }
+    const reason = refundReason.trim();
+    if (!reason) {
+      toast.error('Refund reason is required.');
+      return;
+    }
+
+    setSubmittingRefund(true);
+    setError(null);
+    try {
+      await processReceptionRefund(billForRefund, {
+        amount: amt,
+        reason,
+      });
+      const label = billForRefund.billNumber || billForRefund.billId;
+      showSuccess(`Refund of Rs. ${amt.toLocaleString()} processed for Bill #${label}`);
+      toast.success(`Refund of Rs. ${amt.toLocaleString()} processed successfully.`);
+      setRefundModalOpen(false);
+      setBillForRefund(null);
+      await loadBills(false);
+      loadDailyReport(dailyReportDate);
+      if (summaryOpen && summaryBill) {
+        const refreshed = await fetchBillSummary(summaryBill);
+        if (refreshed) {
+          refreshed.patientName = resolvePatientName(refreshed);
+          setSummaryBill(refreshed);
+        }
+      }
+    } catch (err: any) {
+      showApiError(err, 'Failed to process refund.');
+      setError(getApiErrorMessage(err) || 'Failed to process refund.');
+    } finally {
+      setSubmittingRefund(false);
+    }
+  };
+
+  const handleOpenCancelBill = (bill: ReceptionBill) => {
+    const { canCancel } = getBillActionEligibility(bill);
+    if (!canCancel) {
+      toast.info('This bill cannot be cancelled.');
+      return;
+    }
+    setBillToCancel(bill);
+    setCancelModalOpen(true);
+  };
+
+  const handleConfirmCancelBill = async () => {
+    if (!billToCancel) return;
+    setCancelling(true);
+    setError(null);
+    try {
+      await cancelReceptionBill(billToCancel);
+      const label = billToCancel.billNumber || billToCancel.billId;
+      showSuccess(`Bill #${label} cancelled successfully`);
+      toast.success(`Bill #${label} cancelled successfully.`);
+      setCancelModalOpen(false);
+      setBillToCancel(null);
+      await loadBills(false);
+      loadDailyReport(dailyReportDate);
+      if (summaryOpen && summaryBill) {
+        const refreshed = await fetchBillSummary(summaryBill);
+        if (refreshed) {
+          refreshed.patientName = resolvePatientName(refreshed);
+          setSummaryBill(refreshed);
+        }
+      }
+    } catch (err: any) {
+      showApiError(err, 'Failed to cancel bill.');
+      setError(getApiErrorMessage(err) || 'Failed to cancel bill.');
+    } finally {
+      setCancelling(false);
+    }
+  };
   const [billToDelete, setBillToDelete] = useState<ReceptionBill | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -3129,15 +3485,43 @@ export function ReceptionBillingPage() {
               {
                 key: 'actions',
                 header: t('receptionBilling.table.actions', 'Actions'),
-                className: 'whitespace-nowrap min-w-[175px]',
+                className: 'whitespace-nowrap min-w-[260px]',
                 render: (row) => {
                   const isDownloading = downloadingInvoiceId === (row.billNumber || row.billId);
+                  const { canCollect, canRefund, canCancel } = getBillActionEligibility(row);
                   return (
-                    <div className="flex items-center gap-1.5 whitespace-nowrap min-w-[175px]">
+                    <div className="flex items-center gap-1.5 whitespace-nowrap min-w-[260px]">
                       <ViewActionButton
                         onClick={() => handleViewSummary(row)}
                         title={t('receptionBilling.actions.viewSummary', 'View Summary')}
                       />
+                      <button
+                        type="button"
+                        onClick={() => handleOpenCollectPayment(row)}
+                        disabled={!canCollect}
+                        title={canCollect ? t('billingPage.actions.collectPayment', 'Collect Payment') : 'Payment not applicable for this bill'}
+                        className="p-1.5 rounded-lg border border-teal-200 dark:border-teal-500/30 bg-teal-50/70 dark:bg-teal-500/10 hover:bg-teal-100 dark:hover:bg-teal-500/20 text-teal-700 dark:text-teal-300 transition-all cursor-pointer active:scale-95 shadow-2xs shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <CreditCard size={13} className="text-teal-600 dark:text-teal-400" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenProcessRefund(row)}
+                        disabled={!canRefund}
+                        title={canRefund ? t('billingPage.actions.processRefund', 'Process Refund') : 'No refundable amount on this bill'}
+                        className="p-1.5 rounded-lg border border-amber-200 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-500/10 hover:bg-amber-100 dark:hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 transition-all cursor-pointer active:scale-95 shadow-2xs shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <RotateCcw size={13} className="text-amber-600 dark:text-amber-400" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenCancelBill(row)}
+                        disabled={!canCancel}
+                        title={canCancel ? t('receptionBilling.actions.cancelBill', 'Cancel Bill') : 'This bill cannot be cancelled'}
+                        className="p-1.5 rounded-lg border border-orange-200 dark:border-orange-500/30 bg-orange-50/70 dark:bg-orange-500/10 hover:bg-orange-100 dark:hover:bg-orange-500/20 text-orange-700 dark:text-orange-300 transition-all cursor-pointer active:scale-95 shadow-2xs shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <Ban size={13} className="text-orange-600 dark:text-orange-400" />
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleOpenEdit(row)}
@@ -3190,6 +3574,9 @@ export function ReceptionBillingPage() {
           setSummaryBill(null);
         }}
         onDownloadInvoice={(billDetail) => handleDownloadInvoice(billDetail)}
+        onCollectPayment={(billDetail) => handleOpenCollectPayment(billDetail)}
+        onProcessRefund={(billDetail) => handleOpenProcessRefund(billDetail)}
+        onCancelBill={(billDetail) => handleOpenCancelBill(billDetail)}
       />
 
       {generateOpen && (
@@ -3216,7 +3603,11 @@ export function ReceptionBillingPage() {
                   onChange={handlePatientChange}
                   placeholder={t('receptionBilling.modals.selectPatientPlaceholder', 'Select a patient...')}
                   searchPlaceholder={t('billingPage.modals.selectPatient', 'Search patient by name, ID or phone...')}
-                  emptyText={t('receptionBilling.modals.noCompletedPatients', 'No patients with completed appointments found')}
+                  emptyText={
+                    loadingCompletedAppts
+                      ? t('common.loading', 'Loading completed appointments...')
+                      : t('receptionBilling.modals.noCompletedPatients', 'No patients with completed appointments found')
+                  }
                 />
               </div>
               <div>
@@ -3761,6 +4152,366 @@ export function ReceptionBillingPage() {
           </SheetBody>
         </SheetContent>
       </Sheet>
+
+      {/* Collect Payment Modal (POST /api/v1/billing/{billing_id}/payment) */}
+      {paymentModalOpen && billForPayment && (() => {
+        const { total, paid, balance } = getBillActionEligibility(billForPayment);
+        return (
+          <>
+            <div
+              className="fixed inset-0 bg-black/40 z-40"
+              onClick={() => {
+                if (!submittingPayment) {
+                  setPaymentModalOpen(false);
+                  setBillForPayment(null);
+                }
+              }}
+            />
+            <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[460px] z-50 rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] p-5 shadow-2xl text-neutral-800 dark:text-neutral-200 flex flex-col overflow-hidden">
+              <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-white/10 mb-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-xl bg-teal-50 dark:bg-teal-500/10 border border-teal-100 dark:border-teal-500/20 text-teal-600 dark:text-teal-400">
+                    <CreditCard size={18} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-neutral-900 dark:text-white uppercase tracking-wider">
+                      {t('billingPage.modals.collectPaymentTitle', 'Collect Payment')}
+                    </h3>
+                    <p className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium">
+                      #{billForPayment.billNumber || billForPayment.billId} • {billForPayment.patientName}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={submittingPayment}
+                  onClick={() => {
+                    setPaymentModalOpen(false);
+                    setBillForPayment(null);
+                  }}
+                  className="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <XCircle size={18} />
+                </button>
+              </div>
+
+              <div className="p-3 bg-neutral-50 dark:bg-slate-900 border border-neutral-200/80 dark:border-white/10 rounded-xl grid grid-cols-3 gap-2 text-center text-xs mb-4">
+                <div>
+                  <span className="block text-[10px] font-bold uppercase text-neutral-500 dark:text-neutral-400">Total</span>
+                  <span className="font-mono font-bold text-neutral-900 dark:text-white">Rs. {total.toLocaleString()}</span>
+                </div>
+                <div>
+                  <span className="block text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400">Paid</span>
+                  <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">Rs. {paid.toLocaleString()}</span>
+                </div>
+                <div>
+                  <span className="block text-[10px] font-bold uppercase text-rose-600 dark:text-rose-400">Balance</span>
+                  <span className="font-mono font-bold text-rose-600 dark:text-rose-400">Rs. {balance.toLocaleString()}</span>
+                </div>
+              </div>
+
+              <form onSubmit={handleConfirmCollectPayment} className="space-y-3.5 text-xs">
+                <div>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 block mb-1">
+                    Amount (Rs.) *
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    max={balance}
+                    required
+                    value={collectAmount}
+                    onChange={(e) => setCollectAmount(e.target.value)}
+                    placeholder="Enter amount to collect"
+                    className="w-full rounded-xl bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 px-3 py-2 text-xs font-mono font-semibold text-neutral-900 dark:text-white focus:outline-none focus:border-teal-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 block mb-1">
+                    Payment Method *
+                  </label>
+                  <select
+                    required
+                    value={collectMethod}
+                    onChange={(e) => setCollectMethod(e.target.value)}
+                    className="w-full rounded-xl bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 px-3 py-2 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:border-teal-500 cursor-pointer"
+                  >
+                    <option value="Cash">Cash</option>
+                    <option value="Card">Card</option>
+                    <option value="UPI">UPI</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
+                    <option value="Cheque">Cheque</option>
+                    <option value="Insurance">Insurance</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 block mb-1">
+                    Transaction Reference (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={collectTransactionRef}
+                    onChange={(e) => setCollectTransactionRef(e.target.value)}
+                    placeholder="e.g. UPI Ref / Card Auth / Receipt #"
+                    className="w-full rounded-xl bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-teal-500"
+                  />
+                </div>
+
+                <div className="flex gap-2.5 pt-3 border-t border-neutral-100 dark:border-white/10">
+                  <button
+                    type="button"
+                    disabled={submittingPayment}
+                    onClick={() => {
+                      setPaymentModalOpen(false);
+                      setBillForPayment(null);
+                    }}
+                    className="flex-1 rounded-xl border border-neutral-300 dark:border-slate-600 bg-white dark:bg-slate-800 hover:bg-neutral-100 dark:hover:bg-slate-700 text-neutral-800 dark:text-neutral-100 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                  >
+                    {t('receptionBilling.modals.cancel', 'Cancel')}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingPayment}
+                    style={{ color: '#ffffff' }}
+                    className="flex-1 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-[#ffffff] font-bold text-xs py-2.5 px-4 shadow-sm active:scale-95 transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
+                  >
+                    {submittingPayment ? (
+                      <>
+                        <Loader2 size={13} className="animate-spin" />
+                        <span>Collecting...</span>
+                      </>
+                    ) : (
+                      <>
+                        <CreditCard size={13} />
+                        <span>{t('billingPage.actions.collectPayment', 'Collect Payment')}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </>
+        );
+      })()}
+
+      {/* Process Refund Modal (POST /api/v1/billing/{billing_id}/refund) */}
+      {refundModalOpen && billForRefund && (() => {
+        const { total, paid } = getBillActionEligibility(billForRefund);
+        return (
+          <>
+            <div
+              className="fixed inset-0 bg-black/40 z-40"
+              onClick={() => {
+                if (!submittingRefund) {
+                  setRefundModalOpen(false);
+                  setBillForRefund(null);
+                }
+              }}
+            />
+            <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[460px] z-50 rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] p-5 shadow-2xl text-neutral-800 dark:text-neutral-200 flex flex-col overflow-hidden">
+              <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-white/10 mb-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-100 dark:border-amber-500/20 text-amber-600 dark:text-amber-400">
+                    <RotateCcw size={18} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-neutral-900 dark:text-white uppercase tracking-wider">
+                      {t('billingPage.modals.processRefundTitle', 'Process Refund')}
+                    </h3>
+                    <p className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium">
+                      #{billForRefund.billNumber || billForRefund.billId} • {billForRefund.patientName}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={submittingRefund}
+                  onClick={() => {
+                    setRefundModalOpen(false);
+                    setBillForRefund(null);
+                  }}
+                  className="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <XCircle size={18} />
+                </button>
+              </div>
+
+              <div className="p-3 bg-neutral-50 dark:bg-slate-900 border border-neutral-200/80 dark:border-white/10 rounded-xl grid grid-cols-2 gap-2 text-center text-xs mb-4">
+                <div>
+                  <span className="block text-[10px] font-bold uppercase text-neutral-500 dark:text-neutral-400">Total Bill</span>
+                  <span className="font-mono font-bold text-neutral-900 dark:text-white">Rs. {total.toLocaleString()}</span>
+                </div>
+                <div>
+                  <span className="block text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400">Refundable Paid</span>
+                  <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">Rs. {paid.toLocaleString()}</span>
+                </div>
+              </div>
+
+              <form onSubmit={handleConfirmProcessRefund} className="space-y-3.5 text-xs">
+                <div>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 block mb-1">
+                    Refund Amount (Rs.) *
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    max={paid}
+                    required
+                    value={refundAmount}
+                    onChange={(e) => setRefundAmount(e.target.value)}
+                    placeholder="Enter amount to refund"
+                    className="w-full rounded-xl bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 px-3 py-2 text-xs font-mono font-semibold text-neutral-900 dark:text-white focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 block mb-1">
+                    Refund Reason *
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={refundReason}
+                    onChange={(e) => setRefundReason(e.target.value)}
+                    placeholder="Enter reason for refund..."
+                    className="w-full rounded-xl bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-amber-500 resize-none"
+                  />
+                </div>
+
+                <div className="flex gap-2.5 pt-3 border-t border-neutral-100 dark:border-white/10">
+                  <button
+                    type="button"
+                    disabled={submittingRefund}
+                    onClick={() => {
+                      setRefundModalOpen(false);
+                      setBillForRefund(null);
+                    }}
+                    className="flex-1 rounded-xl border border-neutral-300 dark:border-slate-600 bg-white dark:bg-slate-800 hover:bg-neutral-100 dark:hover:bg-slate-700 text-neutral-800 dark:text-neutral-100 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                  >
+                    {t('receptionBilling.modals.cancel', 'Cancel')}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingRefund}
+                    style={{ color: '#ffffff' }}
+                    className="flex-1 rounded-xl bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-[#ffffff] font-bold text-xs py-2.5 px-4 shadow-sm active:scale-95 transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
+                  >
+                    {submittingRefund ? (
+                      <>
+                        <Loader2 size={13} className="animate-spin" />
+                        <span>Processing...</span>
+                      </>
+                    ) : (
+                      <>
+                        <RotateCcw size={13} />
+                        <span>{t('billingPage.modals.confirmRefund', 'Process Refund')}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </>
+        );
+      })()}
+
+      {/* Cancel Bill Confirmation Modal (POST /api/v1/billing/{billing_id}/cancel) */}
+      {cancelModalOpen && billToCancel && (
+        <>
+          <div
+            className="fixed inset-0 bg-black/40 z-40"
+            onClick={() => {
+              if (!cancelling) {
+                setCancelModalOpen(false);
+                setBillToCancel(null);
+              }
+            }}
+          />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] p-5 shadow-2xl text-neutral-800 dark:text-neutral-200 flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-white/10 mb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-orange-50 dark:bg-orange-500/10 border border-orange-100 dark:border-orange-500/20 text-orange-600 dark:text-orange-400">
+                  <Ban size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-neutral-900 dark:text-white uppercase tracking-wider">
+                    {t('receptionBilling.actions.cancelBill', 'Cancel Bill')}
+                  </h3>
+                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium">
+                    #{billToCancel.billNumber || billToCancel.billId} • {billToCancel.patientName}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={() => {
+                  setCancelModalOpen(false);
+                  setBillToCancel(null);
+                }}
+                className="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <XCircle size={18} />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs text-neutral-600 dark:text-neutral-300 py-1">
+              <p>
+                Are you sure you want to cancel bill{' '}
+                <span className="font-bold text-neutral-900 dark:text-white">#{billToCancel.billNumber || billToCancel.billId}</span>{' '}
+                for {billToCancel.patientName}?
+              </p>
+              <div className="p-3 bg-neutral-50 dark:bg-slate-900 border border-neutral-200/80 dark:border-white/10 rounded-xl space-y-1 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-neutral-500 dark:text-neutral-400">{t('receptionBilling.table.totalAmount', 'Total Amount')}:</span>
+                  <span className="font-mono font-bold text-neutral-800 dark:text-neutral-200">Rs. {Number(billToCancel.totalAmount || 0).toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-neutral-500 dark:text-neutral-400">{t('receptionBilling.table.status', 'Payment Status')}:</span>
+                  <span className="font-semibold text-neutral-700 dark:text-neutral-300">{getEffectiveReceptionBillStatus(billToCancel)}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex gap-2.5 pt-3 border-t border-neutral-100 dark:border-white/10 mt-3">
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={() => {
+                  setCancelModalOpen(false);
+                  setBillToCancel(null);
+                }}
+                className="flex-1 rounded-xl border border-neutral-300 dark:border-slate-600 bg-white dark:bg-slate-800 hover:bg-neutral-100 dark:hover:bg-slate-700 text-neutral-800 dark:text-neutral-100 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+              >
+                Keep Bill
+              </button>
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={handleConfirmCancelBill}
+                style={{ color: '#ffffff' }}
+                className="flex-1 rounded-xl bg-orange-600 hover:bg-orange-700 active:bg-orange-800 text-[#ffffff] font-bold text-xs py-2.5 px-4 shadow-sm active:scale-95 transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
+              >
+                {cancelling ? (
+                  <>
+                    <Loader2 size={13} className="animate-spin" />
+                    <span>Cancelling...</span>
+                  </>
+                ) : (
+                  <>
+                    <Ban size={13} />
+                    <span>Yes, Cancel Bill</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </>
+      )}
 
       {deleteModalOpen && billToDelete && (
         <>

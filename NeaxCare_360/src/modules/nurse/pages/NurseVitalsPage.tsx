@@ -54,7 +54,7 @@ import {
   clearApiCache,
 } from '@/api/api';
 import { useNurseTranslation } from '../i18n';
-import { buildTodayLatestVitalsMap, getLocalDateKey } from '../services/nurseVitalsDateRules';
+import { buildTodayLatestVitalsMap, getAbnormalVitalFlags, getLocalDateKey } from '../services/nurseVitalsDateRules';
 import { matchLoggedInNurse, resolveValidEntityId } from '../services/nurseIdentityRules';
 import { isPatientActiveForAlert } from '../services/emergencyAlertDisplayRules';
 
@@ -1605,14 +1605,15 @@ export function NurseVitalsPage() {
                     if (!latest) {
                       return <span className="text-neutral-400 dark:text-slate-500 font-mono text-xs">--</span>;
                     }
-                    const isAbnormal = latest.temperatureF > 100.4 || latest.temperatureF < 96;
+                    const isAbnormal = getAbnormalVitalFlags(latest).temperature;
                     return (
                       <span
+                        title={isAbnormal ? 'Abnormal temperature (normal: 36.0–37.5 °C)' : undefined}
                         className={cn(
-                          'text-xs font-semibold font-mono px-2 py-0.5 rounded-md inline-block',
+                          'text-xs font-mono px-2 py-0.5 rounded-md inline-block',
                           isAbnormal
-                            ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/80'
-                            : 'text-neutral-800 dark:text-slate-200 bg-neutral-100/80 dark:bg-slate-800 border border-neutral-200/60 dark:border-slate-700'
+                            ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-700/80 font-bold'
+                            : 'font-semibold text-neutral-800 dark:text-slate-200 bg-neutral-100/80 dark:bg-slate-800 border border-neutral-200/60 dark:border-slate-700'
                         )}
                       >
                         {latest.temperatureC.toFixed(1)} °C
@@ -1629,15 +1630,15 @@ export function NurseVitalsPage() {
                     if (!latest) {
                       return <span className="text-neutral-400 dark:text-slate-500 font-mono text-xs">--</span>;
                     }
-                    const [sys] = (latest.bloodPressure || '').split('/').map(Number);
-                    const isAbnormal = sys > 160 || sys < 90;
+                    const isAbnormal = getAbnormalVitalFlags(latest).bloodPressure;
                     return (
                       <span
+                        title={isAbnormal ? 'Abnormal blood pressure (normal: 90–139 / 60–89 mmHg)' : undefined}
                         className={cn(
-                          'text-xs font-semibold font-mono px-2 py-0.5 rounded-md inline-block',
+                          'text-xs font-mono px-2 py-0.5 rounded-md inline-block',
                           isAbnormal
-                            ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/80'
-                            : 'text-neutral-800 dark:text-slate-200 bg-neutral-100/80 dark:bg-slate-800 border border-neutral-200/60 dark:border-slate-700'
+                            ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-700/80 font-bold'
+                            : 'font-semibold text-neutral-800 dark:text-slate-200 bg-neutral-100/80 dark:bg-slate-800 border border-neutral-200/60 dark:border-slate-700'
                         )}
                       >
                         {latest.bloodPressure}
@@ -1654,14 +1655,15 @@ export function NurseVitalsPage() {
                     if (!latest) {
                       return <span className="text-neutral-400 dark:text-slate-500 font-mono text-xs">--</span>;
                     }
-                    const isAbnormal = latest.heartRate > 120 || latest.heartRate < 50;
+                    const isAbnormal = getAbnormalVitalFlags(latest).heartRate;
                     return (
                       <span
+                        title={isAbnormal ? 'Abnormal pulse rate (normal: 60–100 bpm)' : undefined}
                         className={cn(
-                          'text-xs font-semibold font-mono px-2 py-0.5 rounded-md inline-block',
+                          'text-xs font-mono px-2 py-0.5 rounded-md inline-block',
                           isAbnormal
-                            ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/80'
-                            : 'text-neutral-800 dark:text-slate-200 bg-neutral-100/80 dark:bg-slate-800 border border-neutral-200/60 dark:border-slate-700'
+                            ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-700/80 font-bold'
+                            : 'font-semibold text-neutral-800 dark:text-slate-200 bg-neutral-100/80 dark:bg-slate-800 border border-neutral-200/60 dark:border-slate-700'
                         )}
                       >
                         {latest.heartRate} bpm
@@ -1678,14 +1680,15 @@ export function NurseVitalsPage() {
                     if (!latest) {
                       return <span className="text-neutral-400 dark:text-slate-500 font-mono text-xs">--</span>;
                     }
-                    const isAbnormal = latest.oxygenLevel < 92;
+                    const isAbnormal = getAbnormalVitalFlags(latest).oxygenLevel;
                     return (
                       <span
+                        title={isAbnormal ? 'Low SpO2 (normal: ≥95%)' : undefined}
                         className={cn(
-                          'text-xs font-semibold font-mono px-2 py-0.5 rounded-md inline-block',
+                          'text-xs font-mono px-2 py-0.5 rounded-md inline-block',
                           isAbnormal
-                            ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/80'
-                            : 'text-neutral-800 dark:text-slate-200 bg-neutral-100/80 dark:bg-slate-800 border border-neutral-200/60 dark:border-slate-700'
+                            ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-700/80 font-bold'
+                            : 'font-semibold text-neutral-800 dark:text-slate-200 bg-neutral-100/80 dark:bg-slate-800 border border-neutral-200/60 dark:border-slate-700'
                         )}
                       >
                         {latest.oxygenLevel}%
@@ -1875,39 +1878,85 @@ export function NurseVitalsPage() {
                 {
                   key: 'temp',
                   header: nt.vitals.thTemperature,
-                  render: r => (
-                    <span className="text-xs font-medium text-neutral-800 dark:text-slate-200">
-                      {r.temperatureC.toFixed(1)} °C{' '}
-                      <span className="text-neutral-400 dark:text-slate-500 text-[10px]">({r.temperatureF.toFixed(1)} °F)</span>
-                    </span>
-                  ),
+                  render: r => {
+                    const isAbnormal = getAbnormalVitalFlags(r).temperature;
+                    return (
+                      <span
+                        title={isAbnormal ? 'Abnormal temperature (normal: 36.0–37.5 °C)' : undefined}
+                        className={cn(
+                          'text-xs inline-block rounded-md whitespace-nowrap',
+                          isAbnormal
+                            ? 'px-2 py-0.5 bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-700/80 font-bold'
+                            : 'font-medium text-neutral-800 dark:text-slate-200'
+                        )}
+                      >
+                        {r.temperatureC.toFixed(1)} °C{' '}
+                        <span className={cn('text-[10px]', isAbnormal ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-neutral-400 dark:text-slate-500')}>
+                          ({r.temperatureF.toFixed(1)} °F)
+                        </span>
+                      </span>
+                    );
+                  },
                 },
                 {
                   key: 'bp',
                   header: nt.vitals.thBp,
-                  render: r => (
-                    <span className="font-mono text-xs font-medium text-neutral-800 dark:text-slate-200">
-                      {r.bloodPressure}
-                    </span>
-                  ),
+                  render: r => {
+                    const isAbnormal = getAbnormalVitalFlags(r).bloodPressure;
+                    return (
+                      <span
+                        title={isAbnormal ? 'Abnormal blood pressure (normal: 90–139 / 60–89 mmHg)' : undefined}
+                        className={cn(
+                          'font-mono text-xs inline-block rounded-md whitespace-nowrap',
+                          isAbnormal
+                            ? 'px-2 py-0.5 bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-700/80 font-bold'
+                            : 'font-medium text-neutral-800 dark:text-slate-200'
+                        )}
+                      >
+                        {r.bloodPressure}
+                      </span>
+                    );
+                  },
                 },
                 {
                   key: 'hr',
                   header: nt.vitals.thPulse,
-                  render: r => (
-                    <span className="text-xs font-semibold text-neutral-800 dark:text-slate-200 font-mono">
-                      {r.heartRate}
-                    </span>
-                  ),
+                  render: r => {
+                    const isAbnormal = getAbnormalVitalFlags(r).heartRate;
+                    return (
+                      <span
+                        title={isAbnormal ? 'Abnormal pulse rate (normal: 60–100 bpm)' : undefined}
+                        className={cn(
+                          'font-mono text-xs inline-block rounded-md whitespace-nowrap',
+                          isAbnormal
+                            ? 'px-2 py-0.5 bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-700/80 font-bold'
+                            : 'font-semibold text-neutral-800 dark:text-slate-200'
+                        )}
+                      >
+                        {r.heartRate}
+                      </span>
+                    );
+                  },
                 },
                 {
                   key: 'spo2',
                   header: nt.vitals.thSpo2,
-                  render: r => (
-                    <span className="text-xs font-semibold text-neutral-800 dark:text-slate-200 font-mono">
-                      {r.oxygenLevel}%
-                    </span>
-                  ),
+                  render: r => {
+                    const isAbnormal = getAbnormalVitalFlags(r).oxygenLevel;
+                    return (
+                      <span
+                        title={isAbnormal ? 'Low SpO2 (normal: ≥95%)' : undefined}
+                        className={cn(
+                          'font-mono text-xs inline-block rounded-md whitespace-nowrap',
+                          isAbnormal
+                            ? 'px-2 py-0.5 bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-700/80 font-bold'
+                            : 'font-semibold text-neutral-800 dark:text-slate-200'
+                        )}
+                      >
+                        {r.oxygenLevel}%
+                      </span>
+                    );
+                  },
                 },
                 {
                   key: 'status',
@@ -1940,7 +1989,7 @@ export function NurseVitalsPage() {
                 {
                   key: 'actions',
                   header: nt.vitals.thActions,
-                  className: 'text-right whitespace-nowrap min-w-[210px]',
+                  className: 'text-right whitespace-nowrap min-w-[110px]',
                   render: r => (
                     <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
                       {/* VIEW OPTION */}
@@ -1955,11 +2004,11 @@ export function NurseVitalsPage() {
                         variant="outline"
                         size="sm"
                         onClick={() => handleOpenEditModal(r)}
-                        className="h-7 px-2.5 text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800/80 rounded-lg flex items-center gap-1 cursor-pointer transition shadow-2xs"
-                        title="Update recorded vital information"
+                        className="h-7 w-7 p-0 text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800/80 rounded-lg inline-flex items-center justify-center cursor-pointer transition shadow-2xs"
+                        title={nt.vitals.btnUpdate}
+                        aria-label={nt.vitals.btnUpdate}
                       >
-                        <Edit size={12} className="text-amber-600 dark:text-amber-400" />
-                        <span>{nt.vitals.btnUpdate}</span>
+                        <Edit size={13} className="text-amber-600 dark:text-amber-400" />
                       </Button>
                       {/* DELETE OPTION */}
                       <Button
@@ -1968,15 +2017,15 @@ export function NurseVitalsPage() {
                         size="sm"
                         onClick={() => handleDeleteVital(r)}
                         disabled={deletingVitalId === r.id}
-                        className="h-7 px-2.5 text-[11px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800/80 rounded-lg flex items-center gap-1 cursor-pointer transition shadow-2xs"
-                        title="Delete this vital record"
+                        className="h-7 w-7 p-0 text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800/80 rounded-lg inline-flex items-center justify-center cursor-pointer transition shadow-2xs"
+                        title={nt.vitals.btnDelete}
+                        aria-label={nt.vitals.btnDelete}
                       >
                         {deletingVitalId === r.id ? (
-                          <Loader2 size={12} className="animate-spin text-rose-600 dark:text-rose-400" />
+                          <Loader2 size={13} className="animate-spin text-rose-600 dark:text-rose-400" />
                         ) : (
-                          <Trash2 size={12} className="text-rose-600 dark:text-rose-400" />
+                          <Trash2 size={13} className="text-rose-600 dark:text-rose-400" />
                         )}
-                        <span>{nt.vitals.btnDelete}</span>
                       </Button>
                     </div>
                   ),
