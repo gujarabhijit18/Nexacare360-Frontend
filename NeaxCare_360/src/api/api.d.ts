@@ -2124,6 +2124,9 @@ export interface LabOrder {
   ordered_at: string;
   completed_at: string | null;
   lab_test?: LabTest;
+  lab_tests?: LabTest[];
+  tests?: LabTest[];
+  lab_test_ids?: number[];
   created_at: string;
   created_by_name?: string;
   test_name?: string;
