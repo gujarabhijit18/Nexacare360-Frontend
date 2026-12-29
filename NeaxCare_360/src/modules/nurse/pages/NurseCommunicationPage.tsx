@@ -1482,7 +1482,8 @@ export function NurseCommunicationPage() {
     return '';
   }, [selectedEmergencyAppointment, resolvedSelectedAppointmentNumericId, appointmentsByIdMap, doctorsMap]);
 
-  // 4a. View single Patient Record Update via List Patient Updates API
+  // 4a. View single Patient Record Update (Swagger has no GET /nurse/patient-updates/{update_id};
+  // use the selected row directly instead of re-fetching the full list of updates in the Network tab)
   const handleViewPatientUpdate = async (updateItem: PatientUpdate) => {
     const reqId = ++viewUpdateReqIdRef.current;
     setSelectedUpdateDetail(updateItem);
@@ -1494,45 +1495,24 @@ export function NurseCommunicationPage() {
     setViewingUpdatePatientDetails(
       hasValidExistingPat ? { name: existingPat?.name, room: existingPat?.room } : null
     );
-    if (!updateItem?.update_id && !updateItem?.patient_id) return;
+    if (hasValidExistingPat || !updateItem?.patient_id) {
+      setLoadingUpdateDetail(false);
+      return;
+    }
 
     setLoadingUpdateDetail(true);
     try {
-      const [updateRes, patientRes] = await Promise.allSettled([
-        updateItem?.update_id
-          ? getPatientUpdateByIdApi(updateItem.update_id, updateItem.patient_id)
-          : Promise.resolve(null),
-        !hasValidExistingPat && updateItem?.patient_id
-          ? getPatientByIdApi(updateItem.patient_id)
-          : Promise.resolve(null),
-      ]);
-
+      const patientRes = await getPatientByIdApi(updateItem.patient_id);
       if (viewUpdateReqIdRef.current !== reqId) return;
 
-      if (updateRes.status === 'fulfilled' && updateRes.value) {
-        const res = updateRes.value;
-        const raw = res?.data && !Array.isArray(res.data) ? res.data : null;
-        if (raw && (raw.update_id || raw.id || raw.message !== undefined)) {
-          const refreshed = normalizePatientUpdate(raw, Number(updateItem.patient_id));
-          setSelectedUpdateDetail(refreshed);
-          setPatientUpdates(prev =>
-            prev.map(it =>
-              String(it.update_id ?? it.id) === String(refreshed.update_id ?? refreshed.id)
-                ? refreshed
-                : it
-            )
-          );
-        }
-      }
-
-      if (patientRes.status === 'fulfilled' && patientRes.value) {
-        const details = extractPatientDetailsFromApi(patientRes.value);
+      if (patientRes) {
+        const details = extractPatientDetailsFromApi(patientRes);
         if (details) {
           setViewingUpdatePatientDetails(details);
         }
       }
     } catch (err) {
-      console.warn('Error fetching patient update detail via API:', err);
+      console.warn('Error fetching patient details for update view:', err);
     } finally {
       if (viewUpdateReqIdRef.current === reqId) {
         setLoadingUpdateDetail(false);

@@ -1902,6 +1902,20 @@ export function NurseShiftsPage() {
     return map;
   }, [availableNurses, activeNurseId, resolvedNurseId, nurseDetails?.full_name, staffDetails?.full_name, currentUser?.name]);
 
+  // Incoming nurse options strictly exclude the currently logged-in nurse
+  const ownNurseNumericId = Number(resolveActiveNurseId() || 0);
+  const incomingNurseOptions = useMemo(() => {
+    const ownCode = String(nurseDetails?.nurse_code || staffDetails?.staff_code || '')
+      .trim()
+      .toLowerCase();
+    return availableNurses.filter((n) => {
+      if (ownNurseNumericId > 0 && Number(n.id) === ownNurseNumericId) return false;
+      const nCode = String(n.code || '').trim().toLowerCase();
+      if (ownCode && nCode && nCode === ownCode) return false;
+      return true;
+    });
+  }, [availableNurses, ownNurseNumericId, nurseDetails?.nurse_code, staffDetails?.staff_code]);
+
   const patientNameById = useMemo(() => {
     const map = new Map<number, string>();
     availablePatients.forEach((p) => {
@@ -2248,6 +2262,7 @@ export function NurseShiftsPage() {
       return;
     }
 
+    const nurseId = resolveActiveNurseId();
     const formattedPatientHandovers: PatientHandoverItemCreate[] = [];
     for (let i = 0; i < handoverForm.patient_handovers.length; i++) {
       const row = handoverForm.patient_handovers[i];
@@ -2259,6 +2274,10 @@ export function NurseShiftsPage() {
       }
       if (!incomingNurseIdNum || incomingNurseIdNum <= 0) {
         toast.error(`Patient Handover #${i + 1}: Please select an incoming nurse`);
+        return;
+      }
+      if (nurseId > 0 && incomingNurseIdNum === Number(nurseId)) {
+        toast.error(`Patient Handover #${i + 1}: You cannot hand over notes to yourself. Please select another incoming nurse.`);
         return;
       }
       if (!row.patient_update.trim()) {
@@ -2275,7 +2294,6 @@ export function NurseShiftsPage() {
     }
 
     setIsSubmittingNote(true);
-    const nurseId = resolveActiveNurseId();
 
     try {
       if (editingHandoverId !== null) {
@@ -3664,19 +3682,29 @@ export function NurseShiftsPage() {
                               </label>
                               {availableNurses.length > 0 ? (
                                 <select
-                                  value={row.incoming_nurse_id}
+                                  value={
+                                    ownNurseNumericId > 0 && Number(row.incoming_nurse_id) === ownNurseNumericId
+                                      ? ''
+                                      : row.incoming_nurse_id
+                                  }
                                   onChange={(e) =>
                                     handleUpdatePatientHandoverRow(row.key, 'incoming_nurse_id', e.target.value)
                                   }
-                                  className="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-white/10 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-purple-500"
+                                  disabled={incomingNurseOptions.length === 0}
+                                  className="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-white/10 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-purple-500 disabled:opacity-60 disabled:cursor-not-allowed"
                                   required
                                 >
-                                  <option value="">{nt.shifts.selectIncomingNurse}</option>
+                                  <option value="">
+                                    {incomingNurseOptions.length === 0
+                                      ? 'No other nurses available'
+                                      : nt.shifts.selectIncomingNurse}
+                                  </option>
                                   {row.incoming_nurse_id &&
-                                    !availableNurses.some((n) => String(n.id) === row.incoming_nurse_id) && (
+                                    !(ownNurseNumericId > 0 && Number(row.incoming_nurse_id) === ownNurseNumericId) &&
+                                    !incomingNurseOptions.some((n) => String(n.id) === row.incoming_nurse_id) && (
                                       <option value={row.incoming_nurse_id}>Nurse #{row.incoming_nurse_id}</option>
                                     )}
-                                  {availableNurses.map((n) => (
+                                  {incomingNurseOptions.map((n) => (
                                     <option key={n.id} value={String(n.id)}>
                                       {n.name} (#{n.id})
                                     </option>
