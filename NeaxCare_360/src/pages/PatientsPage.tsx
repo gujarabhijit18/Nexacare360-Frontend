@@ -3840,21 +3840,21 @@ export function PatientsPage() {
   }, [isNurseView, isDoctorView, apiTodayDischargeCount, countSourcePatients, todayStr]);
 
   const ipdCount = useMemo(() => {
-    if (countSourcePatients.length > 0) {
-      return countSourcePatients.filter((p) => matchesIpdCardPatient(p, ipdAppointmentPatientIds)).length;
-    }
     if (!isNurseView && !isDoctorView && typeof apiIpdCount === 'number') {
       return apiIpdCount;
+    }
+    if (countSourcePatients.length > 0) {
+      return countSourcePatients.filter((p) => matchesIpdCardPatient(p, ipdAppointmentPatientIds)).length;
     }
     return 0;
   }, [isNurseView, isDoctorView, apiIpdCount, countSourcePatients, ipdAppointmentPatientIds]);
 
   const opdCount = useMemo(() => {
-    if (countSourcePatients.length > 0) {
-      return countSourcePatients.filter((p) => matchesOpdCardPatient(p, ipdAppointmentPatientIds)).length;
-    }
     if (!isNurseView && !isDoctorView && typeof apiOpdCount === 'number') {
       return apiOpdCount;
+    }
+    if (countSourcePatients.length > 0) {
+      return countSourcePatients.filter((p) => matchesOpdCardPatient(p, ipdAppointmentPatientIds)).length;
     }
     return 0;
   }, [isNurseView, isDoctorView, apiOpdCount, countSourcePatients, ipdAppointmentPatientIds]);
