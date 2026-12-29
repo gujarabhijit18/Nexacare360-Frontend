@@ -62,7 +62,7 @@ function StatCardComponent({
             <Icon size={18} strokeWidth={2.5} />
           </div>
           <span
-            className={`flex-1 min-w-0 text-right font-bold text-neutral-900 dark:text-white leading-tight break-words tabular-nums ${valueSizeClass}`}
+            className={`stat-card-value flex-1 min-w-0 text-right font-bold text-neutral-900 dark:text-white leading-tight break-words tabular-nums ${valueSizeClass}`}
           >
             {value}
           </span>
