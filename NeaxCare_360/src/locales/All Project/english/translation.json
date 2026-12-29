@@ -472,7 +472,7 @@
       "gender": "Gender",
       "phone": "Phone",
       "status": "Status",
-      "city": "City",
+      "address": "Address",
       "bed": "Bed",
       "blood": "Blood",
       "registered": "Registered",

@@ -28,7 +28,7 @@ import {
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { resolveLiveTestName } from '../services/labLiveMappers';
-import type { LabTest, LabOrder } from '@/api/api';
+import type { LabTest, LabOrder, PatientLabOrderGroup } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { Appointment } from '@/data/appointments';
 import { useToast } from '@/hooks/useToast';
@@ -87,6 +87,35 @@ function countOrdersByUiStatus(orders: Array<{ status?: string }>) {
       return acc;
     },
     { pending: 0, inProgress: 0, completed: 0, approved: 0 }
+  );
+}
+
+function flattenGroupedOrders(groups: PatientLabOrderGroup[]): LabOrder[] {
+  return groups.flatMap((group) =>
+    group.tests.map((test) => ({
+      id: test.test_order_id,
+      order_number: test.order_number,
+      patient_id: group.patient_id,
+      patient_name: group.patient_name ?? undefined,
+      doctor_id: test.doctor_id ?? null,
+      doctor_name: test.doctor_name ?? null,
+      lab_test_id: test.lab_test_id,
+      department_id: test.department_id,
+      appointment_id: test.appointment_id ?? null,
+      status: test.status,
+      priority: test.priority,
+      notes: test.notes ?? '',
+      ordered_at: test.ordered_at,
+      completed_at: test.completed_at ?? null,
+      lab_test: test.lab_test ?? undefined,
+      created_at: test.created_at,
+      created_by_name: test.created_by_name ?? undefined,
+      test_name: test.test_name ?? undefined,
+      test_code: test.test_code ?? undefined,
+      category: test.category ?? undefined,
+      sample_type: test.sample_type ?? undefined,
+      department_name: test.department_name ?? undefined,
+    }))
   );
 }
 
@@ -361,8 +390,7 @@ export function LabTestOrderManagementPage() {
       } as any);
 
       if (res?.success && res?.data) {
-        const rawFirstItems = res.data.items || (Array.isArray(res.data) ? res.data : []);
-        const firstPageItems = Array.isArray(rawFirstItems) ? rawFirstItems.filter(Boolean) : [];
+        const firstPageItems = res.data.items;
         const totalPagesCount = Number(res.data.pages || 1);
         let allItems = [...firstPageItems];
 
@@ -373,16 +401,16 @@ export function LabTestOrderManagementPage() {
               listLabOrdersApi({ page: index + 2, size: pageSizeParam } as any).catch(() => null)
             )
           );
-          additionalResponses.forEach((extraRes: any) => {
-            if (extraRes?.success && Array.isArray(extraRes?.data?.items)) {
-              allItems = allItems.concat(extraRes.data.items.filter(Boolean));
+          additionalResponses.forEach((extraRes) => {
+            if (extraRes?.success && extraRes.data?.items) {
+              allItems = allItems.concat(extraRes.data.items);
             }
           });
         }
 
-        const liveOrders = allItems.filter(Boolean);
+        const liveOrders = flattenGroupedOrders(allItems);
         setApiOrders(liveOrders);
-        const liveTotal = res.data?.total ?? liveOrders.length;
+        const liveTotal = liveOrders.length;
         setTotalItems(liveTotal);
         setTotalPages(totalPagesCount);
         applyLiveOrderStats(liveOrders, liveTotal);
@@ -1014,31 +1042,20 @@ export function LabTestOrderManagementPage() {
         doctorName = `Dr. ${doctorName}`;
       }
 
-      const firstNestedTest = Array.isArray(item.lab_tests) && item.lab_tests.length > 0
-        ? item.lab_tests[0]
-        : Array.isArray(item.tests) && item.tests.length > 0
-          ? item.tests[0]
-          : null;
-      const firstTestId = Array.isArray(item.lab_test_ids) && item.lab_test_ids.length > 0
-        ? item.lab_test_ids[0]
-        : null;
-
       const matchedLabTest = (labTests || []).find(lt =>
         lt && (
           lt.id === item.lab_test_id ||
-          (firstTestId != null && Number(lt.id) === Number(firstTestId)) ||
-          (firstNestedTest?.id != null && Number(lt.id) === Number(firstNestedTest.id)) ||
           (item.lab_test && lt.id === item.lab_test.id) ||
           (item.test_name && lt.test_name?.toLowerCase() === item.test_name?.toLowerCase())
         )
       );
 
-      const labTestId = item.lab_test_id ?? firstTestId ?? firstNestedTest?.id ?? item.lab_test?.id ?? matchedLabTest?.id ?? null;
-      const testType = resolveLiveTestName(item, labTests) || firstNestedTest?.test_name || item.lab_test?.test_name || matchedLabTest?.test_name || 'Unknown Test';
-      const category = firstNestedTest?.category || item.lab_test?.category || matchedLabTest?.category || '';
-      const testCode = firstNestedTest?.test_code || item.lab_test?.test_code || matchedLabTest?.test_code || '';
-      const sampleType = firstNestedTest?.sample_type || item.lab_test?.sample_type || matchedLabTest?.sample_type || '';
-      const department = firstNestedTest?.department || item.lab_test?.department || matchedLabTest?.department || '';
+      const labTestId = item.lab_test_id ?? item.lab_test?.id ?? matchedLabTest?.id ?? null;
+      const testType = resolveLiveTestName(item, labTests) || item.lab_test?.test_name || matchedLabTest?.test_name || 'Unknown Test';
+      const category = item.category || item.lab_test?.category || matchedLabTest?.category || '';
+      const testCode = item.test_code || item.lab_test?.test_code || matchedLabTest?.test_code || '';
+      const sampleType = item.sample_type || item.lab_test?.sample_type || matchedLabTest?.sample_type || '';
+      const department = item.department_name || item.lab_test?.department || matchedLabTest?.department || '';
 
       const rawOrderDate =
         item.ordered_at ||
