@@ -969,13 +969,18 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
       const target = appointments.find((a) => a.id === id);
       const numericId = target?.numericId ?? parseStrictNumericId(id.replace(/^APT-?/i, ''));
       if (!numericId) {
-        toast.error('Unable to cancel: invalid appointment ID.');
-        return;
+        const msg = 'Unable to cancel: invalid appointment ID.';
+        toast.error(msg);
+        throw new Error(msg);
       }
-      await cancelAppointmentApi({
+      const res = await cancelAppointmentApi({
         appointment_id: numericId,
         reason: 'Cancelled by patient via Patient Portal',
       });
+      const resRec = asRecord(res);
+      if (resRec && 'success' in resRec && resRec.success === false) {
+        throw new Error(cleanText(resRec.message) || 'Failed to cancel appointment');
+      }
       showToast('Appointment cancelled');
       await refreshPortalData();
     },
@@ -987,14 +992,19 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
       const target = appointments.find((a) => a.id === id);
       const numericId = target?.numericId ?? parseStrictNumericId(id.replace(/^APT-?/i, ''));
       if (!numericId) {
-        toast.error('Unable to reschedule: invalid appointment ID.');
-        return;
+        const msg = 'Unable to reschedule: invalid appointment ID.';
+        toast.error(msg);
+        throw new Error(msg);
       }
-      await rescheduleAppointmentApi({
+      const res = await rescheduleAppointmentApi({
         appointment_id: numericId,
         appointment_date: date,
         appointment_time: time,
       });
+      const resRec = asRecord(res);
+      if (resRec && 'success' in resRec && resRec.success === false) {
+        throw new Error(cleanText(resRec.message) || 'Failed to reschedule appointment');
+      }
       showToast('Appointment rescheduled');
       await refreshPortalData();
     },

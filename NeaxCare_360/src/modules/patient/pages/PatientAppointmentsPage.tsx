@@ -5,7 +5,6 @@ import {
   Eye,
   RefreshCw,
   X,
-  Download,
   Calendar,
   CalendarCheck,
   CalendarClock,
@@ -46,6 +45,10 @@ import {
   listPublicDoctorsApi,
 } from '@/api/api';
 import { patientCard, patientInput, patientSelect, patientTableWrap, patientDialogContent } from '../styles';
+import {
+  DEFAULT_OFFLINE_SLOTS,
+  expandDoctorScheduleToSlots,
+} from '@/components/appointments/appointmentSlotUtils';
 import {
   cleanText,
   extractAssetErrorMessage,
@@ -173,6 +176,10 @@ export function PatientAppointmentsPage() {
   const [cancelAppt, setCancelAppt] = useState<Appointment | null>(null);
   const [newDate, setNewDate] = useState('');
   const [newTime, setNewTime] = useState('');
+  const [rescheduleSlots, setRescheduleSlots] = useState<string[]>([]);
+  const [rescheduleSlotStatus, setRescheduleSlotStatus] = useState<SlotStatus>('idle');
+  const [rescheduleLoadingSlots, setRescheduleLoadingSlots] = useState(false);
+  const rescheduleSlotFetchSeqRef = useRef(0);
   const [isBookingSubmitting, setIsBookingSubmitting] = useState(false);
   const [isActionSubmitting, setIsActionSubmitting] = useState(false);
 
@@ -506,6 +513,100 @@ export function PatientAppointmentsPage() {
     }
   };
 
+  const loadRescheduleSlots = async (appt: Appointment, targetDate: string) => {
+    if (!targetDate || targetDate < todayStr) {
+      setRescheduleSlotStatus('idle');
+      setRescheduleSlots([]);
+      return;
+    }
+
+    const resolvedDoc =
+      doctors.find((d) => String(d.id) === String(appt.doctorId)) ??
+      doctors.find((d) => d.name.toLowerCase() === appt.doctorName.toLowerCase());
+    const targetDocId = String(appt.doctorId || resolvedDoc?.id || '');
+
+    if (targetDocId && doctorAvailabilityMap[targetDocId] === 'on_leave') {
+      setRescheduleSlotStatus('on_leave');
+      setRescheduleSlots([]);
+      return;
+    }
+
+    const seq = ++rescheduleSlotFetchSeqRef.current;
+    setRescheduleLoadingSlots(true);
+    setRescheduleSlotStatus('idle');
+    setRescheduleSlots([]);
+
+    try {
+      const res = targetDocId ? await getDoctorScheduleApi(targetDocId).catch(() => null) : null;
+      if (seq !== rescheduleSlotFetchSeqRef.current) return;
+
+      const scheduleRows = extractListItems(res);
+      let rawSlots = expandDoctorScheduleToSlots(scheduleRows, targetDate);
+
+      if (rawSlots.length === 0 && resolvedDoc && resolvedDoc.availableSlots.length > 0) {
+        const seen = new Set<string>();
+        for (const s of resolvedDoc.availableSlots) {
+          const display = /am|pm/i.test(s) ? s : convert24hTo12h(s) || s;
+          const key = normalizeTimeStr(display);
+          if (key && !seen.has(key)) {
+            seen.add(key);
+            rawSlots.push(display);
+          }
+        }
+        rawSlots.sort((a, b) => normalizeTimeStr(a).localeCompare(normalizeTimeStr(b)));
+      }
+
+      if (rawSlots.length === 0) {
+        rawSlots = [...DEFAULT_OFFLINE_SLOTS];
+      }
+
+      const targetDocName = appt.doctorName.toLowerCase().replace(/^dr\.?\s*/i, '').trim();
+      const freeSlots = rawSlots.filter((slot) => {
+        const isBooked = appointments.some((existing) => {
+          if (String(existing.id) === String(appt.id)) return false;
+          if (existing.status === 'Cancelled') return false;
+          const existingDocName = existing.doctorName.toLowerCase().replace(/^dr\.?\s*/i, '').trim();
+          const sameDoctor =
+            (targetDocId && String(existing.doctorId) === targetDocId) ||
+            (Boolean(targetDocName) && existingDocName.includes(targetDocName));
+          return (
+            sameDoctor &&
+            existing.date === targetDate &&
+            normalizeTimeStr(existing.time) === normalizeTimeStr(slot)
+          );
+        });
+        return !isBooked;
+      });
+
+      const isToday = targetDate === todayStr;
+      const now = new Date();
+      const currentTime24h = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const finalSlots = isToday
+        ? freeSlots.filter((slot) => normalizeTimeStr(slot) > currentTime24h)
+        : freeSlots;
+
+      if (finalSlots.length === 0) {
+        setRescheduleSlotStatus(isToday ? 'no_slots' : 'fully_booked');
+        setRescheduleSlots([]);
+      } else {
+        setRescheduleSlotStatus('available');
+        setRescheduleSlots(finalSlots);
+      }
+    } finally {
+      if (seq === rescheduleSlotFetchSeqRef.current) {
+        setRescheduleLoadingSlots(false);
+      }
+    }
+  };
+
+  const openRescheduleModal = (appt: Appointment) => {
+    const initialDate = appt.date && appt.date >= todayStr ? appt.date : todayStr;
+    setRescheduleAppt(appt);
+    setNewDate(initialDate);
+    setNewTime('');
+    void loadRescheduleSlots(appt, initialDate);
+  };
+
   const handleOpenBooking = () => {
     setBookingError(null);
     const targetHospId = defaultHospitalId || portalHospital?.id || hospitals[0]?.id || '';
@@ -837,11 +938,7 @@ export function PatientAppointmentsPage() {
                 variant="outline"
                 size="sm"
                 className="border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold rounded-xl h-9 px-3"
-                onClick={() => {
-                  setRescheduleAppt(nextAppointment);
-                  setNewDate(nextAppointment.date);
-                  setNewTime(nextAppointment.time);
-                }}
+                onClick={() => openRescheduleModal(nextAppointment)}
               >
                 <RefreshCw size={13} className="mr-1" /> Reschedule
               </Button>
@@ -1022,49 +1119,28 @@ export function PatientAppointmentsPage() {
                         </td>
                         <td className="px-4 py-3.5">
                           <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="h-8 border-slate-200 bg-white hover:bg-slate-50 text-xs px-2.5 rounded-lg text-slate-700"
-                              onClick={() => setViewAppt(appt)}
-                            >
-                              <Eye size={12} className="mr-1" /> View
-                            </Button>
-                            {canModify && (
+                            {canModify ? (
                               <>
                                 <Button
                                   variant="outline"
                                   size="sm"
-                                  className="h-8 border-neutral-200 bg-white text-xs px-2"
-                                  onClick={() => {
-                                    setRescheduleAppt(appt);
-                                    setNewDate(appt.date);
-                                    setNewTime(appt.time);
-                                  }}
+                                  className="h-8 border-neutral-200 bg-white text-xs px-2.5"
+                                  onClick={() => openRescheduleModal(appt)}
                                 >
-                                  <RefreshCw size={12} /> Reschedule
+                                  <RefreshCw size={12} className="mr-1" /> Reschedule
                                 </Button>
                                 <Button
                                   variant="destructive"
                                   size="sm"
-                                  className="h-8 text-xs px-2"
+                                  className="h-8 text-xs px-2.5"
                                   onClick={() => setCancelAppt(appt)}
                                 >
-                                  <X size={12} /> Cancel
+                                  <X size={12} className="mr-1" /> Cancel
                                 </Button>
                               </>
+                            ) : (
+                              <span className="text-xs text-slate-400">—</span>
                             )}
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="h-8 border-neutral-200 bg-white text-xs px-2"
-                              onClick={() => {
-                                setViewAppt(appt);
-                                window.setTimeout(() => window.print(), 150);
-                              }}
-                            >
-                              <Download size={12} /> Print Slip
-                            </Button>
                           </div>
                         </td>
                       </tr>
@@ -1132,50 +1208,153 @@ export function PatientAppointmentsPage() {
       {/* Reschedule dialog */}
       <Dialog
         open={Boolean(rescheduleAppt)}
-        onOpenChange={(open) => !open && setRescheduleAppt(null)}
+        onOpenChange={(open) => {
+          if (!open) {
+            rescheduleSlotFetchSeqRef.current += 1;
+            setRescheduleAppt(null);
+            setRescheduleSlots([]);
+            setRescheduleSlotStatus('idle');
+            setRescheduleLoadingSlots(false);
+          }
+        }}
       >
         <DialogContent className={`${patientDialogContent} bg-white border-neutral-200 text-neutral-900`}>
           <DialogHeader>
             <DialogTitle className="text-neutral-900">Reschedule Appointment</DialogTitle>
           </DialogHeader>
-          <div className="space-y-3">
-            <div>
-              <label className="text-xs font-medium text-neutral-600">New Date</label>
-              <input
-                type="date"
-                value={newDate}
-                onChange={(e) => setNewDate(e.target.value)}
-                className={patientInput}
-              />
+          {rescheduleAppt && (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 space-y-0.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Doctor
+                </p>
+                <p className="text-sm font-bold text-slate-900">{rescheduleAppt.doctorName}</p>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                  {rescheduleAppt.department && (
+                    <span className="text-indigo-600 font-medium">{rescheduleAppt.department}</span>
+                  )}
+                  <span className="text-slate-300">•</span>
+                  <span>
+                    Current: <strong className="text-slate-800">{rescheduleAppt.date}</strong> at{' '}
+                    <strong className="text-slate-800">{rescheduleAppt.time}</strong>
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
+                  New Date <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="date"
+                  min={todayStr}
+                  max="9999-12-31"
+                  value={newDate}
+                  disabled={isActionSubmitting}
+                  onChange={(e) => {
+                    let val = e.target.value;
+                    if (val) {
+                      const parts = val.split('-');
+                      if (parts.length === 3 && parts[0].length > 4) {
+                        val = `${parts[0].slice(0, 4)}-${parts[1]}-${parts[2]}`;
+                      }
+                    }
+                    setNewDate(val);
+                    setNewTime('');
+                    void loadRescheduleSlots(rescheduleAppt, val);
+                  }}
+                  className={patientInput}
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
+                  Time Slot <span className="text-rose-500">*</span>
+                </label>
+                {!newDate ? (
+                  <p className="text-xs text-slate-400 italic py-1">
+                    Select a date to view available slots.
+                  </p>
+                ) : rescheduleLoadingSlots ? (
+                  <div className="flex items-center gap-2 py-2">
+                    <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
+                    <span className="text-xs text-slate-500">Loading available time slots...</span>
+                  </div>
+                ) : rescheduleSlotStatus === 'available' ? (
+                  <select
+                    value={newTime}
+                    disabled={isActionSubmitting}
+                    onChange={(e) => setNewTime(e.target.value)}
+                    className={`${patientSelect} font-mono`}
+                  >
+                    <option value="">Select time slot</option>
+                    {rescheduleSlots.map((slot) => (
+                      <option key={slot} value={slot}>
+                        {slot}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="space-y-1.5">
+                    <p className="text-xs text-amber-700 font-medium bg-amber-50 border border-amber-100 rounded-xl px-3 py-2">
+                      {rescheduleSlotStatus === 'on_leave'
+                        ? 'Selected doctor is currently on leave. Please choose another date.'
+                        : rescheduleSlotStatus === 'fully_booked'
+                          ? 'All slots for this date are booked. Please choose another date.'
+                          : 'No slots available for this date. Please select a different date.'}
+                    </p>
+                    <select
+                      disabled
+                      value=""
+                      className={`${patientSelect} bg-neutral-100 text-neutral-400 cursor-not-allowed`}
+                    >
+                      <option value="">No slots available</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="border-neutral-200"
+                  disabled={isActionSubmitting}
+                  onClick={() => setRescheduleAppt(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white"
+                  disabled={
+                    isActionSubmitting ||
+                    rescheduleLoadingSlots ||
+                    rescheduleSlotStatus !== 'available' ||
+                    !newDate ||
+                    !newTime
+                  }
+                  onClick={async () => {
+                    if (!rescheduleAppt || isActionSubmitting || !newDate || !newTime) return;
+                    try {
+                      setIsActionSubmitting(true);
+                      await rescheduleAppointment(
+                        rescheduleAppt.id,
+                        newDate,
+                        convertTimeTo24h(newTime)
+                      );
+                      setRescheduleAppt(null);
+                    } catch (err) {
+                      toast.error(extractAssetErrorMessage(err, 'Failed to reschedule appointment'));
+                    } finally {
+                      setIsActionSubmitting(false);
+                    }
+                  }}
+                >
+                  {isActionSubmitting ? 'Rescheduling...' : 'Confirm Reschedule'}
+                </Button>
+              </div>
             </div>
-            <div>
-              <label className="text-xs font-medium text-neutral-600">New Time</label>
-              <input
-                value={newTime}
-                onChange={(e) => setNewTime(e.target.value)}
-                placeholder="10:00 AM"
-                className={patientInput}
-              />
-            </div>
-            <Button
-              className="bg-indigo-600 hover:bg-indigo-700"
-              disabled={isActionSubmitting || !newDate || !newTime.trim()}
-              onClick={async () => {
-                if (!rescheduleAppt || isActionSubmitting) return;
-                try {
-                  setIsActionSubmitting(true);
-                  await rescheduleAppointment(rescheduleAppt.id, newDate, newTime.trim());
-                  setRescheduleAppt(null);
-                } catch (err) {
-                  toast.error(extractAssetErrorMessage(err, 'Failed to reschedule appointment'));
-                } finally {
-                  setIsActionSubmitting(false);
-                }
-              }}
-            >
-              {isActionSubmitting ? 'Rescheduling...' : 'Confirm Reschedule'}
-            </Button>
-          </div>
+          )}
         </DialogContent>
       </Dialog>
 
