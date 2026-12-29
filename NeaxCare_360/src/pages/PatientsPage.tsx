@@ -845,7 +845,7 @@ function mapPatientToTableRow(
     phone: format10DigitPhone(p.phone),
     status: p.status,
     admissionStatus: resolvePatientAdmissionStatus(p, admissionStatusMap),
-    room: p.city || '—',
+    address: p.address?.trim() || '—',
     doctor: p.blood_group || '—',
     risk: '—',
     lastVisit: formatDate(p.created_at),
@@ -4487,9 +4487,9 @@ export function PatientsPage() {
                     ]
                     : [
                       {
-                        key: 'room',
-                        label: t('patientsPage.table.city'),
-                        render: (r: (typeof tableData)[number]) => <ExpandableText text={String(r.room)} maxLength={20} />,
+                        key: 'address',
+                        label: t('patientsPage.table.address'),
+                        render: (r: (typeof tableData)[number]) => <ExpandableText text={String(r.address)} maxLength={32} />,
                       },
                     ]),
                   { key: 'bed', label: t('patientsPage.table.bed'), render: (r) => <ExpandableText text={String((r as { bed?: string }).bed || '—')} maxLength={24} /> },
