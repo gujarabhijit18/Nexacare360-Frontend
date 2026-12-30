@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, X } from 'lucide-react';
 import type { Medicine } from '../types';
-import { getApiErrorMessage, listPharmacySuppliersApi, listVendorsApi } from '@/api/api';
+import { getApiErrorMessage, listPharmacySuppliersApi } from '@/api/api';
 import { usePharmacy } from '../context/PharmacyContext';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import { AppTheme } from '@/theme/AppTheme';
@@ -48,81 +48,89 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
   const { suppliers: contextSuppliers, medicines } = usePharmacy();
   const [form, setForm] = useState<Medicine>(emptyMedicine);
   const [localError, setLocalError] = useState<string | null>(null);
-  const [suppliersList, setSuppliersList] = useState<string[]>([]);
+  const [apiSupplierNames, setApiSupplierNames] = useState<string[]>([]);
   const [loadingSuppliers, setLoadingSuppliers] = useState<boolean>(false);
   const [isCustomSupplier, setIsCustomSupplier] = useState<boolean>(false);
 
+  // Initialize form only when opening the modal or switching the edited record
   useEffect(() => {
-    if (open) {
-      const initSupplier = initialValue?.supplier || (initialValue as any)?.manufacturer || '';
-      const initIsActive = initialValue
-        ? (initialValue.isActive !== false && (initialValue as any).is_active !== false)
-        : true;
-      setForm(
-        initialValue
-          ? { ...initialValue, supplier: initSupplier, isActive: initIsActive, is_active: initIsActive }
-          : emptyMedicine
-      );
-      setLocalError(null);
-      setIsCustomSupplier(false);
+    if (!open) return;
+    const initSupplier = initialValue?.supplier || (initialValue as any)?.manufacturer || '';
+    const initIsActive = initialValue
+      ? (initialValue.isActive !== false && (initialValue as any).is_active !== false)
+      : true;
+    setForm(
+      initialValue
+        ? { ...initialValue, supplier: initSupplier, isActive: initIsActive, is_active: initIsActive }
+        : emptyMedicine
+    );
+    setLocalError(null);
+    setIsCustomSupplier(false);
+  }, [open, initialValue]);
 
-      let isMounted = true;
-      const fetchSuppliers = async () => {
-        setLoadingSuppliers(true);
-        try {
-          const [suppliersRes, vendorsRes] = await Promise.allSettled([
-            listPharmacySuppliersApi({ page: 1, size: 200 }),
-            listVendorsApi({ page: 1, size: 200 }),
-          ]);
+  // Fetch pharmacy suppliers once per modal open (do not call /vendors — Pharmacy role gets 403 Forbidden)
+  useEffect(() => {
+    if (!open) return;
+    let isMounted = true;
+    const fetchSuppliers = async () => {
+      setLoadingSuppliers(true);
+      try {
+        const suppliersRes = await listPharmacySuppliersApi({ page: 1, size: 200 });
+        const raw = (suppliersRes as any)?.data ?? suppliersRes;
+        const items = Array.isArray(raw?.items)
+          ? raw.items
+          : Array.isArray(raw)
+            ? raw
+            : Array.isArray(raw?.data)
+              ? raw.data
+              : [];
+        const names: string[] = items
+          .map((it: any) => String(it?.name || it?.supplier_name || it?.vendor_name || '').trim())
+          .filter((name: string) => name && name !== '-' && name !== 'null' && name !== 'undefined');
 
-          const namesSet = new Set<string>();
-          const names: string[] = [];
-
-          const addName = (rawName: any) => {
-            const trimmed = String(rawName || '').trim();
-            if (trimmed && trimmed !== '-' && trimmed !== 'null' && trimmed !== 'undefined' && !namesSet.has(trimmed.toLowerCase())) {
-              namesSet.add(trimmed.toLowerCase());
-              names.push(trimmed);
-            }
-          };
-
-          // 1. Existing medicine manufacturers in catalog & context suppliers
-          (medicines || []).forEach((m) => addName(m.manufacturer || m.supplier));
-          (contextSuppliers || []).forEach((s) => addName(s.name));
-
-          // 2. listPharmacySuppliersApi
-          if (suppliersRes.status === 'fulfilled' && suppliersRes.value) {
-            const raw = (suppliersRes.value as any)?.data ?? suppliersRes.value;
-            const items = Array.isArray(raw?.items) ? raw.items : (Array.isArray(raw) ? raw : (Array.isArray(raw?.data) ? raw.data : []));
-            items.forEach((it: any) => addName(it.name || it.supplier_name || it.vendor_name));
-          }
-
-          // 3. listVendorsApi
-          if (vendorsRes.status === 'fulfilled' && vendorsRes.value) {
-            const raw = (vendorsRes.value as any)?.data ?? vendorsRes.value;
-            const items = Array.isArray(raw?.items) ? raw.items : (Array.isArray(raw) ? raw : (Array.isArray(raw?.data) ? raw.data : []));
-            items.forEach((it: any) => addName(it.name || it.vendor_name || it.supplier_name));
-          }
-
-          if (isMounted) {
-            setSuppliersList(names);
-          }
-        } catch (err) {
-          console.warn('Failed to load suppliers list:', err);
-        } finally {
-          if (isMounted) {
-            setLoadingSuppliers(false);
-          }
+        if (isMounted) {
+          setApiSupplierNames(names);
         }
-      };
+      } catch (err) {
+        console.warn('Failed to load suppliers list:', err);
+      } finally {
+        if (isMounted) {
+          setLoadingSuppliers(false);
+        }
+      }
+    };
 
-      fetchSuppliers();
+    fetchSuppliers();
 
-      return () => {
-        isMounted = false;
-      };
-    }
-  }, [open, initialValue, contextSuppliers, medicines]);
+    return () => {
+      isMounted = false;
+    };
+  }, [open]);
+
+  const suppliersList = useMemo(() => {
+    const namesSet = new Set<string>();
+    const names: string[] = [];
+
+    const addName = (rawName: any) => {
+      const trimmed = String(rawName || '').trim();
+      if (
+        trimmed &&
+        trimmed !== '-' &&
+        trimmed !== 'null' &&
+        trimmed !== 'undefined' &&
+        !namesSet.has(trimmed.toLowerCase())
+      ) {
+        namesSet.add(trimmed.toLowerCase());
+        names.push(trimmed);
+      }
+    };
+
+    (medicines || []).forEach((m) => addName(m.manufacturer || m.supplier));
+    (contextSuppliers || []).forEach((s) => addName(s.name));
+    apiSupplierNames.forEach((n) => addName(n));
+
+    return names;
+  }, [medicines, contextSuppliers, apiSupplierNames]);
 
   useEffect(() => {
     if (localError) {

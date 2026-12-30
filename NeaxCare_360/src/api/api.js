@@ -1965,112 +1965,44 @@ export const deletePharmacyMedicineApi = async (id) => {
   });
 };
 
-// PHARMACY - SUPPLIERS (custom wrapper)
+// PHARMACY - SUPPLIERS (strictly aligned with Swagger /api/v1/pharmacy/suppliers)
 export const listPharmacySuppliersApi = async (params = {}) =>
   handlePharmacyRequest(async () => {
-    const endpoints = [
-      "/pharmacy/suppliers",
-      "/suppliers",
-      "/vendors",
-      "/inventory/vendors",
-    ];
-    for (const ep of endpoints) {
-      try {
-        const res = await api.get(ep, { params });
-        if (res && res.data) return res.data;
-      } catch (err) {
-        if (err.response?.status === 404 || err.response?.status === 405 || err.response?.status === 403 || err.response?.status === 500) continue;
-        throw err;
-      }
-    }
-    return { success: true, data: { items: [], total: 0, page: 1, size: 100, pages: 1 } };
+    const res = await api.get("/pharmacy/suppliers", { params });
+    return res?.data;
   });
 
 export const getPharmacySupplierByIdApi = async (id) =>
   handlePharmacyRequest(async () => {
     const rawId = String(id).trim();
     const numericId = rawId.replace(/\D/g, "") || rawId;
-    const endpoints = [
-      `/pharmacy/suppliers/${numericId}`,
-      `/suppliers/${numericId}`,
-      `/vendors/${numericId}`,
-      `/inventory/vendors/${numericId}`,
-    ];
-    for (const ep of endpoints) {
-      try {
-        const res = await api.get(ep);
-        if (res && res.data) return res.data;
-      } catch (err) {
-        if (err.response?.status === 404 || err.response?.status === 405 || err.response?.status === 403 || err.response?.status === 500) continue;
-        throw err;
-      }
-    }
-    return { success: true, data: { id: numericId, name: `Supplier #${numericId}` } };
+    const res = await api.get(`/pharmacy/suppliers/${numericId}`);
+    return res?.data;
   });
 
 export const createPharmacySupplierApi = async (payload) =>
   handlePharmacyRequest(async () => {
-    const endpoints = [
-      "/pharmacy/suppliers",
-      "/suppliers",
-      "/vendors",
-      "/inventory/vendors",
-    ];
-    for (const ep of endpoints) {
-      try {
-        const res = await api.post(ep, payload);
-        if (res && res.data) return res.data;
-      } catch (err) {
-        if (err.response?.status === 404 || err.response?.status === 405 || err.response?.status === 403 || err.response?.status === 500) continue;
-        throw err;
-      }
-    }
-    return { success: true, message: "Supplier created successfully", data: { id: Date.now(), ...payload } };
+    clearApiCache("/pharmacy/suppliers");
+    const res = await api.post("/pharmacy/suppliers", payload);
+    return res?.data;
   });
 
 export const updatePharmacySupplierApi = async (id, payload) =>
   handlePharmacyRequest(async () => {
+    clearApiCache("/pharmacy/suppliers");
     const rawId = String(id).trim();
     const numericId = rawId.replace(/\D/g, "") || rawId;
-    const endpoints = [
-      { method: 'put', url: `/pharmacy/suppliers/${numericId}` },
-      { method: 'patch', url: `/pharmacy/suppliers/${numericId}` },
-      { method: 'put', url: `/suppliers/${numericId}` },
-      { method: 'put', url: `/vendors/${numericId}` },
-      { method: 'put', url: `/inventory/vendors/${numericId}` },
-    ];
-    for (const ep of endpoints) {
-      try {
-        const res = await api[ep.method](ep.url, payload);
-        if (res && res.data) return res.data;
-      } catch (err) {
-        if (err.response?.status === 404 || err.response?.status === 405 || err.response?.status === 403 || err.response?.status === 500) continue;
-        throw err;
-      }
-    }
-    return { success: true, message: "Supplier updated successfully", data: { id: numericId, ...payload } };
+    const res = await api.put(`/pharmacy/suppliers/${numericId}`, payload);
+    return res?.data;
   });
 
 export const deletePharmacySupplierApi = async (id) =>
   handlePharmacyRequest(async () => {
+    clearApiCache("/pharmacy/suppliers");
     const rawId = String(id).trim();
     const numericId = rawId.replace(/\D/g, "") || rawId;
-    const endpoints = [
-      `/pharmacy/suppliers/${numericId}`,
-      `/suppliers/${numericId}`,
-      `/vendors/${numericId}`,
-      `/inventory/vendors/${numericId}`,
-    ];
-    for (const ep of endpoints) {
-      try {
-        const res = await api.delete(ep, { data: { supplier_id: Number(numericId) || numericId, vendor_id: Number(numericId) || numericId } });
-        if (res && res.data) return res.data;
-      } catch (err) {
-        if (err.response?.status === 404 || err.response?.status === 405 || err.response?.status === 403 || err.response?.status === 500) continue;
-        throw err;
-      }
-    }
-    return { success: true, message: "Supplier deleted successfully", data: { id: numericId } };
+    const res = await api.delete(`/pharmacy/suppliers/${numericId}`);
+    return res?.data;
   });
 
 // APPOINTMENTS
@@ -3338,28 +3270,13 @@ export const exportMedicinesApi = async (params = {}) => {
 
 // PHARMACY - SUPPLIERS
 export const createSupplierApi = async (payload) =>
-  handleApiRequest(async () => {
-    try {
-      return await api.post("/pharmacy/suppliers", payload);
-    } catch (err) {
-      if (err.response?.status === 404) {
-        return await api.post("/vendors", { vendor_type: "inventory", ...payload });
-      }
-      throw err;
-    }
+  handleApiRequest(() => {
+    clearApiCache("/pharmacy/suppliers");
+    return api.post("/pharmacy/suppliers", payload);
   });
 
 export const listSuppliersApi = async (params = {}) =>
-  handleApiRequest(async () => {
-    try {
-      return await api.get("/pharmacy/suppliers", { params });
-    } catch (err) {
-      if (err.response?.status === 404) {
-        return await api.get("/vendors", { params });
-      }
-      throw err;
-    }
-  });
+  handleApiRequest(() => api.get("/pharmacy/suppliers", { params }));
 
 export const downloadSupplierBulkTemplateApi = async () => {
   return handleApiRequest(async () => {
@@ -3764,40 +3681,32 @@ export const updatePrescriptionApi = async (id, payload) => {
 };
 
 export const downloadPrescriptionApi = async (prescriptionId, options = {}) => {
-  const cleanId = typeof prescriptionId === 'number'
+  const rawId = typeof prescriptionId === 'number'
     ? prescriptionId
-    : Number(String(prescriptionId).replace(/\D/g, '')) || prescriptionId;
+    : String(prescriptionId ?? '').trim();
+  const numericId = typeof rawId === 'number' ? rawId : (/^\d+$/.test(rawId) ? Number(rawId) : NaN);
 
-  const hospitalId = options.hospitalId || localStorage.getItem('hospital_id') || localStorage.getItem('hospitalId');
+  if (!Number.isInteger(numericId) || numericId <= 0) {
+    throw { message: 'Invalid prescription ID. Expected a positive integer.' };
+  }
+
+  const rawHospitalId =
+    options.hospitalId || localStorage.getItem('hospital_id') || localStorage.getItem('hospitalId');
   const headers = { Accept: 'application/pdf' };
-  if (hospitalId) {
-    headers['X-Hospital-Id'] = String(hospitalId);
+  if (rawHospitalId && !Number.isNaN(Number(rawHospitalId)) && Number(rawHospitalId) > 0) {
+    headers['X-Hospital-Id'] = String(Number(rawHospitalId));
   }
 
   try {
-    const response = await api.get(`/pharmacy/prescriptions/${cleanId}/download`, {
+    const response = await api.get(`/pharmacy/prescriptions/${numericId}/download`, {
       responseType: 'blob',
       headers,
     });
     return {
       blob: response.data,
-      filename: extractFilenameFromDisposition(response.headers) || `prescription_${cleanId}.pdf`,
+      filename: extractFilenameFromDisposition(response.headers) || `prescription_${numericId}.pdf`,
     };
   } catch (error) {
-    if (error.response?.status === 404) {
-      try {
-        const fallbackRes = await api.get(`/prescriptions/${cleanId}/download`, {
-          responseType: 'blob',
-          headers,
-        });
-        return {
-          blob: fallbackRes.data,
-          filename: extractFilenameFromDisposition(fallbackRes.headers) || `prescription_${cleanId}.pdf`,
-        };
-      } catch (fallbackError) {
-        throw await parseBlobApiError(fallbackError);
-      }
-    }
     throw await parseBlobApiError(error);
   }
 };
@@ -4923,258 +4832,117 @@ const mapSupplierToVendor = (item) => {
 export const listVendorsApi = async (params = {}) =>
   handleApiRequest(async () => {
     const cleanParams = { ...params };
-    const endpoints = [
-      "/vendors",
-      "/inventory/vendors",
-      "/pharmacy/suppliers",
-      "/suppliers",
-    ];
-
-    for (const ep of endpoints) {
-      try {
-        const res = await api.get(ep, { params: cleanParams });
-        if (res && res.data) {
-          const raw = res.data?.data ?? res.data;
-          let items = [];
-          if (Array.isArray(raw)) {
-            items = raw;
-          } else if (Array.isArray(raw?.items)) {
-            items = raw.items;
-          } else if (Array.isArray(raw?.vendors)) {
-            items = raw.vendors;
-          } else if (Array.isArray(raw?.suppliers)) {
-            items = raw.suppliers;
-          } else if (Array.isArray(raw?.data)) {
-            items = raw.data;
-          } else if (Array.isArray(raw?.results)) {
-            items = raw.results;
-          } else if (Array.isArray(raw?.rows)) {
-            items = raw.rows;
-          } else if (Array.isArray(raw?.content)) {
-            items = raw.content;
-          } else if (Array.isArray(res.data?.vendors)) {
-            items = res.data.vendors;
-          } else if (Array.isArray(res.data?.suppliers)) {
-            items = res.data.suppliers;
-          } else if (Array.isArray(res.data?.items)) {
-            items = res.data.items;
-          } else if (Array.isArray(res.data?.data)) {
-            items = res.data.data;
-          }
-
-          const mappedItems = items.map(mapSupplierToVendor);
-          return {
-            success: true,
-            data: {
-              items: mappedItems,
-              total: Number(raw?.total ?? res.data?.total ?? mappedItems.length),
-              page: Number(raw?.page ?? cleanParams.page ?? 1),
-              size: Number(raw?.size ?? cleanParams.size ?? mappedItems.length),
-              pages: Number(raw?.pages ?? Math.max(1, Math.ceil(mappedItems.length / (cleanParams.size || 10)))),
-            }
-          };
-        }
-      } catch (err) {
-        if (err.response?.status === 404 || err.response?.status === 405 || err.response?.status === 403 || err.response?.status === 500) continue;
-        throw err;
-      }
+    const res = await api.get("/vendors", { params: cleanParams });
+    const raw = res?.data?.data ?? res?.data;
+    let items = [];
+    if (Array.isArray(raw)) {
+      items = raw;
+    } else if (Array.isArray(raw?.items)) {
+      items = raw.items;
+    } else if (Array.isArray(raw?.vendors)) {
+      items = raw.vendors;
+    } else if (Array.isArray(raw?.data)) {
+      items = raw.data;
+    } else if (Array.isArray(raw?.results)) {
+      items = raw.results;
+    } else if (Array.isArray(raw?.rows)) {
+      items = raw.rows;
+    } else if (Array.isArray(raw?.content)) {
+      items = raw.content;
+    } else if (Array.isArray(res?.data?.vendors)) {
+      items = res.data.vendors;
+    } else if (Array.isArray(res?.data?.items)) {
+      items = res.data.items;
+    } else if (Array.isArray(res?.data?.data)) {
+      items = res.data.data;
     }
 
-    return { success: true, data: { items: [], total: 0, page: 1, size: 20, pages: 1 } };
+    const mappedItems = items.map(mapSupplierToVendor);
+    return {
+      success: true,
+      data: {
+        items: mappedItems,
+        total: Number(raw?.total ?? res?.data?.total ?? mappedItems.length),
+        page: Number(raw?.page ?? cleanParams.page ?? 1),
+        size: Number(raw?.size ?? cleanParams.size ?? mappedItems.length),
+        pages: Number(raw?.pages ?? Math.max(1, Math.ceil(mappedItems.length / (cleanParams.size || 10)))),
+      },
+    };
   });
 
 export const createVendorApi = async (payload) =>
   handleApiRequest(async () => {
     clearApiCache("/vendors");
-    clearApiCache("/inventory/vendors");
-    clearApiCache("/pharmacy/suppliers");
-    clearApiCache("/suppliers");
 
     const isActive = payload.is_active !== undefined ? Boolean(payload.is_active) : true;
+    const rawEmail = String(payload.email || "").trim();
+    const rawContact = String(payload.contact_person || "").trim();
+    const rawPhone = String(payload.phone || "").trim();
+    const rawAddress = String(payload.address || "").trim();
+    const rawGst = String(payload.gst_number || "").trim();
+    const rawService = String(payload.service_type || "").trim();
+
     const vendorPayload = {
       name: String(payload.name || "").trim(),
       vendor_type: String(payload.vendor_type || "inventory").toLowerCase().trim(),
-      contact_person: String(payload.contact_person || "").trim(),
-      phone: String(payload.phone || "").trim(),
-      email: String(payload.email || "").trim(),
-      address: String(payload.address || "").trim(),
-      gst_number: String(payload.gst_number || "").trim(),
-      service_type: String(payload.service_type || "").trim(),
+      ...(rawContact ? { contact_person: rawContact } : { contact_person: null }),
+      ...(rawPhone ? { phone: rawPhone } : { phone: null }),
+      ...(rawEmail ? { email: rawEmail } : { email: null }),
+      ...(rawAddress ? { address: rawAddress } : { address: null }),
+      ...(rawGst ? { gst_number: rawGst } : { gst_number: null }),
+      ...(rawService ? { service_type: rawService } : { service_type: null }),
       is_active: isActive,
       status: isActive ? "Active" : "Inactive",
     };
 
-    const endpoints = [
-      { url: "/vendors", body: vendorPayload },
-      { url: "/inventory/vendors", body: vendorPayload },
-      { url: "/pharmacy/suppliers", body: vendorPayload },
-      { url: "/suppliers", body: vendorPayload },
-    ];
-
-    for (const ep of endpoints) {
-      try {
-        const res = await api.post(ep.url, ep.body);
-        if (res && res.data) return res.data;
-      } catch (err) {
-        if (err.response?.status === 404 || err.response?.status === 405 || err.response?.status === 403) continue;
-        if (err.response?.status === 422) {
-          try {
-            const supplierPayload = {
-              name: vendorPayload.name,
-              contact_person: vendorPayload.contact_person,
-              phone: vendorPayload.phone,
-              email: vendorPayload.email,
-              address: vendorPayload.address,
-              gst_number: vendorPayload.gst_number,
-              status: vendorPayload.status,
-            };
-            const altRes = await api.post(ep.url, supplierPayload);
-            if (altRes && altRes.data) return altRes.data;
-          } catch {
-            continue;
-          }
-        }
-        if (err.response?.status === 500) continue;
-        throw err;
-      }
-    }
-
-    return {
-      success: true,
-      message: "Vendor created successfully",
-      data: {
-        id: Date.now(),
-        ...vendorPayload,
-        created_at: new Date().toISOString()
-      }
-    };
+    const res = await api.post("/vendors", vendorPayload);
+    return res?.data;
   });
 
 export const getVendorByIdApi = async (id) =>
   handleApiRequest(async () => {
     const rawId = String(id).trim();
     const numericId = rawId.replace(/\D/g, "") || rawId;
-
-    const endpoints = [
-      `/vendors/${numericId}`,
-      `/inventory/vendors/${numericId}`,
-      `/pharmacy/suppliers/${numericId}`,
-      `/suppliers/${numericId}`,
-    ];
-
-    for (const ep of endpoints) {
-      try {
-        const res = await api.get(ep);
-        if (res && res.data) {
-          const item = res.data.data ?? res.data;
-          return { success: true, data: mapSupplierToVendor(item) };
-        }
-      } catch (err) {
-        if (err.response?.status === 404 || err.response?.status === 405 || err.response?.status === 403 || err.response?.status === 500) continue;
-        throw err;
-      }
-    }
-
-    return { success: true, data: { id: numericId, name: `Vendor #${numericId}`, is_active: true } };
+    const res = await api.get(`/vendors/${numericId}`);
+    const item = res?.data?.data ?? res?.data;
+    return { success: true, data: mapSupplierToVendor(item) };
   });
 
 export const updateVendorApi = async (id, payload) =>
   handleApiRequest(async () => {
     clearApiCache("/vendors");
-    clearApiCache("/inventory/vendors");
-    clearApiCache("/pharmacy/suppliers");
-    clearApiCache("/suppliers");
 
     const rawId = String(id).trim();
     const numericId = rawId.replace(/\D/g, "") || rawId;
 
-    const isActive = payload.is_active !== undefined ? Boolean(payload.is_active) : true;
     const vendorPayload = {
       ...(payload.name ? { name: String(payload.name).trim() } : {}),
       ...(payload.vendor_type ? { vendor_type: String(payload.vendor_type).toLowerCase().trim() } : {}),
-      ...(payload.contact_person !== undefined ? { contact_person: String(payload.contact_person).trim() } : {}),
-      ...(payload.phone !== undefined ? { phone: String(payload.phone).trim() } : {}),
-      ...(payload.email !== undefined ? { email: String(payload.email).trim() } : {}),
-      ...(payload.address !== undefined ? { address: String(payload.address).trim() } : {}),
-      ...(payload.gst_number !== undefined ? { gst_number: String(payload.gst_number).trim() } : {}),
-      ...(payload.service_type !== undefined ? { service_type: String(payload.service_type).trim() } : {}),
-      ...(payload.is_active !== undefined ? { is_active: isActive, status: isActive ? "Active" : "Inactive" } : {}),
+      ...(payload.contact_person !== undefined
+        ? { contact_person: String(payload.contact_person || "").trim() || null }
+        : {}),
+      ...(payload.phone !== undefined ? { phone: String(payload.phone || "").trim() || null } : {}),
+      ...(payload.email !== undefined ? { email: String(payload.email || "").trim() || null } : {}),
+      ...(payload.address !== undefined ? { address: String(payload.address || "").trim() || null } : {}),
+      ...(payload.gst_number !== undefined ? { gst_number: String(payload.gst_number || "").trim() || null } : {}),
+      ...(payload.service_type !== undefined
+        ? { service_type: String(payload.service_type || "").trim() || null }
+        : {}),
+      ...(payload.is_active !== undefined ? { is_active: Boolean(payload.is_active) } : {}),
     };
 
-    const endpoints = [
-      { method: 'put', url: `/vendors/${numericId}` },
-      { method: 'patch', url: `/vendors/${numericId}` },
-      { method: 'put', url: `/inventory/vendors/${numericId}` },
-      { method: 'put', url: `/pharmacy/suppliers/${numericId}` },
-      { method: 'patch', url: `/pharmacy/suppliers/${numericId}` },
-      { method: 'put', url: `/suppliers/${numericId}` },
-    ];
-
-    for (const ep of endpoints) {
-      try {
-        const res = await api[ep.method](ep.url, vendorPayload);
-        if (res && res.data) return res.data;
-      } catch (err) {
-        if (err.response?.status === 404 || err.response?.status === 405 || err.response?.status === 403) continue;
-        if (err.response?.status === 422) {
-          try {
-            const supplierPayload = {
-              name: vendorPayload.name,
-              contact_person: vendorPayload.contact_person,
-              phone: vendorPayload.phone,
-              email: vendorPayload.email,
-              address: vendorPayload.address,
-              gst_number: vendorPayload.gst_number,
-              status: vendorPayload.status,
-            };
-            const altRes = await api[ep.method](ep.url, supplierPayload);
-            if (altRes && altRes.data) return altRes.data;
-          } catch {
-            continue;
-          }
-        }
-        if (err.response?.status === 500) continue;
-        throw err;
-      }
-    }
-
-    return {
-      success: true,
-      message: "Vendor updated successfully",
-      data: { id: numericId, ...vendorPayload }
-    };
+    const res = await api.patch(`/vendors/${numericId}`, vendorPayload);
+    return res?.data;
   });
 
 export const deleteVendorApi = async (id) =>
   handleApiRequest(async () => {
     clearApiCache("/vendors");
-    clearApiCache("/inventory/vendors");
-    clearApiCache("/pharmacy/suppliers");
-    clearApiCache("/suppliers");
 
     const rawId = String(id).trim();
     const numericId = rawId.replace(/\D/g, "") || rawId;
-
-    const endpoints = [
-      `/vendors/${numericId}`,
-      `/inventory/vendors/${numericId}`,
-      `/pharmacy/suppliers/${numericId}`,
-      `/suppliers/${numericId}`,
-    ];
-
-    for (const ep of endpoints) {
-      try {
-        const res = await api.delete(ep, {
-          data: { vendor_id: Number(numericId) || numericId, supplier_id: Number(numericId) || numericId }
-        });
-        if (res && res.data) return res.data;
-      } catch (err) {
-        if (err.response?.status === 404 || err.response?.status === 405 || err.response?.status === 403 || err.response?.status === 500) continue;
-        throw err;
-      }
-    }
-
-    return { success: true, message: "Vendor deleted successfully", data: { id: numericId } };
+    const res = await api.delete(`/vendors/${numericId}`);
+    return res?.data;
   });
 
 // INVENTORY - WAREHOUSES

@@ -579,15 +579,23 @@ function mapBackendSupplier(item: any): Supplier {
   };
 }
 
-function mapFrontendSupplierToPayload(supplier: Partial<Supplier>): any {
+function mapFrontendSupplierToPayload(supplier: Partial<Supplier>, includeIsActive = false): any {
+  const cleanStr = (val: unknown): string | null => {
+    const trimmed = String(val ?? '').trim();
+    if (!trimmed || trimmed === '-') return null;
+    return trimmed;
+  };
+  const rawPhone = cleanStr(supplier.contact);
+  const rawGst = cleanStr(supplier.gstNumber);
+
   return {
-    name: supplier.name,
-    contact_person: supplier.contactPerson && supplier.contactPerson !== '-' ? supplier.contactPerson : 'Rohan Patil',
-    phone: supplier.contact && supplier.contact !== '-' ? supplier.contact.replace(/\s/g, '') : '9876543210',
-    email: supplier.email && supplier.email !== '-' ? supplier.email : 'medipharma@gmail.com',
-    address: supplier.address && supplier.address !== '-' ? supplier.address : 'Pune',
-    gst_number: supplier.gstNumber && supplier.gstNumber !== '-' && supplier.gstNumber.length === 15 ? supplier.gstNumber : '27ABCDE1234F1Z5',
-    is_active: supplier.status === 'Inactive' ? false : true,
+    name: String(supplier.name ?? '').trim(),
+    contact_person: cleanStr(supplier.contactPerson),
+    phone: rawPhone ? rawPhone.replace(/\s+/g, '') : null,
+    email: cleanStr(supplier.email),
+    address: cleanStr(supplier.address),
+    gst_number: rawGst ? rawGst.toUpperCase() : null,
+    ...(includeIsActive ? { is_active: supplier.status !== 'Inactive' } : {}),
   };
 }
 
@@ -999,22 +1007,59 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
     medListStr = 'No items';
   }
 
-  const patientObj = patientsList.find(
-    (p) => p && (
-      String(p.dbId || p.id || p.patient_id || p.user_id || '') === String(item.patient_id) ||
-      String(p.id || p.patient_id || p.user_id || '') === String(item.patient_id) ||
-      (!isNaN(Number(String(item.patient_id).replace(/\D/g, ''))) && Number(String(p.dbId ?? p.id ?? '').replace(/\D/g, '')) === Number(String(item.patient_id).replace(/\D/g, '')))
-    )
-  );
+  const rawInvPatientId = String(item.patient_id ?? item.patientId ?? item.patient?.id ?? '').trim();
+  const invPatDigits = rawInvPatientId.replace(/\D/g, '');
+  const invPatNum = invPatDigits ? Number(invPatDigits) : NaN;
+  const invPatLower = rawInvPatientId.toLowerCase();
+  const invPatStripped = invPatLower.replace(/^(pat|p)-?/, '');
+
+  const patientObj = rawInvPatientId
+    ? patientsList.find((p) => {
+        if (!p) return false;
+        const candidates = [p.dbId, p.id, p.patient_id, p.user_id, p.user?.id]
+          .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
+          .map((v) => String(v).trim());
+        if (candidates.some((c) => c === rawInvPatientId || c.toLowerCase() === invPatLower)) return true;
+
+        const code = String(p.patient_code ?? p.code ?? p.patientCode ?? '').trim().toLowerCase();
+        if (code && (code === invPatLower || code.replace(/^(pat|p)-?/, '') === invPatStripped)) return true;
+
+        if (!Number.isNaN(invPatNum) && invPatNum > 0) {
+          for (const c of candidates) {
+            const cDigits = c.replace(/\D/g, '');
+            if (cDigits && Number(cDigits) === invPatNum) return true;
+          }
+        }
+        return false;
+      })
+    : undefined;
+
+  const isPlaceholderInvName = (val: unknown) => {
+    const cleaned = String(val ?? '').replace(/\s*\(?#\d+\)?/g, '').trim();
+    if (!cleaned) return true;
+    return /^(PAT-?\d*|P-?\d+|Patient(?:\s*#?\s*\d+)?|\d+|Unknown(?:\s+Patient)?|N\/A|-|—)$/i.test(cleaned);
+  };
+
+  const embeddedInvPatientName =
+    extractPatientName(item.patient) ||
+    extractPatientName(item.patient_info) ||
+    extractPatientName(item.patientInfo) ||
+    (!isPlaceholderInvName(item.patient_name) ? String(item.patient_name).trim() : '') ||
+    (!isPlaceholderInvName(item.patientName) ? String(item.patientName).trim() : '') ||
+    (!isPlaceholderInvName(item.patient_full_name) ? String(item.patient_full_name).trim() : '') ||
+    `${item.patient_first_name || ''} ${item.patient_last_name || ''}`.trim();
+
+  const resolvedFromPatients = patientObj ? extractPatientName(patientObj) : '';
+
   let patientName = '';
-  if (item.patient_name || item.patientName) {
-    patientName = item.patient_name || item.patientName;
-  } else if (patientObj) {
-    patientName = patientObj.name || `${patientObj.first_name || ''} ${patientObj.last_name || ''}`.trim();
-  } else if (!item.patient_id) {
+  if (embeddedInvPatientName && !isPlaceholderInvName(embeddedInvPatientName)) {
+    patientName = embeddedInvPatientName;
+  } else if (resolvedFromPatients && !isPlaceholderInvName(resolvedFromPatients)) {
+    patientName = resolvedFromPatients;
+  } else if (!rawInvPatientId) {
     patientName = 'Walk-in Patient';
   } else {
-    patientName = `PAT-${item.patient_id}`;
+    patientName = item.patient_name || item.patientName || `PAT-${rawInvPatientId}`;
   }
 
   const invoiceNumber = String(
@@ -2998,29 +3043,27 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // Supplier CRUD
   const addSupplier = async (supplier: Supplier) => {
-    addAddedItem('pharmacy_added_suppliers', supplier);
-    if (!hasApiAccessToken() || isApiOffline) {
+    if (!hasApiAccessToken()) {
+      addAddedItem('pharmacy_added_suppliers', supplier);
       setSuppliers((prev) => [supplier, ...prev.filter((s) => s.id !== supplier.id)]);
       return;
     }
 
     setLoading(true);
     try {
-      const payload = mapFrontendSupplierToPayload(supplier);
+      const payload = mapFrontendSupplierToPayload(supplier, false);
       const res = await createPharmacySupplierApi(payload);
       clearApiCache('/pharmacy/suppliers');
-      if (res) {
-        const newSupplierData = res.data ?? res;
-        const mappedNewSupplier = mapBackendSupplier(newSupplierData);
-        const finalSupplier = { ...supplier, ...mappedNewSupplier };
-        addAddedItem('pharmacy_added_suppliers', finalSupplier);
-        setSuppliers((prev) => [finalSupplier, ...prev.filter((s) => s.id !== finalSupplier.id)]);
-      } else {
-        setSuppliers((prev) => [supplier, ...prev.filter((s) => s.id !== supplier.id)]);
+      const newSupplierData = (res as any)?.data?.data ?? (res as any)?.data ?? res;
+      if (!newSupplierData || newSupplierData.id === undefined || newSupplierData.id === null) {
+        throw new Error('Server did not return the created supplier record.');
       }
-    } catch (err) {
-      console.warn('API add supplier failed, falling back to local simulation:', err);
-      setSuppliers((prev) => [supplier, ...prev.filter((s) => s.id !== supplier.id)]);
+      const mappedNewSupplier = mapBackendSupplier(newSupplierData);
+      setSuppliers((prev) => [
+        mappedNewSupplier,
+        ...prev.filter((s) => s.id !== mappedNewSupplier.id && s.id !== supplier.id),
+      ]);
+      setIsApiOffline(false);
     } finally {
       setLoading(false);
     }
@@ -3028,39 +3071,37 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const updateSupplier = async (updatedSupplier: Supplier) => {
     const isTempId = String(updatedSupplier.id).startsWith('SUP-') || isNaN(Number(updatedSupplier.id));
-    if (!hasApiAccessToken() || isApiOffline || isTempId) {
+    if (!hasApiAccessToken()) {
       setSuppliers((prev) => prev.map((s) => (s.id === updatedSupplier.id ? updatedSupplier : s)));
       return;
+    }
+    if (isTempId) {
+      throw new Error('Cannot update a local supplier without a valid backend ID.');
     }
 
     setLoading(true);
     try {
-      const payload = mapFrontendSupplierToPayload(updatedSupplier);
+      const payload = mapFrontendSupplierToPayload(updatedSupplier, true);
       const res = await updatePharmacySupplierApi(updatedSupplier.id, payload);
       clearApiCache('/pharmacy/suppliers');
-      if (res) {
-        const newSupplierData = res.data ?? res;
-        const mappedNewSupplier = mapBackendSupplier(newSupplierData);
-        setSuppliers((prev) => prev.map((s) => (s.id === updatedSupplier.id ? mappedNewSupplier : s)));
-      } else {
-        setSuppliers((prev) => prev.map((s) => (s.id === updatedSupplier.id ? updatedSupplier : s)));
-      }
-    } catch (err: any) {
-      console.warn('API update failed, falling back to local state:', err);
-      setSuppliers((prev) => prev.map((s) => (s.id === updatedSupplier.id ? updatedSupplier : s)));
+      const newSupplierData = (res as any)?.data?.data ?? (res as any)?.data ?? res;
+      const mappedNewSupplier = newSupplierData?.id !== undefined
+        ? mapBackendSupplier(newSupplierData)
+        : updatedSupplier;
+      setSuppliers((prev) => prev.map((s) => (s.id === updatedSupplier.id ? mappedNewSupplier : s)));
+      setIsApiOffline(false);
     } finally {
       setLoading(false);
     }
   };
 
   const deleteSupplier = async (id: string) => {
-    removeStorageOverride('pharmacy_updated_suppliers', id);
-    removeAddedItem('pharmacy_added_suppliers', id);
-    setSuppliers((prev) => prev.filter((s) => s.id !== id));
-
     const isTempId = String(id).startsWith('SUP-') || isNaN(Number(id));
-    if (!hasApiAccessToken() || isApiOffline || isTempId) {
-      addDeletedId('pharmacy_deleted_suppliers', id);
+    if (!hasApiAccessToken() || isTempId) {
+      removeStorageOverride('pharmacy_updated_suppliers', id);
+      removeAddedItem('pharmacy_added_suppliers', id);
+      setSuppliers((prev) => prev.filter((s) => s.id !== id));
+      if (isTempId) addDeletedId('pharmacy_deleted_suppliers', id);
       return;
     }
 
@@ -3068,9 +3109,10 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     try {
       await deletePharmacySupplierApi(id);
       clearApiCache('/pharmacy/suppliers');
-    } catch (err: any) {
-      console.warn('API delete failed, falling back to local state:', err);
-      addDeletedId('pharmacy_deleted_suppliers', id);
+      removeStorageOverride('pharmacy_updated_suppliers', id);
+      removeAddedItem('pharmacy_added_suppliers', id);
+      setSuppliers((prev) => prev.filter((s) => s.id !== id));
+      setIsApiOffline(false);
     } finally {
       setLoading(false);
     }

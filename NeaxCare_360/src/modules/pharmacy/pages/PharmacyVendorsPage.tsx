@@ -401,7 +401,9 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
       onVendorsChange?.();
     } catch (err) {
       console.warn('Backend API save issue:', err);
-      setValidationError(getApiErrorMessage(err) || 'Failed to save vendor.');
+      const errMsg = getApiErrorMessage(err) || 'Failed to save vendor.';
+      setValidationError(errMsg);
+      toast.error(errMsg);
     } finally {
       setSaving(false);
     }

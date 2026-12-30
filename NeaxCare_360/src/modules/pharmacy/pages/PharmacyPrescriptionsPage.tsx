@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X, CheckCircle, AlertCircle, ShoppingCart, ClipboardList, Clock } from 'lucide-react';
+import { X, CheckCircle, AlertCircle, ShoppingCart, ClipboardList, Clock, Download, Loader2 } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { StatCard } from '@/components/cards/StatCard';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -9,6 +9,8 @@ import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { resolvePositiveDbId, sanitizeBatchNumber } from '../services/pharmacyInvoicePayload';
+import { downloadPrescriptionApi } from '@/api/api';
+import { useToast } from '@/hooks/useToast';
 import type { Prescription } from '../types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
@@ -27,12 +29,14 @@ import {
 
 export function PharmacyPrescriptionsPage() {
   const { t } = useTranslation();
+  const { toast } = useToast();
   const { medicines, prescriptions, patients, doctors, getPrescription, loadAllData, loading } = usePharmacy();
   const { role } = useParams<{ role: string }>();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [selected, setSelected] = useState<Prescription | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   useEffect(() => {
     loadAllData({ force: true });
@@ -178,6 +182,64 @@ export function PharmacyPrescriptionsPage() {
       } catch (err) {
         console.warn(`Failed to fetch prescription details for ID ${row.id}:`, err);
       }
+    }
+  };
+
+  const handleDownloadPrescription = async (row: Prescription) => {
+    const matched = prescriptions.find((p) => p.id === row.id);
+    const numericId =
+      resolvePositiveDbId(row.dbId) ??
+      resolvePositiveDbId(matched?.dbId) ??
+      resolvePositiveDbId(row.id);
+
+    if (!numericId) {
+      toast.error(
+        t('pharmacyPrescriptions.messages.invalidIdForDownload', 'Unable to download prescription: missing numeric prescription ID.')
+      );
+      return;
+    }
+
+    setDownloadingId(row.id);
+    try {
+      const result = await downloadPrescriptionApi(numericId);
+      const blob = result?.blob;
+      if (!(blob instanceof Blob) || blob.size === 0) {
+        throw { message: 'Received empty PDF file from server.' };
+      }
+
+      if (blob.type && blob.type.includes('json')) {
+        const text = await blob.text();
+        let errMessage = 'Failed to download prescription PDF.';
+        try {
+          const parsed = JSON.parse(text);
+          errMessage = parsed?.message || parsed?.detail || errMessage;
+        } catch {
+          // Keep default error message
+        }
+        throw { message: errMessage };
+      }
+
+      const filename = result?.filename || `prescription_${row.id || numericId}.pdf`;
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+
+      toast.success(
+        t('pharmacyPrescriptions.messages.downloadSuccess', `Prescription downloaded successfully (${row.id}).`)
+      );
+    } catch (err: any) {
+      const message =
+        (typeof err?.detail === 'string' && err.detail) ||
+        err?.message ||
+        t('pharmacyPrescriptions.messages.downloadError', 'Failed to download prescription PDF.');
+      toast.error(message);
+    } finally {
+      setDownloadingId((prev) => (prev === row.id ? null : prev));
     }
   };
 
@@ -348,11 +410,27 @@ export function PharmacyPrescriptionsPage() {
             key: 'actions',
             header: t('pharmacyPrescriptions.table.actions', 'Actions'),
             render: (row) => (
-              <ViewActionButton
-                onClick={() => handleViewDetails(row)}
-                title={t('pharmacyPrescriptions.table.viewDetails', 'View Details')}
-                size={12}
-              />
+              <div className="flex items-center gap-1.5">
+                <ViewActionButton
+                  onClick={() => handleViewDetails(row)}
+                  title={t('pharmacyPrescriptions.table.viewDetails', 'View Details')}
+                  size={12}
+                />
+                <button
+                  type="button"
+                  onClick={() => handleDownloadPrescription(row)}
+                  disabled={downloadingId === row.id}
+                  title={t('common.download', 'Download')}
+                  aria-label={t('common.download', 'Download')}
+                  className="p-1.5 rounded-lg border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {downloadingId === row.id ? (
+                    <Loader2 size={12} className="animate-spin" />
+                  ) : (
+                    <Download size={12} />
+                  )}
+                </button>
+              </div>
             ),
           },
         ]}
@@ -409,24 +487,40 @@ export function PharmacyPrescriptionsPage() {
                 {t('pharmacyPrescriptions.details.notes', 'Notes')}: <span className="text-neutral-900 dark:text-white"><ExpandableText text={selected.notes || '—'} maxLength={100} /></span>
               </p>
 
-              <div className="flex items-center justify-between pt-2 border-t border-neutral-200 dark:border-white/10">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-neutral-200 dark:border-white/10">
                 <div>
                   <span className="text-neutral-500 dark:text-neutral-400 mr-2 text-[10px] uppercase font-bold">{t('pharmacyPrescriptions.table.status', 'Status')}:</span>
                   <StatusBadge status={selected.status} />
                 </div>
-                {selected.status !== 'Completed' && (
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      handleValidateAndBill(selected);
-                      setSelected(null);
-                    }}
-                    className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-white font-bold text-xs shadow-md cursor-pointer"
+                    onClick={() => handleDownloadPrescription(selected)}
+                    disabled={downloadingId === selected.id}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-bold text-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <ShoppingCart size={13} />
-                    {t('pharmacyPrescriptions.table.validateAndBill', 'Validate & Create Bill')}
+                    {downloadingId === selected.id ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <Download size={13} />
+                    )}
+                    {t('common.download', 'Download')}
                   </button>
-                )}
+                  {selected.status !== 'Completed' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleValidateAndBill(selected);
+                        setSelected(null);
+                      }}
+                      className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 font-bold text-xs shadow-md cursor-pointer"
+                      style={{ color: '#ffffff' }}
+                    >
+                      <ShoppingCart size={13} />
+                      {t('pharmacyPrescriptions.table.validateAndBill', 'Validate & Create Bill')}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>

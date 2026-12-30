@@ -75,12 +75,12 @@ function mapSupplier(item: any): Supplier {
 
 function toSupplierPayload(supplier: Supplier): Partial<any> {
   return {
-    name: supplier.name,
-    contact_person: supplier.contactPerson || 'Rohan Patil',
-    phone: supplier.contact || '9876543210',
-    email: supplier.email || 'medipharma@gmail.com',
-    address: supplier.address || 'Pune',
-    gst_number: supplier.gstNumber || '27ABCDE1234F1Z5',
+    name: String(supplier.name ?? '').trim(),
+    contact_person: supplier.contactPerson?.trim() || null,
+    phone: supplier.contact?.trim() || null,
+    email: supplier.email?.trim() || null,
+    address: supplier.address?.trim() || null,
+    gst_number: supplier.gstNumber?.trim() || null,
   };
 }
 
@@ -272,7 +272,7 @@ export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPag
       email,
       address,
       gstNumber: gstNumber.toUpperCase(),
-      id: form.id || `SUP-${Date.now()}`
+      id: form.id || '',
     };
     setSaving(true);
     setPageError(null);
@@ -504,20 +504,20 @@ export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPag
             const cols = row.map((c: any) => String(c ?? '').trim());
             const name = (nameIdx >= 0 ? cols[nameIdx] : cols[0]) || '';
             if (name && name.toLowerCase() !== 'name' && name.toLowerCase() !== 'supplier name' && name.toLowerCase() !== 'supplier') {
-              const contactPerson = (personIdx >= 0 ? cols[personIdx] : cols[1]) || 'Rohan Patil';
-              const contact = (phoneIdx >= 0 ? cols[phoneIdx] : cols[2]) || '9876543210';
-              const email = (emailIdx >= 0 ? cols[emailIdx] : cols[3]) || 'medipharma@gmail.com';
-              const address = (addrIdx >= 0 ? cols[addrIdx] : cols[4]) || 'Pune';
-              const gstNumber = (gstIdx >= 0 ? cols[gstIdx] : cols[5]) || '27ABCDE1234F1Z5';
+              const contactPerson = (personIdx >= 0 ? cols[personIdx] : cols[1]) || '';
+              const contact = (phoneIdx >= 0 ? cols[phoneIdx] : cols[2]) || '';
+              const email = (emailIdx >= 0 ? cols[emailIdx] : cols[3]) || '';
+              const address = (addrIdx >= 0 ? cols[addrIdx] : cols[4]) || '';
+              const gstNumber = (gstIdx >= 0 ? cols[gstIdx] : cols[5]) || '';
 
               newRows.push({
                 id: `SUP-${Date.now()}-${i}-${Math.floor(Math.random() * 1000)}`,
                 name: name.trim(),
-                contactPerson: contactPerson.trim() || 'Rohan Patil',
-                contact: contact.trim() || '9876543210',
-                email: email.trim() || 'medipharma@gmail.com',
-                address: address.trim() || 'Pune',
-                gstNumber: gstNumber.trim().toUpperCase() || '27ABCDE1234F1Z5',
+                contactPerson: contactPerson.trim(),
+                contact: contact.trim(),
+                email: email.trim(),
+                address: address.trim(),
+                gstNumber: gstNumber.trim().toUpperCase(),
               });
             }
           }
@@ -779,13 +779,13 @@ export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPag
     try {
       for (const r of validRows) {
         const payload: Supplier = {
-          id: `SUP-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          id: '',
           name: r.name.trim(),
-          contactPerson: r.contactPerson.trim() || 'Rohan Patil',
-          contact: r.contact.trim() || '9876543210',
-          email: r.email.trim() || 'medipharma@gmail.com',
-          address: r.address.trim() || 'Pune',
-          gstNumber: r.gstNumber.trim().toUpperCase() || '27ABCDE1234F1Z5',
+          contactPerson: r.contactPerson.trim(),
+          contact: r.contact.trim(),
+          email: r.email.trim(),
+          address: r.address.trim(),
+          gstNumber: r.gstNumber.trim().toUpperCase(),
           totalOrders: 0,
           status: 'Active',
         };

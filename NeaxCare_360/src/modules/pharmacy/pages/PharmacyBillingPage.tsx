@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../i18n';
 import { translatePharmacyStatus } from '../i18n';
@@ -17,7 +17,7 @@ import {
   resolvePositiveDbId,
   sanitizeBatchNumber,
 } from '../services/pharmacyInvoicePayload';
-import { getApiErrorMessage, getInvoiceByIdApi, downloadPharmacyInvoiceApi, hasApiAccessToken } from '@/api/api';
+import { getApiErrorMessage, getInvoiceByIdApi, downloadPharmacyInvoiceApi, getPatientByIdApi, hasApiAccessToken } from '@/api/api';
 import { isBrowserOffline } from '@/utils/networkConnectivity';
 import {
   drainOfflineSyncQueue,
@@ -289,11 +289,169 @@ function getMedicineExpiryDetails(medicine: any): {
   return { isExpired, isExpiringSoon, daysLeft, formattedExpiryDate };
 }
 
+const PLACEHOLDER_PATIENT_NAME_RE = /^(PAT-?\d*|P-?\d+|Patient(?:\s*#?\s*\d+)?|\d+|Unknown(?:\s+Patient)?|N\/A|-|—)$/i;
+
+const isPlaceholderPatientName = (name: unknown): boolean => {
+  const cleaned = String(name ?? '').replace(/\s*\(?#\d+\)?/g, '').trim();
+  if (!cleaned) return true;
+  return PLACEHOLDER_PATIENT_NAME_RE.test(cleaned);
+};
+
+const extractFullPatientName = (p: any): string => {
+  if (!p) return '';
+  if (typeof p === 'string') return p.trim();
+  const explicit = p.name || p.full_name || p.patient_name || p.patientName;
+  if (explicit && typeof explicit === 'string' && !isPlaceholderPatientName(explicit)) {
+    return explicit.trim();
+  }
+  const fName = p.first_name || p.firstName || p.user?.first_name || p.user?.firstName || '';
+  const lName = p.last_name || p.lastName || p.user?.last_name || p.user?.lastName || '';
+  const combined = `${fName} ${lName}`.trim();
+  if (combined && !isPlaceholderPatientName(combined)) return combined;
+  const userFull = p.user?.name || p.user?.full_name || '';
+  if (userFull && !isPlaceholderPatientName(userFull)) return String(userFull).trim();
+  return '';
+};
+
+const findPatientByIdentifier = (patientsList: any[], rawPatientId: unknown): any | undefined => {
+  const rawId = String(rawPatientId ?? '').trim();
+  if (!rawId) return undefined;
+  const cleanDigits = rawId.replace(/\D/g, '');
+  const numericId = /^\d+$/.test(cleanDigits) ? Number(cleanDigits) : NaN;
+  const lowerRaw = rawId.toLowerCase();
+  const lowerStripped = lowerRaw.replace(/^(pat|p)-?/, '');
+
+  return patientsList.find((p) => {
+    if (!p) return false;
+    const candidates = [p.dbId, p.id, p.patient_id, p.user_id, p.user?.id]
+      .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
+      .map((v) => String(v).trim());
+    if (candidates.some((c) => c === rawId || c.toLowerCase() === lowerRaw)) return true;
+
+    const code = String(p.patient_code ?? p.code ?? p.patientCode ?? '').trim().toLowerCase();
+    if (code && (code === lowerRaw || code.replace(/^(pat|p)-?/, '') === lowerStripped)) return true;
+
+    if (!Number.isNaN(numericId) && numericId > 0) {
+      for (const c of candidates) {
+        const cDigits = c.replace(/\D/g, '');
+        if (cDigits && Number(cDigits) === numericId) return true;
+      }
+    }
+    return false;
+  });
+};
+
 export function PharmacyBillingPage() {
   const { t } = useTranslation();
   const { medicines, invoices, addInvoice, updateInvoice, deleteInvoice, patients, prescriptions, loadAllData } = usePharmacy();
   const location = useLocation();
   const { toast } = useToast();
+
+  const [resolvedPatientNamesById, setResolvedPatientNamesById] = useState<Record<string, string>>({});
+  const fetchedMissingPatientIdsRef = useRef<Set<number>>(new Set());
+
+  const resolveInvoicePatientName = useCallback(
+    (
+      invoiceLike: { patientId?: unknown; patient_id?: unknown; patientName?: unknown; patient_name?: unknown; patient?: unknown; prescriptionId?: unknown; prescription_id?: unknown },
+      overrideName?: string
+    ): string => {
+      const cleanedOverride = String(overrideName ?? '').replace(/\s*\(?#\d+\)?/g, '').trim();
+      if (cleanedOverride && !isPlaceholderPatientName(cleanedOverride)) {
+        return cleanedOverride;
+      }
+
+      const embedded = extractFullPatientName(invoiceLike?.patient);
+      if (embedded) return embedded;
+
+      const rawInvName = String(invoiceLike?.patientName ?? invoiceLike?.patient_name ?? '').replace(/\s*\(?#\d+\)?/g, '').trim();
+      if (rawInvName && !isPlaceholderPatientName(rawInvName)) {
+        return rawInvName;
+      }
+
+      const rawPatientId = invoiceLike?.patientId ?? invoiceLike?.patient_id;
+      const numericPid = resolvePositiveDbId(rawPatientId);
+
+      if (numericPid && resolvedPatientNamesById[String(numericPid)]) {
+        return resolvedPatientNamesById[String(numericPid)];
+      }
+
+      const matchedPatient = findPatientByIdentifier(patients, rawPatientId);
+      const fromPatients = extractFullPatientName(matchedPatient);
+      if (fromPatients) return fromPatients;
+
+      const rawPresId = invoiceLike?.prescriptionId ?? invoiceLike?.prescription_id;
+      const presObj = prescriptions.find((pr) => {
+        if (!pr) return false;
+        if (rawPresId != null && rawPresId !== '') {
+          const presDigits = String(rawPresId).replace(/\D/g, '');
+          if (String(pr.dbId ?? '') === String(rawPresId) || String(pr.id) === String(rawPresId)) return true;
+          if (presDigits && pr.dbId && String(pr.dbId) === presDigits) return true;
+        }
+        return false;
+      }) || (numericPid ? prescriptions.find((pr) => pr?.patientId === numericPid && !isPlaceholderPatientName(pr.patientName)) : undefined);
+
+      const fromPrescription = presObj?.patientName
+        ? String(presObj.patientName).replace(/\s*\(?#\d+\)?/g, '').trim()
+        : '';
+      if (fromPrescription && !isPlaceholderPatientName(fromPrescription)) {
+        return fromPrescription;
+      }
+
+      if (rawInvName) return rawInvName;
+      if (numericPid) return `Patient #${numericPid}`;
+      return t('pharmacyBilling.table.walkInPatient', 'Walk-in Patient');
+    },
+    [patients, prescriptions, resolvedPatientNamesById, t]
+  );
+
+  // Backfill missing patient names when invoices only return patient_id (e.g. PAT-11)
+  useEffect(() => {
+    if (isBrowserOffline() || isOfflineVerifiedMode() || !hasApiAccessToken()) return;
+    const missingIds = new Set<number>();
+
+    for (const inv of invoices) {
+      const pid = resolvePositiveDbId(inv.patientId);
+      if (!pid || fetchedMissingPatientIdsRef.current.has(pid) || resolvedPatientNamesById[String(pid)]) continue;
+      const currentName = resolveInvoicePatientName(inv);
+      if (isPlaceholderPatientName(currentName)) {
+        missingIds.add(pid);
+      }
+    }
+
+    if (missingIds.size === 0) return;
+
+    missingIds.forEach((id) => fetchedMissingPatientIdsRef.current.add(id));
+    let cancelled = false;
+
+    Promise.allSettled(
+      Array.from(missingIds).map(async (pid) => {
+        try {
+          const res = await getPatientByIdApi(pid);
+          const data = (res as any)?.data?.data ?? (res as any)?.data ?? res;
+          const name = extractFullPatientName(data);
+          return { pid, name };
+        } catch {
+          fetchedMissingPatientIdsRef.current.delete(pid);
+          return { pid, name: '' };
+        }
+      })
+    ).then((results) => {
+      if (cancelled) return;
+      const updates: Record<string, string> = {};
+      for (const r of results) {
+        if (r.status === 'fulfilled' && r.value.name) {
+          updates[String(r.value.pid)] = r.value.name;
+        }
+      }
+      if (Object.keys(updates).length > 0) {
+        setResolvedPatientNamesById((prev) => ({ ...prev, ...updates }));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [invoices, patients, prescriptions, resolvedPatientNamesById, resolveInvoicePatientName]);
 
   const [downloadingId, setDownloadingId] = useState<string | number | null>(null);
   const [showDownloadModal, setShowDownloadModal] = useState(false);
@@ -319,7 +477,7 @@ export function PharmacyBillingPage() {
 
   const handleStartEdit = (invoice: Invoice) => {
     setEditingInvoice(invoice);
-    setEditPatientName(invoice.patientName);
+    setEditPatientName(resolveInvoicePatientName(invoice));
     setEditTotalAmount(invoice.totalAmount);
     setEditDiscount(invoice.discount ?? 0);
     setEditTaxPercent(invoice.taxPercent ?? 0);
@@ -412,7 +570,7 @@ export function PharmacyBillingPage() {
       invoiceNumber: invoice.invoiceNumber || invoice.id,
       patientId: invoice.patientId,
       prescriptionId: invoice.prescriptionId,
-      patientName: invoice.patientName,
+      patientName: resolveInvoicePatientName(invoice),
       date: invoice.date,
       medicines: invoice.medicines,
       subtotal: invoice.subtotal || initialSubtotal,
@@ -444,11 +602,31 @@ export function PharmacyBillingPage() {
       const apiRes = await getInvoiceByIdApi(queryId);
       if (apiRes?.success && apiRes?.data) {
         const item = apiRes.data;
-        const patient = patients.find((p: any) => String(p.id) === String(item.patient_id));
+        let resolvedDetailPatientName = resolveInvoicePatientName({
+          patientId: item.patient_id ?? invoice.patientId,
+          patient_name: item.patient_name,
+          patient: (item as any).patient,
+          prescriptionId: item.prescription_id ?? invoice.prescriptionId,
+          patientName: invoice.patientName,
+        });
+        const detailPid = resolvePositiveDbId(item.patient_id ?? invoice.patientId);
+        if (detailPid && isPlaceholderPatientName(resolvedDetailPatientName)) {
+          try {
+            const pRes = await getPatientByIdApi(detailPid);
+            const pData = (pRes as any)?.data?.data ?? (pRes as any)?.data ?? pRes;
+            const fetchedName = extractFullPatientName(pData);
+            if (fetchedName) {
+              resolvedDetailPatientName = fetchedName;
+              setResolvedPatientNamesById((prev) => ({ ...prev, [String(detailPid)]: fetchedName }));
+            }
+          } catch {
+            // Keep fallback name
+          }
+        }
         const itemsList = (item.items || []).map((it: any) => {
           const med = medicines.find(
             (m: any) => String(m.id) === String(it.medicine_id) ||
-                        String(m.id).replace(/\D/g, '') === String(it.medicine_id)
+              String(m.id).replace(/\D/g, '') === String(it.medicine_id)
           );
           const qty = Number(it.quantity ?? 1);
           const uPrice = Number(it.unit_price ?? it.unitPrice ?? med?.price ?? 0);
@@ -497,7 +675,7 @@ export function PharmacyBillingPage() {
           invoiceNumber: item.invoice_number || prev.invoiceNumber,
           patientId: item.patient_id || prev.patientId,
           prescriptionId: item.prescription_id ? String(item.prescription_id) : prev.prescriptionId,
-          patientName: patient?.name || item.patient_name || prev.patientName || `Patient #${item.patient_id}`,
+          patientName: resolvedDetailPatientName,
           date: item.created_at ? String(item.created_at).split('T')[0] : prev.date,
           subtotal: subtotal || prev.subtotal || 0,
           totalAmount: totalAmount || prev.totalAmount || 0,
@@ -574,12 +752,18 @@ export function PharmacyBillingPage() {
         const apiRes = await getInvoiceByIdApi(String(dbId));
         if (apiRes?.success && apiRes?.data) {
           const item = apiRes.data;
-          const patient = patients.find((p) => String(p.id) === String(item.patient_id));
+          const resolvedDownloadName = resolveInvoicePatientName({
+            patientId: item.patient_id ?? targetInvoice.patientId,
+            patient_name: item.patient_name,
+            patient: (item as any).patient,
+            prescriptionId: item.prescription_id ?? targetInvoice.prescriptionId,
+            patientName: targetInvoice.patientName,
+          });
           targetInvoice = {
             ...targetInvoice,
             id: targetInvoice.id || `PHR-${item.id}`,
             dbId: item.id,
-            patientName: patient?.name || item.patient_name || targetInvoice.patientName || `Patient #${item.patient_id}`,
+            patientName: resolvedDownloadName,
             date: item.created_at ? String(item.created_at).split('T')[0] : targetInvoice.date,
             totalAmount: Number(item.total_amount ?? item.totalAmount ?? targetInvoice.totalAmount),
             paymentStatus: (() => {
@@ -1181,15 +1365,14 @@ export function PharmacyBillingPage() {
               return (
                 <div key={`${item.medicineId || item.medicineName}-${index}`} className="space-y-2">
                   <div
-                    className={`grid grid-cols-1 sm:grid-cols-12 gap-3 items-center p-3 rounded-xl border transition-all ${
-                      isExpired
-                        ? 'bg-rose-50/95 border-2 border-rose-500 shadow-sm'
-                        : isExpiringSoon
+                    className={`grid grid-cols-1 sm:grid-cols-12 gap-3 items-center p-3 rounded-xl border transition-all ${isExpired
+                      ? 'bg-rose-50/95 border-2 border-rose-500 shadow-sm'
+                      : isExpiringSoon
                         ? 'bg-amber-50/90 border-2 border-amber-400 shadow-xs'
                         : isMissingOrOutOfStock
-                        ? 'bg-rose-50/90 border-2 border-rose-400 shadow-xs'
-                        : 'bg-white border-slate-200 hover:border-slate-300 shadow-xs'
-                    }`}
+                          ? 'bg-rose-50/90 border-2 border-rose-400 shadow-xs'
+                          : 'bg-white border-slate-200 hover:border-slate-300 shadow-xs'
+                      }`}
                   >
                     <div className="sm:col-span-5">
                       <select
@@ -1202,27 +1385,26 @@ export function PharmacyBillingPage() {
                             prev.map((row, rowIndex) =>
                               rowIndex === index
                                 ? {
-                                    ...row,
-                                    medicineId: med.id,
-                                    medicineName: med.name,
-                                    unitPrice: med.price,
-                                    batchNumber: sanitizeBatchNumber(med.batchNumber || (med as any).batch_number) ?? undefined,
-                                    isNotAvailable: false,
-                                    availabilityError: undefined,
-                                  }
+                                  ...row,
+                                  medicineId: med.id,
+                                  medicineName: med.name,
+                                  unitPrice: med.price,
+                                  batchNumber: sanitizeBatchNumber(med.batchNumber || (med as any).batch_number) ?? undefined,
+                                  isNotAvailable: false,
+                                  availabilityError: undefined,
+                                }
                                 : row
                             )
                           );
                         }}
-                        className={`w-full rounded-xl px-3 py-2.5 text-xs font-bold focus:outline-none transition-all ${
-                          isExpired
-                            ? 'bg-white border-2 border-rose-600 text-rose-950 font-extrabold focus:ring-2 focus:ring-rose-500'
-                            : isExpiringSoon
+                        className={`w-full rounded-xl px-3 py-2.5 text-xs font-bold focus:outline-none transition-all ${isExpired
+                          ? 'bg-white border-2 border-rose-600 text-rose-950 font-extrabold focus:ring-2 focus:ring-rose-500'
+                          : isExpiringSoon
                             ? 'bg-white border-2 border-amber-500 text-amber-950 font-bold focus:ring-2 focus:ring-amber-400'
                             : isMissingOrOutOfStock
-                            ? 'bg-white border-2 border-rose-500 text-rose-900 shadow-xs focus:ring-2 focus:ring-rose-400'
-                            : 'border border-slate-200 bg-slate-50/50 text-slate-800 focus:border-indigo-500'
-                        }`}
+                              ? 'bg-white border-2 border-rose-500 text-rose-900 shadow-xs focus:ring-2 focus:ring-rose-400'
+                              : 'border border-slate-200 bg-slate-50/50 text-slate-800 focus:border-indigo-500'
+                          }`}
                       >
                         <option value="" className="text-rose-700 font-bold">
                           {item.medicineName ? `-- Select Medicine (Not Available: ${item.medicineName}) --` : '-- Select Medicine --'}
@@ -1555,8 +1737,7 @@ export function PharmacyBillingPage() {
             key: 'patient',
             header: t('pharmacyBilling.table.patient', 'Patient'),
             render: (row) => {
-              const rawName = row.patientName ? String(row.patientName).replace(/\s*\(?#\d+\)?/g, '').trim() : '';
-              const displayName = rawName || row.patientName || t('pharmacyBilling.table.walkInPatient', 'Walk-in Patient');
+              const displayName = resolveInvoicePatientName(row);
               return (
                 <span className="font-bold text-slate-900 dark:text-white">
                   {displayName}
@@ -2045,7 +2226,7 @@ export function PharmacyBillingPage() {
                   <option value="">Select an invoice...</option>
                   {invoices.map((inv) => (
                     <option key={inv.id} value={inv.id}>
-                      {inv.id} - {inv.patientName} (Rs. {inv.totalAmount})
+                      {inv.id} - {resolveInvoicePatientName(inv)} (Rs. {inv.totalAmount})
                     </option>
                   ))}
                 </select>
@@ -2155,7 +2336,7 @@ export function PharmacyBillingPage() {
                     <div>
                       <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">{t('pharmacyBilling.patientName', 'Patient Name')}</span>
                       <span className="font-bold text-slate-900 dark:text-white text-sm block break-words">
-                        {viewingInvoice.patientName ? viewingInvoice.patientName.replace(/\s*\(?#\d+\)?/g, '').trim() : t('pharmacyBilling.table.walkInPatient', 'Walk-in Patient')}
+                        {resolveInvoicePatientName(viewingInvoice)}
                       </span>
                       {viewingInvoice.patientId && (
                         <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">ID: #{viewingInvoice.patientId}</span>

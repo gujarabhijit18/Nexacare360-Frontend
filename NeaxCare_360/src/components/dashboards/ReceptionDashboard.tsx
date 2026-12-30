@@ -7,7 +7,7 @@ import {
   UserCheck, RefreshCw, Ban, Stethoscope, UserPlus, Receipt, Activity,
   ChevronLeft, ChevronRight, Search, Loader2, CalendarDays, CalendarCheck,
   LogIn, Hourglass, XCircle, CalendarRange, CreditCard, ListOrdered, Building2, CalendarClock,
-  LayoutGrid, List, Hospital, Eye
+  LayoutGrid, List, Hospital, Eye, RotateCcw
 } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import { useApp } from '@/context/AppContext';
@@ -479,7 +479,7 @@ export function ReceptionDashboard() {
   const [docViewMode, setDocViewMode] = useState<'table' | 'cards'>('table');
 
   const location = useLocation();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   // Date selection state (default to today: YYYY-MM-DD)
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
@@ -1117,6 +1117,51 @@ export function ReceptionDashboard() {
   const [showAllDates, setShowAllDates] = useState<boolean>(false);
   const [apptPage, setApptPage] = useState<number>(1);
 
+  const hasActiveFilter =
+    dateFilterPreset !== 'today' ||
+    selectedDate !== todayStr ||
+    customStartDate !== todayStr ||
+    customEndDate !== todayStr ||
+    showAllDates ||
+    apptSearch.trim() !== '' ||
+    docSearch.trim() !== '' ||
+    docFilter !== 'all';
+
+  const handleResetFilters = () => {
+    const alreadyOnDefaultRange =
+      dateFilterPreset === 'today' &&
+      selectedDate === todayStr;
+
+    setDateFilterPreset('today');
+    setSelectedDate(todayStr);
+    setCustomStartDate(todayStr);
+    setCustomEndDate(todayStr);
+    setShowAllDates(false);
+    setApptSearch('');
+    setDocSearch('');
+    setDocFilter('all');
+    setApptPage(1);
+    setDocPage(1);
+
+    // Clear date-filter query params so the nav-sync effect doesn't re-apply them
+    const keysToRemove = [
+      'dateFilter', 'date_filter', 'filter',
+      'selectedDate', 'date',
+      'startDate', 'start_date',
+      'endDate', 'end_date',
+    ];
+    if (keysToRemove.some((k) => searchParams.has(k))) {
+      const nextParams = new URLSearchParams(searchParams);
+      keysToRemove.forEach((k) => nextParams.delete(k));
+      setSearchParams(nextParams, { replace: true });
+    }
+
+    // If the active date range was already Today, force a fresh fetch
+    if (alreadyOnDefaultRange) {
+      fetchReceptionStats(true);
+    }
+  };
+
   const activeApptsList = useMemo(() => {
     return showAllDates ? combinedAppointments : dateAppointments;
   }, [showAllDates, combinedAppointments, dateAppointments]);
@@ -1507,7 +1552,7 @@ export function ReceptionDashboard() {
       {/* Date Filter & Date Selection Toolbar - Single Clean Row */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white/5 border border-white/10 px-3.5 py-2.5 rounded-2xl shadow-sm">
         {/* Left Side: Date Filter Preset Selector */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <CalendarRange size={15} className="text-indigo-400 shrink-0" />
           <span className="text-xs font-bold text-neutral-200 tracking-wide uppercase shrink-0">
             {t('receptionDashboard.dateFilter.title')}:
@@ -1536,6 +1581,22 @@ export function ReceptionDashboard() {
               <ChevronRight size={13} className="rotate-90" />
             </div>
           </div>
+
+          {/* Reset Filters to Default Today */}
+          <button
+            type="button"
+            onClick={handleResetFilters}
+            disabled={!hasActiveFilter || fetchingStats || fetchingDateAppts}
+            title={t('common.reset', 'Reset')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all shrink-0 ${
+              hasActiveFilter
+                ? 'border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-200 dark:hover:bg-indigo-500/25 cursor-pointer active:scale-95 shadow-2xs'
+                : 'border-slate-200 bg-slate-100 text-slate-400 dark:border-white/10 dark:bg-white/5 dark:text-neutral-500 cursor-not-allowed opacity-70'
+            }`}
+          >
+            <RotateCcw size={13} />
+            <span>{t('common.reset', 'Reset')}</span>
+          </button>
         </div>
 
         {/* Right Side: Date Navigation Controls & Active Date Display */}
