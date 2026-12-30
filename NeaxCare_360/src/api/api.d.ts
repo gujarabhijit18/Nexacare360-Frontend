@@ -2130,6 +2130,49 @@ export interface LabOrder {
   created_at: string;
   created_by_name?: string;
   test_name?: string;
+  test_code?: string;
+  category?: string;
+  sample_type?: string;
+  department_name?: string;
+}
+
+export interface PatientGroupedLabTestOrder {
+  test_order_id: number;
+  id: number;
+  order_number: string;
+  lab_test_id: number;
+  test_name?: string | null;
+  test_code?: string | null;
+  category?: string | null;
+  sample_type?: string | null;
+  department_id?: number | null;
+  department_name?: string | null;
+  doctor_id?: number | null;
+  doctor_name?: string | null;
+  doctor_code?: string | null;
+  appointment_id?: number | null;
+  status: string;
+  priority: string;
+  notes?: string | null;
+  ordered_at: string;
+  completed_at?: string | null;
+  created_by?: number | null;
+  created_by_name?: string | null;
+  created_at: string;
+  lab_test?: LabTest | null;
+}
+
+export interface PatientLabOrderGroup {
+  patient_id: number;
+  patient_name?: string | null;
+  patient_code?: string | null;
+  total_tests: number;
+  pending_tests: number;
+  in_progress_tests: number;
+  completed_tests: number;
+  approved_tests: number;
+  latest_ordered_at?: string | null;
+  tests: PatientGroupedLabTestOrder[];
 }
 
 export declare const listLabOrdersApi: (params?: {
@@ -2145,11 +2188,17 @@ export declare const listLabOrdersApi: (params?: {
   department_id?: number;
   priority?: string;
 }) => Promise<ApiResponse<{
-  items: LabOrder[];
+  items: PatientLabOrderGroup[];
   total: number;
   page: number;
   size: number;
   pages: number;
+  status_counts: {
+    pending: number;
+    in_progress: number;
+    completed: number;
+    approved: number;
+  };
 }>>;
 
 export declare const createLabOrderApi: (payload: {
